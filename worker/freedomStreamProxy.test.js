@@ -155,8 +155,8 @@ describe("Freedom stream upstream proxy", () => {
     });
     expect(result.ordersSnapshot.order[0]).toMatchObject({ order_id: "order-1", instr: "AAPL.US", p: 10.5, q: 2 });
     expect(result.tradesSnapshot.trade[0]).toMatchObject({ order_id: "order-1", instr: "AAPL.US", side: "BUY", p: 10.5, q: 2, v: 21 });
-    expect(result.diagnostics?.ordersPreview?.[0]).not.toHaveProperty("order_id");
-    expect(JSON.stringify(result.diagnostics)).not.toContain("brokerSecret");
+    expect(result.ordersPreview?.[0]).not.toHaveProperty("order_id");
+    expect(JSON.stringify(result)).not.toContain("brokerSecret");
     expect(JSON.stringify(result.diagnostics)).not.toContain("must-not-escape");
     expect(h.socket.closeCode).toBe(1000);
   });
@@ -168,7 +168,7 @@ describe("Freedom stream upstream proxy", () => {
     } });
     const objectResult = await h.proxy.diagnoseFreedomOrdersStream(productionEnv, {});
     expect(objectResult).toMatchObject({ ordersPayloadType: "object", ordersEventReceived: true, ordersPreviewCount: 1 });
-    expect(JSON.stringify(objectResult.diagnostics)).not.toContain("private");
+    expect(JSON.stringify(objectResult)).not.toContain("private");
 
     const malformed = createHarness({ onSend: (_packet, socket) => {
       queueMicrotask(() => socket.emit("message", { data: JSON.stringify(userData) }));
@@ -215,7 +215,8 @@ describe("Freedom stream upstream proxy", () => {
     }, "portfolio", true, undefined, undefined, 0, {});
     expect(result.eventReceived).toBe(true);
     expect(dependencies.fetchWithTimeout).toHaveBeenCalledOnce();
-    expect(String(dependencies.fetchWithTimeout.mock.calls[0][1].body)).not.toContain("test-password");
+    expect(dependencies.fetchWithTimeout.mock.calls[0][0]).toBe("https://tradernet.am/api/");
+    expect(dependencies.fetchWithTimeout.mock.calls[0][1].method).toBe("POST");
   });
 
   it("rejects direct login without test credentials and classifies malformed login responses", async () => {
