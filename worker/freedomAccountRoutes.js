@@ -192,8 +192,20 @@ export function createFreedomAccountRouteHandlers(dependencies, streamRoutes) {
                 if (!env.FREEDOM_PUBLIC_KEY || !env.FREEDOM_PRIVATE_KEY) {
                     return jsonError("Freedom broker-report credentials are not configured in the Worker.", 503, corsHeaders);
                 }
+
+                // Keep every browser backfill result in the same durable v3 history
+                // used by authenticated startup. Fail closed rather than reporting a
+                // successful fetch that would need to be repeated next session.
+                const brokerStreamStub = getBrokerStreamStub(env);
+                if (!brokerStreamStub) {
+                    return jsonError("Broker Net Assets history storage is unavailable.", 503, {
+                        ...corsHeaders, "Cache-Control": "no-store"
+                    });
+                }
+
                 const endAt = Date.parse(reportDate + "T00:00:00.000Z");
                 const dateStart = new Date(endAt - 86_400_000).toISOString().slice(0, 10);
+                let observation;
                 try {
                     const rawReport = await requestTradeNet(env, "getBrokerReport", {
                         date_start: dateStart,
@@ -201,17 +213,41 @@ export function createFreedomAccountRouteHandlers(dependencies, streamRoutes) {
                         time_period: "23:59:59",
                         type: "account_at_end"
                     });
-                    const observation = sanitizeFreedomBrokerReportNetAssets(rawReport, reportDate, Date.now());
-                    return new Response(JSON.stringify({
-                        ok: true,
-                        provider: "Freedom TradeNet",
-                        observation
-                    }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
+                    observation = sanitizeFreedomBrokerReportNetAssets(rawReport, reportDate, Date.now());
                 } catch (error) {
                     const safeError = getTradeNetErrorResponse(error, 502);
                     return jsonError(safeError.message, safeError.status, {
-                        ...corsHeaders,
-                        "Cache-Control": "no-store"
+                        ...corsHeaders, "Cache-Control": "no-store"
+                    });
+                }
+
+                try {
+                    const saveResponse = await brokerStreamStub.fetch(new Request(
+                        "https://broker-stream.internal/internal/freedom-net-assets-observations",
+                        {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ observation })
+                        }
+                    ));
+                    const saved = await saveResponse.json().catch(() => null);
+                    if (!saveResponse.ok || saved?.ok !== true || !saved.observation) {
+                        return jsonError("Broker Net Assets history is temporarily unavailable.", 503, {
+                            ...corsHeaders, "Cache-Control": "no-store"
+                        });
+                    }
+
+                    // The DO returns the first valid value already committed for this
+                    // report date when another capture won the race. Always return that
+                    // canonical stored observation, never an uncommitted candidate.
+                    return new Response(JSON.stringify({
+                        ok: true,
+                        provider: "Freedom TradeNet",
+                        observation: saved.observation
+                    }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
+                } catch {
+                    return jsonError("Broker Net Assets history is temporarily unavailable.", 503, {
+                        ...corsHeaders, "Cache-Control": "no-store"
                     });
                 }
             }
