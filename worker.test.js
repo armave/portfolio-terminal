@@ -8132,6 +8132,20 @@ describe("server diagnostic log redaction", () => {
     }
   });
 
+  it("emits fixed broker Net Assets cron diagnostics without serializing errors", () => {
+    const output = vi.spyOn(console, "error").mockImplementation(() => {});
+    logServerDiagnostic("error", "broker_net_assets_cron_failed", new Error("broker account secret"));
+    logServerDiagnostic("error", "broker_net_assets_cron_partial_failure", new Error("raw provider response"));
+    expect(output.mock.calls.map(([entry]) => JSON.parse(String(entry)).category)).toEqual([
+      "broker_net_assets_cron_failed",
+      "broker_net_assets_cron_partial_failure"
+    ]);
+    for (const [entry] of output.mock.calls) {
+      expect(String(entry)).not.toContain("broker account secret");
+      expect(String(entry)).not.toContain("raw provider response");
+    }
+  });
+
   it("rejects caller-controlled diagnostic categories", () => {
     const output = vi.spyOn(console, "warn").mockImplementation(() => {});
     logServerDiagnostic("warn", "account-secret-token");
@@ -8186,7 +8200,7 @@ describe("server diagnostic log redaction", () => {
 
   it("keeps Worker and Durable Object failure call sites free of raw error serialization", () => {
     const workerSource = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
-    const freedomRoutesSource = readFileSync(new URL("./worker/freedomStreamRoutes.js", import.meta.url), "utf8");
+    const freedomStreamTicketsSource = readFileSync(new URL("./worker/freedomStreamTickets.js", import.meta.url), "utf8");
     const stateStoreSource = readFileSync(new URL("./state-store.js", import.meta.url), "utf8");
     expect(workerSource).not.toContain('console.error("Persistent TradeNet quote socket failed", error)');
     expect(workerSource).not.toContain('console.error("Persistent TradeNet account socket failed", error)');
@@ -8194,13 +8208,13 @@ describe("server diagnostic log redaction", () => {
     expect(workerSource).not.toContain('console.error("Account Durable Object request failed", error)');
     expect(workerSource).not.toContain("...fields");
     expect(stateStoreSource).not.toContain('error instanceof Error ? error.message : "unknown error"');
-    expect(freedomRoutesSource).toContain('logServerDiagnostic("error", route.event, error)');
+    expect(freedomStreamTicketsSource).toContain('logServerDiagnostic("error", route.event, error)');
     for (const event of [
       "tradenet_quote_stream_failed",
       "tradenet_account_stream_failed",
       "tradenet_market_depth_stream_failed"
     ]) {
-      expect(freedomRoutesSource).toContain(`event: "${event}"`);
+      expect(freedomStreamTicketsSource).toContain(`event: "${event}"`);
     }
     expect(stateStoreSource).toContain('logServerDiagnostic("warn", "session_cleanup_deferred", error)');
   });
