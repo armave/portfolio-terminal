@@ -90,6 +90,9 @@ const AUTH_SESSION_CLEANUP_LAST_RUN_KEY = "maintenance:auth-session-cleanup-last
 const AUTH_USER_SESSION_INDEX_PREFIX = "auth:user-sessions:";
 
 const TENANT_DIRECTORY_KEY = "tenant:directory:v1";
+const TENANT_AUDIT_PREFIX = "tenant:audit:v1:";
+const MAX_TENANT_AUDIT_RECORDS = 500;
+const TENANT_AUDIT_PRUNE_BATCH_SIZE = 128;
 const TENANT_KEY_RECORD_PREFIX = "tenant:key:v1:";
 const TENANT_KEY_ACTIVE_PREFIX = "tenant:key-active:v1:";
 const TENANT_KEY_PROVISIONING_PREFIX = "tenant:key-provisioning:v1:";
@@ -129,6 +132,48 @@ export class PortfolioStateDO {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
+  }
+
+  /**
+   * Keep the newest tenant audit records while pruning in bounded batches.
+   * Audit writes are committed before this best-effort maintenance runs, so a
+   * list/delete failure never rolls back or fails the business operation.
+   */
+  async pruneTenantAuditRecords() {
+    try {
+      const newestRecords = await this.ctx.storage.list({
+        prefix: TENANT_AUDIT_PREFIX,
+        reverse: true,
+        limit: MAX_TENANT_AUDIT_RECORDS + 1
+      });
+      if (newestRecords.size <= MAX_TENANT_AUDIT_RECORDS) return 0;
+
+      const retainedKeys = Array.from(newestRecords.keys()).slice(0, MAX_TENANT_AUDIT_RECORDS);
+      const oldestRetainedKey = retainedKeys[retainedKeys.length - 1];
+      if (!oldestRetainedKey) return 0;
+
+      let deletedCount = 0;
+      let startAfter;
+      while (true) {
+        const oldestRecords = await this.ctx.storage.list({
+          prefix: TENANT_AUDIT_PREFIX,
+          end: oldestRetainedKey,
+          limit: TENANT_AUDIT_PRUNE_BATCH_SIZE,
+          ...(startAfter ? { startAfter } : {})
+        });
+        const keys = Array.from(oldestRecords.keys());
+        if (keys.length === 0) break;
+
+        await this.ctx.storage.delete(keys);
+        deletedCount += keys.length;
+        if (keys.length < TENANT_AUDIT_PRUNE_BATCH_SIZE) break;
+        startAfter = keys[keys.length - 1];
+      }
+      return deletedCount;
+    } catch {
+      logServerDiagnostic("warn", "durable_object_storage_cleanup_deferred");
+      return 0;
+    }
   }
 
   async authorizeInternalRequest(request) {
@@ -1123,6 +1168,9 @@ export class PortfolioStateDO {
           };
         });
         if (removed.error) return authJson({ error: removed.error }, removed.status);
+        if (removed.revokedSurfaces.includes("tenant-memberships")) {
+          await this.pruneTenantAuditRecords();
+        }
         return authJson(removed);
       }
     }
@@ -1348,7 +1396,8 @@ export class PortfolioStateDO {
 
 
   async ensureTenantDirectory() {
-    return this.ctx.storage.transaction(async (transaction) => {
+    let auditWritten = false;
+    const directory = await this.ctx.storage.transaction(async (transaction) => {
       const users = await transaction.get(AUTH_USERS_KEY);
       const accountUsers = Array.isArray(users) ? users.filter((user) =>
         user && typeof user.id === "string" && (user.role === "admin" || user.role === "guest")
@@ -1498,6 +1547,7 @@ export class PortfolioStateDO {
         if (!created) directory.revision += 1;
         directory.updatedAt = now;
         await transaction.put(TENANT_DIRECTORY_KEY, directory);
+        auditWritten = true;
         await transaction.put(tenantAuditKey(), {
           version: 1,
           eventId: crypto.randomUUID(),
@@ -1510,6 +1560,8 @@ export class PortfolioStateDO {
       }
       return directory;
     });
+    if (auditWritten) await this.pruneTenantAuditRecords();
+    return directory;
   }
 
   buildTenantDirectoryView(directory, userId) {
@@ -1974,6 +2026,7 @@ export class PortfolioStateDO {
       });
       return jsonResponse({ error: committed.error }, committed.status);
     }
+    if (!committed.alreadyProvisioned) await this.pruneTenantAuditRecords();
     return jsonResponse({
       success: true,
       key: {
@@ -2119,6 +2172,7 @@ export class PortfolioStateDO {
         return { tenant, workspace, portfolio, revision: current.revision };
       });
       if (result.error) return jsonResponse({ error: result.error }, result.status);
+      await this.pruneTenantAuditRecords();
       return jsonResponse({
         success: true,
         revision: result.revision,
@@ -2258,6 +2312,7 @@ export class PortfolioStateDO {
       };
     });
     if (result.error) return jsonResponse({ error: result.error }, result.status);
+    await this.pruneTenantAuditRecords();
     return jsonResponse(result);
   }
 

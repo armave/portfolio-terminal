@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef } from 'preact/hooks';
+import { useSharedUiClock } from '../ui/useSharedUiClock';
 import { formatRelativeTime } from '../utils/relativeTime';
 import { getSafeNewsArticleUrl } from '../features/quotes/marketInsightsContent';
 import { getAppLanguage, translateText } from '../services/i18n';
@@ -120,7 +121,7 @@ function renderAnalysisMarkdown(markdown: string) {
 }
 
 export function MarginIntelligenceModal({ data, onClose, onRefresh }: MarginIntelligenceModalProps) {
-  const [now, setNow] = useState(Date.now());
+  const now = useSharedUiClock(30_000);
   const dialogRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const closeRef = useRef<(() => void) | null>(null);
@@ -137,11 +138,6 @@ export function MarginIntelligenceModal({ data, onClose, onRefresh }: MarginInte
     : coverage.filter(item => item.status === 'error').map(item => item.ticker);
   const requestClose = () => { closeRef.current?.(); };
   useDialogFocus(dialogRef, { initialFocusRef: closeButtonRef, onEscape: requestClose });
-  useEffect(() => {
-    const interval = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(interval);
-  }, []);
-
   return (
     <ModalFrame
       backdropClassName="margin-intelligence-overlay fixed inset-0 z-[1100] flex items-center justify-center bg-slate-950/80 p-2 backdrop-blur-sm sm:p-4"

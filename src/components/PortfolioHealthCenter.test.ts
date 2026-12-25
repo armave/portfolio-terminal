@@ -50,7 +50,7 @@ describe('Portfolio Health Center', () => {
     expect(source).toContain('refresh.sessionIdentity === sessionKey');
     expect(source).toContain('resolveCloudSyncTone(cloudStatus, cloudSyncStatus)');
     expect(source).toContain('summarizeQuoteFreshness(quoteHoldings, now, refreshIntervalMs)');
-    expect(source).toContain('window.setInterval(() => setNow(Date.now()), 30_000)');
+    expect(source).toContain('const now = useSharedUiClock(30_000);');
     expect(source).toContain('attentionCount');
     expect(source).toContain("quoteState !== 'current'");
     expect(source).toContain("streamState !== 'live' && streamState !== 'verified'");

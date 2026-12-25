@@ -59,12 +59,34 @@ function formatSavedTime(timestamp: number, language: 'en' | 'ru'): string {
     return getDateTimeFormatter(language === 'ru' ? 'ru-RU' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(timestamp));
   } catch { return ''; }
 }
-function resultsMatch(left: BuyMoreSavedResult | null, right: BuyMoreSavedResult): boolean {
-  if (!left) return false;
-  const comparable = (value: BuyMoreSavedResult) => ({
-    columns: value.columns, rows: value.rows, note: value.note, summary: value.summary
-  });
-  return JSON.stringify(comparable(left)) === JSON.stringify(comparable(right));
+function areStringArraysEqual(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+export function resultsMatch(left: BuyMoreSavedResult | null, right: BuyMoreSavedResult): boolean {
+  if (
+    !left ||
+    left.note !== right.note ||
+    left.summary !== right.summary ||
+    !areStringArraysEqual(left.columns, right.columns) ||
+    left.rows.length !== right.rows.length
+  ) {
+    return false;
+  }
+
+  for (let index = 0; index < left.rows.length; index += 1) {
+    const current = left.rows[index];
+    const next = right.rows[index];
+    if (
+      current.label !== next.label ||
+      current.kind !== next.kind ||
+      !areStringArraysEqual(current.values, next.values)
+    ) {
+      return false;
+    }
+  }
+
+  return true;
 }
 function makeSavedResult(
   data: Extract<ScenarioModalData, { kind: 'buy-more' }>, summary: string
