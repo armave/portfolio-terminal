@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createCloudWorkspaceSyncRuntime } from '../cloudWorkspaceSyncRuntime';
+import type { CloudStateRecord } from '../cloudWorkspaceSyncHelpers';
 import type { CloudStateSyncRuntimeDependencies } from '../cloudWorkspaceSyncRuntime';
 
 function createRuntime(overrides: Partial<CloudStateSyncRuntimeDependencies> = {}) {
@@ -43,7 +44,7 @@ function createRuntime(overrides: Partial<CloudStateSyncRuntimeDependencies> = {
 describe('cloud pull runtime', () => {
   it('keeps the last local snapshot and skips transport when the account session is stale', async () => {
     const state = { balance: 125, positions: { AAPL: { quantity: 2 } } };
-    const loadSavedState = vi.fn((fallback) => fallback);
+    const loadSavedState = vi.fn((fallback: CloudStateRecord) => fallback);
     const { runtime, fetchImpl } = createRuntime({ loadSavedState });
     const reportResult = vi.fn();
 
