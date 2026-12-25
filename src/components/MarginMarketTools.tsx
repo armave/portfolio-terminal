@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { getMarketDepthAvailability, subscribeMarketSessionStatus, type MarketDepthAvailability } from '../services/marketSessionStatus';
+import { getMarketDepthAvailability, isMarketDepthDisabled, subscribeMarketSessionStatus, type MarketDepthAvailability } from '../services/marketSessionStatus';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { emitUiEvent } from '../ui/uiEventBus';
 import { InfoTooltip } from './InfoTooltip';
@@ -23,7 +23,7 @@ export function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmi
     ? 'Review recent news and margin-position risks with Gemini'
     : 'Review recent news and risk across all margin positions with Gemini';
   const hasMarketDepthAction = Boolean(ticker && isAdmin);
-  const marketDepthEnabled = marketDepthAvailability === 'available';
+  const marketDepthEnabled = !isMarketDepthDisabled(marketDepthAvailability);
   const marketDepthStatusLabel = marketDepthAvailability === 'checking'
     ? 'Checking market…'
     : marketDepthAvailability === 'closed'

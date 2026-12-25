@@ -58,10 +58,25 @@ export function setMarketSessionStatusUnavailable(): void {
   notifyMarketStatusListeners();
 }
 
-/** Depth is enabled only by a fresh, recognized provider phase. Unknown and stale status fail closed. */
+/** Only a closed session disables the read-only depth probe. */
+export function isMarketDepthDisabled(availability: MarketDepthAvailability): boolean {
+  return availability === 'closed';
+}
+
+function getUnverifiedMarketDepthAvailability(now: number, initial: boolean): MarketDepthAvailability {
+  return getUsEquityMarketSession(new Date(now)) === 'CLOSED'
+    ? 'closed'
+    : initial ? 'checking' : 'unavailable';
+}
+
+/** Unknown or stale broker status falls back to the New York session calendar for closure only. */
 export function getMarketDepthAvailability(now = Date.now()): MarketDepthAvailability {
-  if (marketStatusLifecycle === 'unknown' || marketStatusLifecycle === 'loading') return 'checking';
-  if (marketStatusLifecycle === 'unavailable' || !isFresh(providerSnapshot, now)) return 'unavailable';
+  if (marketStatusLifecycle === 'unknown' || marketStatusLifecycle === 'loading') {
+    return getUnverifiedMarketDepthAvailability(now, true);
+  }
+  if (marketStatusLifecycle === 'unavailable' || !isFresh(providerSnapshot, now)) {
+    return getUnverifiedMarketDepthAvailability(now, false);
+  }
 
   const phase = normalizeProviderPhase(providerSnapshot?.status);
   if (!phase) return 'unavailable';
