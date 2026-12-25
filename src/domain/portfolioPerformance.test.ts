@@ -134,6 +134,23 @@ describe('buildPerformanceSeries', () => {
     }
   });
 
+  it('keeps New York month-end report dates in their provider month after UTC conversion', () => {
+    const result = buildPerformanceSeries({
+      valuations: [
+        { ...valuation(Date.parse('2026-03-31T03:59:59.000Z'), 1_000), periodDate: '2026-03-30' },
+        { ...valuation(Date.parse('2026-04-01T03:59:59.000Z'), 1_100), periodDate: '2026-03-31' },
+        { ...valuation(Date.parse('2026-04-02T03:59:59.000Z'), 1_210), periodDate: '2026-04-01' }
+      ]
+    }, 'monthly');
+
+    expect(result.status).toBe('available');
+    if (result.status !== 'unavailable') {
+      expect(result.value.points.map(point => point.period)).toEqual(['2026-03', '2026-04']);
+      expect(result.value.points[0].periodReturn).toBeCloseTo(0.1, 12);
+      expect(result.value.points[1].periodReturn).toBeCloseTo(0.1, 12);
+    }
+  });
+
   it('rejects unsupported frequency values', () => {
     expect(buildPerformanceSeries(
       { valuations: [valuation(0, 100), valuation(YEAR, 110)] },

@@ -30,6 +30,12 @@ describe('monthly performance trend geometry', () => {
 });
 
 describe('Portfolio Performance panel integration', () => {
+  it('passes the selected broker Net Assets history into the performance report builder', () => {
+    const source = readFileSync(new URL('./PortfolioPerformancePanel.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('brokerNetAssetsHistory: state.brokerNetAssetsHistory || []');
+    expect(source).toContain('buildPortfolioPerformanceReport(history)');
+  });
+
   it('keeps account-wide performance history visible on every admin Margin desk only', () => {
     const source = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
     expect(source).toContain('shouldShowPortfolioPerformanceHistory');
@@ -52,6 +58,9 @@ describe('Portfolio Performance panel integration', () => {
     expect(source).toContain('Historical FX and benchmark comparison are not enabled.');
     expect(source).toContain('Performance methodology in Settings');
     expect(source).toContain('data-testid="performance-period"');
+    expect(source).toContain("formatDate(value, 'America/New_York')");
+    expect(source).toContain("report.source === 'broker' ? brokerReportDateLabel : dateLabel");
+    expect(source).toContain('brokerReportDateLabel(sourceCoverage.brokerObservedAt)');
     expect(source).toContain("report.status === 'provisional'");
     expect(source).toContain('min-w-[480px]');
     expect(source).toContain('data-testid="performance-cumulative-trend"');

@@ -26,7 +26,7 @@ afterEach(() => {
 describe('portfolio subscription adapters', () => {
   it('replays the current snapshot and streams updates until unsubscribed', () => {
     const store = new PortfolioStore();
-    store.setState({ brokerExecutedTrades: [{ id: 'existing' }] as any });
+    store.setState({ balance: 75 });
     const listener = vi.fn();
 
     const unsubscribe = subscribeToPortfolioState(listener, store);
@@ -167,6 +167,21 @@ describe('portfolio subscription adapters', () => {
     expect(listener).toHaveBeenCalledTimes(1);
     expect(listener).toHaveBeenLastCalledWith(250);
     unsubscribe();
+  });
+
+  it('isolates a throwing active-desk subscriber from other listeners', () => {
+    const store = new PortfolioStore();
+    const broken = vi.fn(() => { throw new Error('subscriber failed'); });
+    const healthy = vi.fn();
+    const unsubscribeBroken = store.subscribeActiveView(broken);
+    const unsubscribeHealthy = store.subscribeActiveView(healthy);
+
+    store.setActiveView('BALANCE');
+
+    expect(broken).toHaveBeenCalledWith('BALANCE');
+    expect(healthy).toHaveBeenCalledWith('BALANCE');
+    unsubscribeBroken();
+    unsubscribeHealthy();
   });
 
 });
