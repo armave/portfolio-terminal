@@ -74,7 +74,7 @@ describe("Freedom stream upstream proxy", () => {
   it("maps invalid session payloads to safe upstream responses", async () => {
     const h = createHarness({ sessionPayload: { ok: false, error: "raw secret" } });
     const response = await h.proxy.ensureFreedomTradeNetSession(productionEnv, {});
-    expect(response?.status).toBe(503);
+    expect(response?.status).toBe(502);
     expect(await response?.text()).not.toContain("raw secret");
   });
 
