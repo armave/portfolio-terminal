@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest';
+import type { PortfolioState } from '../types/portfolio';
 import { prepareCloudStateSnapshot } from './cloudWorkspaceSyncHelpers';
 
 describe('cloud workspace payload helpers', () => {
@@ -81,6 +83,4 @@ describe('cloud workspace payload helpers', () => {
     expect((snapshot.holdings as Array<Record<string, unknown>>)[0]).not.toHaveProperty('currentPrice');
     expect(source.positions?.AAPL.currentPrice).toBe(190);
   });
-
-
 });
