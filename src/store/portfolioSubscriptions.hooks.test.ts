@@ -29,6 +29,12 @@ import {
   usePortfolioSelectorFromStore
 } from './portfolioSubscriptions';
 
+const localStorageMock = {
+  getItem: (_key: string) => null,
+  setItem: (_key: string, _value: string) => undefined,
+  removeItem: (_key: string) => undefined
+};
+
 function resetHarness(): void {
   harness.cleanup?.();
   harness.cleanup = null;
@@ -36,8 +42,14 @@ function resetHarness(): void {
   harness.value = undefined;
 }
 
-beforeEach(resetHarness);
-afterEach(resetHarness);
+beforeEach(() => {
+  vi.stubGlobal('localStorage', localStorageMock);
+  resetHarness();
+});
+afterEach(() => {
+  resetHarness();
+  vi.unstubAllGlobals();
+});
 
 describe('portfolio subscription hook adapters', () => {
   it('selects a portfolio slice and updates only when its selected value changes', () => {
