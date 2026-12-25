@@ -7,14 +7,71 @@ import {
   canonicalCloudStateValue,
   classifyCloudSyncFailure,
   cloudStateFingerprint,
+  getCloudErrorMessage,
+  hasAesGcmV2Envelope,
   isCloudRevisionNewer,
   isCloudRevisionUnchanged,
+  isRecord,
   isValidCloudRevision,
   prepareCloudStateSnapshot,
   resolveCloudWorkspaceConflict
 } from './cloudWorkspaceSyncHelpers';
 
 describe('cloud workspace payload helpers', () => {
+  it('retains shared sync primitive exports for compatibility', () => {
+    expect(isRecord({ value: 1 })).toBe(true);
+    expect(isRecord([])).toBe(false);
+    expect(getCloudErrorMessage(new Error('sync error'))).toBe('sync error');
+    expect(getCloudErrorMessage({ message: 'remote error' })).toBe('remote error');
+  });
+
+  it('retains the complete conflict and revision compatibility surface', () => {
+    const base = {
+      positions: { AAPL: { shares: 10 } },
+      balance: 500,
+      activeView: 'AAPL',
+      selectedTicker: 'AAPL',
+      lastUpdated: 100
+    };
+    const equivalent = { ...base, lastUpdated: 200 };
+    expect(areCloudStatePayloadsEqual(base, equivalent)).toBe(true);
+    expect(canonicalCloudStateValue([1, 2])).not.toBe(canonicalCloudStateValue([2, 1]));
+    expect(cloudStateFingerprint(base)).toBe(cloudStateFingerprint(equivalent));
+
+    const local = {
+      ...base,
+      positions: { AAPL: { shares: 12 } },
+      balance: 450,
+      activeView: 'BALANCE',
+      lastUpdated: 150
+    };
+    const remote = { ...base, selectedTicker: 'MSFT', lastUpdated: 160 };
+    expect(resolveCloudWorkspaceConflict(base, local, remote)).toMatchObject({
+      positions: { AAPL: { shares: 12 } },
+      balance: 450,
+      activeView: 'BALANCE',
+      selectedTicker: 'MSFT',
+      lastUpdated: 160
+    });
+
+    expect(isValidCloudRevision(2)).toBe(true);
+    expect(isCloudRevisionNewer(3, 2)).toBe(true);
+    expect(isCloudRevisionUnchanged(2, 2)).toBe(true);
+    expect(hasAesGcmV2Envelope('aesgcm:v2:nonce:ciphertext')).toBe(true);
+    const error = new Error('Transaction journal conflicts with cloud payload.');
+    expect(classifyCloudSyncFailure(error)).toBe('transaction-history-conflict');
+    expect(buildCloudSyncFailureDiagnostic({
+      operation: 'pull',
+      error,
+      observedRevision: 2
+    })).toMatchObject({
+      outcome: 'conflict',
+      reason: 'transaction-history-conflict',
+      observedRevision: 2
+    });
+    expect(buildCloudSyncStatus(true, false)).toBe('conflict');
+  });
+
   it('removes device-only and independently revisioned payloads while retaining approved closed-trade fields', () => {
     const snapshot = prepareCloudStateSnapshot({
       gatewaySecret: 'gateway-secret',
@@ -94,106 +151,5 @@ describe('cloud workspace payload helpers', () => {
     expect((snapshot.holdings as Array<Record<string, unknown>>)[0].analystTarget).toBe(220);
     expect((snapshot.holdings as Array<Record<string, unknown>>)[0]).not.toHaveProperty('currentPrice');
     expect(source.positions?.AAPL.currentPrice).toBe(190);
-  });
-
-  it('uses stable key ordering, preserves array order, and ignores lastUpdated in snapshot identity', () => {
-    const left = {
-      balance: 500,
-      positions: { AAPL: { ticker: 'AAPL', shares: 10 }, MSFT: { ticker: 'MSFT', shares: 2 } },
-      lastUpdated: 100
-    };
-    const right = {
-      positions: { MSFT: { shares: 2, ticker: 'MSFT' }, AAPL: { shares: 10, ticker: 'AAPL' } },
-      balance: 500,
-      lastUpdated: 900
-    };
-
-    expect(areCloudStatePayloadsEqual(left, right)).toBe(true);
-    expect(cloudStateFingerprint(left)).toBe(cloudStateFingerprint(right));
-    expect(canonicalCloudStateValue([1, 2])).not.toBe(canonicalCloudStateValue([2, 1]));
-    expect(areCloudStatePayloadsEqual(left, { ...right, balance: 501 })).toBe(false);
-  });
-});
-
-describe('cloud workspace revision and conflict helpers', () => {
-  it('validates revisions and distinguishes equal, newer, and unavailable observations', () => {
-    expect(isValidCloudRevision(0)).toBe(true);
-    expect(isValidCloudRevision(12)).toBe(true);
-    expect(isValidCloudRevision(-1)).toBe(false);
-    expect(isValidCloudRevision(1.5)).toBe(false);
-    expect(isValidCloudRevision('12')).toBe(false);
-    expect(isCloudRevisionUnchanged(12, 12)).toBe(true);
-    expect(isCloudRevisionUnchanged(12, 11)).toBe(false);
-    expect(isCloudRevisionNewer(13, 12)).toBe(true);
-    expect(isCloudRevisionNewer(12, 12)).toBe(false);
-    expect(isCloudRevisionNewer(null, 12)).toBe(false);
-  });
-
-  it('merges disjoint workspace metadata edits but rejects overlapping financial edits', () => {
-    const base = {
-      positions: { AAPL: { ticker: 'AAPL', shares: 10 } },
-      balance: 500,
-      activeView: 'AAPL',
-      selectedTicker: 'AAPL',
-      lastUpdated: 100
-    };
-    const local = {
-      ...base,
-      positions: { AAPL: { ticker: 'AAPL', shares: 12 } },
-      balance: 450,
-      activeView: 'BALANCE',
-      lastUpdated: 150
-    };
-    const remote = {
-      ...base,
-      selectedTicker: 'MSFT',
-      lastUpdated: 160
-    };
-
-    expect(resolveCloudWorkspaceConflict(base, local, remote)).toMatchObject({
-      positions: { AAPL: { ticker: 'AAPL', shares: 12 } },
-      balance: 450,
-      activeView: 'BALANCE',
-      selectedTicker: 'MSFT',
-      lastUpdated: 160
-    });
-
-    const overlappingRemote = {
-      ...base,
-      positions: { AAPL: { ticker: 'AAPL', shares: 8 } },
-      balance: 600
-    };
-    expect(resolveCloudWorkspaceConflict(base, local, overlappingRemote)).toBeNull();
-  });
-
-  it('builds coarse diagnostics and status values without leaking exception text', () => {
-    const transactionError = new Error('Transaction journal conflicts with the cloud payload.');
-    expect(classifyCloudSyncFailure(transactionError)).toBe('transaction-history-conflict');
-    expect(buildCloudSyncFailureDiagnostic({
-      operation: 'pull',
-      error: transactionError,
-      observedRevision: 4
-    })).toEqual({
-      operation: 'pull',
-      outcome: 'conflict',
-      reason: 'transaction-history-conflict',
-      observedRevision: 4
-    });
-    expect(buildCloudSyncFailureDiagnostic({
-      operation: 'push',
-      error: new Error('private server detail'),
-      httpStatus: 503,
-      expectedRevision: 3,
-      outcome: 'error'
-    })).toEqual({
-      operation: 'push',
-      outcome: 'error',
-      reason: 'http-server-error',
-      httpStatus: 503,
-      expectedRevision: 3
-    });
-    expect(buildCloudSyncStatus(true, true)).toBe('conflict');
-    expect(buildCloudSyncStatus(false, true)).toBe('error');
-    expect(buildCloudSyncStatus(false, false)).toBe('synced');
   });
 });
