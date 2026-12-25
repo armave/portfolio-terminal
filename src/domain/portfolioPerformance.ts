@@ -399,7 +399,7 @@ export function calculateTimeWeightedReturn(
 }
 
 function periodKey(timestamp: number, frequency: PerformanceFrequency, reportDate?: string): string {
-  const reportDateTimestamp = typeof reportDate === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(reportDate)
+  const reportDateTimestamp = typeof reportDate === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(reportDate)
     ? Date.parse(reportDate + 'T00:00:00.000Z')
     : Number.NaN;
   const dateKey = Number.isFinite(reportDateTimestamp) &&
