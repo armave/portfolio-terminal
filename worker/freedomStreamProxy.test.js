@@ -157,7 +157,7 @@ describe("Freedom stream upstream proxy", () => {
     expect(result.tradesSnapshot.trade[0]).toMatchObject({ order_id: "order-1", instr: "AAPL.US", side: "BUY", p: 10.5, q: 2, v: 21 });
     expect(result.ordersPreview?.[0]).not.toHaveProperty("order_id");
     expect(JSON.stringify(result)).not.toContain("brokerSecret");
-    expect(JSON.stringify(result.diagnostics)).not.toContain("must-not-escape");
+    expect(JSON.stringify(result)).not.toContain("must-not-escape");
     expect(h.socket.closeCode).toBe(1000);
   });
 
