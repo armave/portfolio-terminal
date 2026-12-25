@@ -1,5 +1,6 @@
 import { lazy, memo, Suspense } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useSharedUiClock } from '../ui/useSharedUiClock';
 import type { PortfolioState } from '../types/portfolio';
 import { useActiveView, usePortfolioSelector } from '../store/portfolioStore';
 import { formatUSD, formatQuoteFreshnessSummary, getQuoteFreshness, summarizeQuoteFreshness } from '../utils/formatters';
@@ -261,12 +262,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
   const isCombined =
     activeView === 'COMBINED' ||
     (tickers.length !== 1 && !state.positions?.[activeView || '']);
-  const [calculationClock, setCalculationClock] = useState(() => Date.now());
-
-  useEffect(() => {
-    const intervalId = window.setInterval(() => setCalculationClock(Date.now()), 60_000);
-    return () => window.clearInterval(intervalId);
-  }, []);
+  const calculationClock = useSharedUiClock(60_000);
 
   const combinedMetrics = useMemo(() => {
     if (!isCombined) return null;

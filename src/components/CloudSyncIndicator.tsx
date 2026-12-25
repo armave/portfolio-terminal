@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { useSharedUiClock } from '../ui/useSharedUiClock';
 import { getAppLanguage, translateText } from '../services/i18n';
 import type { CloudStatus } from '../ui/uiStateStore';
 import { OperationActivityIndicator } from './OperationActivityIndicator';
@@ -102,18 +103,13 @@ export function CloudSyncIndicator({
   const language = getAppLanguage();
   const tone = resolveCloudSyncTone(cloudStatus, cloudSyncStatus);
   const lastSyncedAt = cloudSyncStatus.lastSyncedAt ?? null;
-  const [now, setNow] = useState(() => Date.now());
+  const now = useSharedUiClock(30_000);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsTriggerRef = useRef<HTMLButtonElement | null>(null);
   const pendingIndicatorVisible = useDelayedActivityVisibility(tone === 'pending', {
     showDelayMs: CLOUD_SYNC_PENDING_VISIBILITY_DELAY_MS,
     minimumVisibleMs: CLOUD_SYNC_PENDING_MIN_VISIBLE_MS
   });
-
-  useEffect(() => {
-    const intervalId = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(intervalId);
-  }, []);
 
   useEffect(() => {
     if (!detailsOpen) return;
