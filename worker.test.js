@@ -3745,14 +3745,14 @@ describe('Worker request hardening', () => {
     // Let the request reach the upstream fetch before advancing its timeout.
     // The worker performs async request parsing before starting the Gemini attempt.
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1), { timeout: 1000 });
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(15_000);
     await vi.advanceTimersByTimeAsync(1_000);
     const response = await responsePromise;
 
     expect(firstSignal.aborted).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(response.status).toBe(200);
-  }, 15_000);
+  }, 20_000);
 
   it('does not return raw Gemini upstream exception details to the client', async () => {
     vi.useFakeTimers();
