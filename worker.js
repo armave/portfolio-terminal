@@ -1071,7 +1071,7 @@ async function runScheduledBrokerNetAssetsCapture(env, scheduledTime) {
     if (!brokerStub) throw new Error("Broker stream storage is unavailable.");
 
     const latestReportDate = getLatestCompletedBrokerReportDate(scheduledTime);
-    const lookbackStart = new Date(Date.parse(latestReportDate + "T00:00:00.000Z") - 9 * 86_400_000)
+    const lookbackStart = new Date(Date.parse(latestReportDate + "T00:00:00.000Z") - 14 * 86_400_000)
         .toISOString().slice(0, 10);
     const candidateDates = listBrokerReportBusinessDates(lookbackStart, latestReportDate).slice(-5).reverse();
     const historyResponse = await brokerStub.fetch(new Request("https://broker-stream.internal/internal/freedom-net-assets-observations"));

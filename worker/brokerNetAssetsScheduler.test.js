@@ -59,7 +59,7 @@ describe("scheduled broker Net Assets capture", () => {
   });
   it("skips dates already present while capturing the remaining lookback dates", async () => {
     const h = harness({ existingDates: ["2026-12-22", "2026-12-23"] }); vi.stubGlobal("fetch", h.upstream); await runCron(h.env);
-    expect(h.reportDates).toEqual(["2026-12-21", "2026-12-18"]);
+    expect(h.reportDates).toEqual(["2026-12-21", "2026-12-18", "2026-12-17"]);
   });
   it("preserves successful observations and stops immediately after a later upstream failure", async () => {
     const h = harness({ existingDates: ["2026-12-18"], failDate: "2026-12-22" }); vi.stubGlobal("fetch", h.upstream); await runCron(h.env);
