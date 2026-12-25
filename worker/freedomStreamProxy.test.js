@@ -235,4 +235,116 @@ describe("Freedom stream upstream proxy", () => {
     expect(dependencies.fetchWithTimeout).toHaveBeenCalledOnce();
   });
 
+
+  it("summarizes market rows, nested quote containers, keyed quotes and raw quote objects", async () => {
+    const runEvent = async (eventName, payload, responseName = eventName, collectWindowMs = 0) => {
+      const h = createHarness({ onSend: (_packet, socket) => {
+        queueMicrotask(() => socket.emit("message", { data: JSON.stringify(userData) }));
+        queueMicrotask(() => socket.emit("message", { data: JSON.stringify([responseName, payload]) }));
+      } });
+      return h.proxy.diagnoseFreedomEventStream(productionEnv, eventName, true, undefined, undefined, collectWindowMs, {});
+    };
+
+    const marketArray = await runEvent("markets", [{ n: "NASDAQ", s: "open", o: "09:30", c: "16:00", secret: "private" }, null]);
+    expect(marketArray.eventSummary).toMatchObject({ event: "markets", marketsCount: 2, marketPreview: [{ n: "NASDAQ", s: "open", o: "09:30", c: "16:00" }] });
+    expect(JSON.stringify(marketArray)).not.toContain("private");
+
+    const marketObject = await runEvent("markets", { m: [{ n: "NYSE", s: "closed", dt: 123 }], t: "server-time" });
+    expect(marketObject.eventSummary).toMatchObject({ marketsCount: 1, serverTime: "server-time" });
+
+    const nestedQuotes = await runEvent("quotes", { data: { quotes: [{ symbol: "AAPL.US", ltp: 10 }] } }, "q");
+    expect(nestedQuotes.eventSummary).toMatchObject({
+      event: "quotes", quoteContainerPath: "payload.data.quotes",
+      returnedSymbols: ["AAPL.US"], quotesCount: 1
+    });
+
+    const keyedQuotes = await runEvent("quotes", {
+      AAPL: { symbol: "AAPL.US", ltp: 10 },
+      MSFT: { ticker: "MSFT.US", ltp: 20 }
+    }, "q");
+    expect(keyedQuotes.eventSummary).toMatchObject({
+      quoteContainerPath: "payload.object_values",
+      keyedSymbols: ["AAPL", "MSFT"],
+      returnedSymbols: ["AAPL.US", "MSFT.US"]
+    });
+
+    const singleQuote = await runEvent("quotes", { c: "AAPL.US", ltp: 10 }, "q");
+    expect(singleQuote.eventSummary).toMatchObject({
+      quoteContainerPath: "payload.single_quote_object",
+      returnedSymbols: ["AAPL.US"]
+    });
+  });
+
+  it("summarizes portfolio aliases and recursively describes market-depth payload shapes", async () => {
+    const portfolio = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(userData) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["portfolio", {
+        ps: { accounts: [{ curr: "USD", account_id: "do-not-expose" }], positions: [{ i: "AAPL", q: 2 }] }
+      }]) }));
+    } });
+    const portfolioResult = await portfolio.proxy.diagnoseFreedomEventStream(productionEnv, "portfolio", false, undefined, undefined, 0, {});
+    expect(portfolioResult.eventSummary).toMatchObject({
+      accountsCount: 1, accountItemKeys: ["curr"], positionsCount: 1, positionItemKeys: ["i", "q"]
+    });
+    expect(JSON.stringify(portfolioResult.eventSummary)).not.toContain("do-not-expose");
+
+    const depth = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(userData) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["b", {
+        ins: [{ k: 1, p: 10, q: 2, nested: [{ deep: true }] }],
+        upd: [null, "bad"],
+        del: [1]
+      }]) }));
+    } });
+    const depthResult = await depth.proxy.diagnoseFreedomEventStream(productionEnv, "b", true, ["AAPL.US"], undefined, 0, {});
+    expect(depthResult).toMatchObject({ subscriptionEvent: "orderBook", responseEvent: "b", eventReceived: true });
+    expect(depthResult.eventSummary).toMatchObject({ event: "b", shape: { type: "object" } });
+  });
+
+  it("completes a bounded event collection window after a valid event arrives", async () => {
+    const h = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(userData) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["b", { ins: [{ k: 1 }] }]) }));
+    } });
+    const result = await h.proxy.diagnoseFreedomEventStream(productionEnv, "b", true, ["AAPL.US"], undefined, 5, {});
+    expect(result).toMatchObject({ eventReceived: true, phase: "collection_complete", subscriptionSent: true });
+    expect(result.collectionDurationMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("fails closed when a depth callback rejects or throws a non-Error payload", async () => {
+    const makeProxy = callback => {
+      const h = createHarness({ onSend: (_packet, socket) => {
+        queueMicrotask(() => socket.emit("message", { data: JSON.stringify(userData) }));
+        queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["b", { ins: [{ k: 1 }] }]) }));
+      } });
+      return h.proxy.diagnoseFreedomEventStream(productionEnv, "b", true, ["AAPL.US"], callback, 0, {});
+    };
+    await expect(makeProxy(() => false)).rejects.toMatchObject({
+      status: 413,
+      diagnostics: { phase: "payload_processing_failed" }
+    });
+    await expect(makeProxy(() => { throw "unsafe callback failure"; })).rejects.toMatchObject({
+      status: 502,
+      diagnostics: { phase: "payload_processing_failed" }
+    });
+  });
+
+  it("maps direct login HTTP failures and upstream handshake promise failures to safe errors", async () => {
+    const loginDependencies = {
+      getBrokerStreamStub: vi.fn(() => null),
+      ensureBrokerStreamCooldownMigrated: vi.fn(),
+      fetchWithTimeout: vi.fn(async () => Response.json({ error: "provider locked" }, { status: 429 })),
+      logServerDiagnostic: vi.fn()
+    };
+    const loginProxy = createFreedomStreamProxy(loginDependencies);
+    await expect(loginProxy.diagnoseFreedomEventStream({
+      ENVIRONMENT: "test", FREEDOM_LOGIN: "test-login", FREEDOM_PASSWORD: "test-password"
+    }, "portfolio", false, undefined, undefined, 0, {})).rejects.toMatchObject({ status: 429 });
+
+    const h = createHarness();
+    vi.mocked(openTradeNetWebSocket).mockRejectedValueOnce(new Error("private handshake detail"));
+    await expect(h.proxy.diagnoseFreedomEventStream(productionEnv, "portfolio", false, undefined, undefined, 0, {}))
+      .rejects.toMatchObject({ status: 502, diagnostics: { phase: "websocket_handshake_failed" } });
+  });
+
 });

@@ -133,4 +133,71 @@ describe("Freedom stream ticket routes", () => {
     expect(response?.headers.get("Access-Control-Allow-Origin")).toBe("https://app.test");
   });
 
+
+  it("rejects missing account identity and unknown roles before creating quote tickets", async () => {
+    const stub = { fetch: vi.fn() };
+    const h = createHarness({ stub });
+    const missingAccount = new Request("https://worker.test/?action=freedom-quote-stream-ticket&symbols=AAPL");
+    const missingResponse = await h.handlers.handleFreedomStreamTicketRoute(missingAccount, {}, new URL(missingAccount.url), "freedom-quote-stream-ticket", "guest", "", {});
+    expect(missingResponse?.status).toBe(401);
+
+    const invalidRole = new Request("https://worker.test/?action=freedom-quote-stream-ticket&symbols=AAPL");
+    const invalidRoleResponse = await h.handlers.handleFreedomStreamTicketRoute(invalidRole, {}, new URL(invalidRole.url), "freedom-quote-stream-ticket", "member", "member-1", {});
+    expect(invalidRoleResponse?.status).toBe(401);
+    expect(stub.fetch).not.toHaveBeenCalled();
+  });
+
+  it("rejects missing admin account ids for account and Market Depth tickets", async () => {
+    const h = createHarness();
+    for (const action of ["freedom-account-stream-ticket", "freedom-market-depth-stream-ticket"]) {
+      const request = new Request("https://worker.test/?action=" + action + "&symbol=AAPL");
+      const response = await h.handlers.handleFreedomStreamTicketRoute(request, {}, new URL(request.url), action, "admin", "", {});
+      expect(response?.status).toBe(403);
+    }
+    expect(h.stub.fetch).not.toHaveBeenCalled();
+  });
+
+  it("validates an explicitly suffixed Market Depth symbol and rejects an empty one", async () => {
+    const stub = { fetch: vi.fn(async () => Response.json({ ok: true, ticket: "f".repeat(64), symbol: "AAPL.US" })) };
+    const h = createHarness({ stub });
+    const valid = new Request("https://worker.test/?action=freedom-market-depth-stream-ticket&symbol=AAPL.US");
+    const response = await h.handlers.handleFreedomStreamTicketRoute(valid, {}, new URL(valid.url), "freedom-market-depth-stream-ticket", "admin", "admin-9", {});
+    expect(response?.status).toBe(200);
+    expect(await stub.fetch.mock.calls[0][0].clone().json()).toMatchObject({ symbol: "AAPL.US" });
+
+    const empty = new Request("https://worker.test/?action=freedom-market-depth-stream-ticket");
+    const emptyResponse = await h.handlers.handleFreedomStreamTicketRoute(empty, {}, new URL(empty.url), "freedom-market-depth-stream-ticket", "admin", "admin-9", {});
+    expect(emptyResponse?.status).toBe(400);
+  });
+
+  it("maps malformed and incomplete account/depth ticket payloads to safe fallback errors", async () => {
+    const malformedStub = { fetch: vi.fn(async () => new Response("{", { status: 200 })) };
+    const malformed = createHarness({ stub: malformedStub });
+    for (const action of ["freedom-account-stream-ticket", "freedom-market-depth-stream-ticket"]) {
+      const request = new Request("https://worker.test/?action=" + action + "&symbol=AAPL");
+      const response = await malformed.handlers.handleFreedomStreamTicketRoute(request, {}, new URL(request.url), action, "admin", "admin-1", {});
+      expect(response?.status).toBe(502);
+    }
+
+    const incompleteStub = { fetch: vi.fn(async () => Response.json({ ok: true, ticket: "a".repeat(64) })) };
+    const incomplete = createHarness({ stub: incompleteStub });
+    const depthRequest = new Request("https://worker.test/?action=freedom-market-depth-stream-ticket&symbol=AAPL");
+    const depthResponse = await incomplete.handlers.handleFreedomStreamTicketRoute(depthRequest, {}, new URL(depthRequest.url), "freedom-market-depth-stream-ticket", "admin", "admin-1", {});
+    expect(depthResponse?.status).toBe(502);
+    expect((await depthResponse?.json()).error).toBe("Could not create a Market Depth stream ticket.");
+  });
+
+  it("returns the original successful WebSocket upgrade response without buffering it", async () => {
+    const socket = { marker: "one-use-upstream-websocket" };
+    const upgradeResponse = { status: 101, webSocket: socket };
+    const stub = { fetch: vi.fn(async () => upgradeResponse) };
+    const h = createHarness({ stub });
+    const request = new Request("https://worker.test/?action=freedom-market-depth-socket&ticket=" + "f".repeat(64), {
+      headers: { Upgrade: "websocket" }
+    });
+    const response = await h.handlers.handleFreedomWebSocketUpgradeRoute(request, new URL(request.url), {}, {});
+    expect(response).toBe(upgradeResponse);
+    expect(response.webSocket).toBe(socket);
+  });
+
 });
