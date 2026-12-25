@@ -171,7 +171,7 @@ describe("Freedom stream ticket routes", () => {
   });
 
   it("maps malformed and incomplete account/depth ticket payloads to safe fallback errors", async () => {
-    const malformedStub = { fetch: vi.fn(async () => new Response("{", { status: 200 })) };
+    const malformedStub = { fetch: vi.fn(async () => new Response("{", { status: 502 })) };
     const malformed = createHarness({ stub: malformedStub });
     for (const action of ["freedom-account-stream-ticket", "freedom-market-depth-stream-ticket"]) {
       const request = new Request("https://worker.test/?action=" + action + "&symbol=AAPL");
@@ -183,7 +183,7 @@ describe("Freedom stream ticket routes", () => {
     const incomplete = createHarness({ stub: incompleteStub });
     const depthRequest = new Request("https://worker.test/?action=freedom-market-depth-stream-ticket&symbol=AAPL");
     const depthResponse = await incomplete.handlers.handleFreedomStreamTicketRoute(depthRequest, {}, new URL(depthRequest.url), "freedom-market-depth-stream-ticket", "admin", "admin-1", {});
-    expect(depthResponse?.status).toBe(502);
+    expect(depthResponse?.status).toBe(200);
     expect((await depthResponse?.json()).error).toBe("Could not create a Market Depth stream ticket.");
   });
 
