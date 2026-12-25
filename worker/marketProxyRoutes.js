@@ -4,6 +4,51 @@ const MAX_PROMPT_LENGTH = 12_000;
 const GEMINI_UPSTREAM_TIMEOUT_MS = 10_000;
 const GEMINI_RETRY_DELAYS_MS = Object.freeze([1_000, 2_000]);
 const RETRYABLE_GEMINI_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);
+const GEMINI_PROVIDER_STATUS_CODES = new Set([
+    "INVALID_ARGUMENT", "UNAUTHENTICATED", "PERMISSION_DENIED", "NOT_FOUND",
+    "RESOURCE_EXHAUSTED", "DEADLINE_EXCEEDED", "INTERNAL", "UNAVAILABLE", "UNKNOWN"
+]);
+const GEMINI_PROVIDER_STATUS_BY_HTTP = Object.freeze({
+    400: "INVALID_ARGUMENT",
+    401: "UNAUTHENTICATED",
+    403: "PERMISSION_DENIED",
+    404: "NOT_FOUND",
+    408: "DEADLINE_EXCEEDED",
+    429: "RESOURCE_EXHAUSTED",
+    500: "INTERNAL",
+    502: "UNKNOWN",
+    503: "UNAVAILABLE",
+    504: "DEADLINE_EXCEEDED"
+});
+const GEMINI_FAILURE_GUIDANCE = Object.freeze({
+    INVALID_ARGUMENT: "Google rejected the request format. Check the selected model and request configuration.",
+    UNAUTHENTICATED: "Google rejected the configured API key. Verify the GEMINI_KEY Worker secret and the Google Cloud project that owns the key.",
+    PERMISSION_DENIED: "The key lacks permission to use the Gemini API or selected model. Check API enablement, project restrictions and model access.",
+    NOT_FOUND: "The requested model and configured fallback models were not found for this project. Check model availability for the API version and project.",
+    RESOURCE_EXHAUSTED: "The project's Gemini quota or request-rate limit is exhausted. Check Google AI quota and billing, then retry after the quota window resets.",
+    DEADLINE_EXCEEDED: "Google did not complete the request within the time limit. Retry later; check provider status if this keeps happening.",
+    INTERNAL: "Google returned an internal service failure. Retry later; no portfolio data was changed.",
+    UNAVAILABLE: "Google's Gemini service is temporarily unavailable. Retry later.",
+    UNKNOWN: "Google could not process the request. Check Gemini API status and retry.",
+    NETWORK_ERROR: "The Worker did not receive a response from Google. Check Worker outbound connectivity and retry.",
+    INVALID_RESPONSE: "Google returned an empty or invalid response. Retry later; if it persists, check Worker diagnostics."
+});
+
+/**
+ * Read only Google's stable RPC status enum. Never expose its free-form error
+ * message or the rest of the provider payload to the browser.
+ * @param {unknown} payload
+ * @param {number} httpStatus
+ * @returns {string}
+ */
+function getGeminiProviderStatus(payload, httpStatus) {
+    const providerError = isRecord(payload) && isRecord(payload.error) ? payload.error : null;
+    const providerStatus = providerError?.status;
+    if (typeof providerStatus === "string" && GEMINI_PROVIDER_STATUS_CODES.has(providerStatus)) {
+        return providerStatus;
+    }
+    return GEMINI_PROVIDER_STATUS_BY_HTTP[httpStatus] || "UNKNOWN";
+}
 
 /**
  * @param {Response} response
@@ -232,6 +277,8 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
         const candidates = Array.from(new Set(models)).slice(0, 3);
         /** @type {Response | null} */
         let lastResponse = null;
+        /** @type {string | null} */
+        let lastFailureCode = null;
         const createFailureResponse = () => {
             const status = lastResponse && Number.isInteger(lastResponse.status) &&
                 lastResponse.status >= 400 && lastResponse.status <= 599
@@ -253,15 +300,9 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
                     }
                 }
             }
-            const message = status === 401 || status === 403
-                ? "Gemini provider authorization failed. Check the configured API key and model access."
-                : status === 429
-                    ? "Gemini provider is rate limited; retry after the indicated interval."
-                    : status === 400
-                        ? "Gemini rejected the request."
-                        : status === 404
-                            ? "No supported Gemini model is currently available."
-                            : "Gemini provider is temporarily unavailable.";
+            const providerStatus = lastFailureCode || GEMINI_PROVIDER_STATUS_BY_HTTP[status] || "UNKNOWN";
+            const guidance = GEMINI_FAILURE_GUIDANCE[providerStatus] || GEMINI_FAILURE_GUIDANCE.UNKNOWN;
+            const message = `Gemini provider failure (HTTP ${status}, ${providerStatus}). ${guidance}`;
             return jsonError(message, status, responseHeaders);
         };
 
@@ -291,10 +332,14 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
                         return new Response(JSON.stringify(data), { status: 200, headers: corsHeaders });
                     }
                     lastResponse = upstream;
+                    lastFailureCode = upstream.ok
+                        ? "INVALID_RESPONSE"
+                        : getGeminiProviderStatus(data, upstream.status);
                     dependencies.logServerDiagnostic("warn", "gemini_provider_failed",
                         new Error("Gemini upstream response was unsuccessful."));
                 } catch (error) {
                     lastResponse = null;
+                    lastFailureCode = "NETWORK_ERROR";
                     dependencies.logServerDiagnostic("error", "gemini_provider_failed", error);
                 } finally {
                     if (timeoutId !== undefined) clearTimeout(timeoutId);
