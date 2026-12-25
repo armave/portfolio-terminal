@@ -23,7 +23,7 @@ export interface FreedomStreamTimerDependencies {
   now?: () => number;
 }
 
-export interface FreedomStreamHeartbeatOptions<TSocket extends FreedomStreamSocketLike> {
+interface FreedomStreamHeartbeatOptions<TSocket extends FreedomStreamSocketLike> {
   intervalMs: number;
   staleAfterMs: number;
   onStale: (socket: TSocket) => void;
