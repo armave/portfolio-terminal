@@ -140,6 +140,18 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toMatch(/buildNetAssetsTrendGeometry\(\s*renderedChartInput,[\s\S]*?chartInput\s*\)/);
   });
 
+  it('keeps secondary performance breakdowns collapsed by default', () => {
+    const source = readFileSync(new URL('./PortfolioPerformancePanel.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("import { InfoDisclosure } from './InfoDisclosure'");
+    expect(source).toContain("label={label('History readiness')}");
+    expect(source).toContain("label={label('Data coverage')}");
+    expect(source).toContain("label={label('Cumulative return trend')}");
+    expect(source).toContain("label={label('Monthly performance')}");
+    expect(source).toContain("label={label('Income and costs')}");
+    expect(source).toContain("label={label('Latest period contribution')}");
+    expect(source).not.toContain('open={true}');
+  });
+
   it('uses responsive numeric KPI cards and anchors the first monthly breakdown column', () => {
     const source = readFileSync(new URL('./PortfolioPerformancePanel.tsx', import.meta.url), 'utf8');
     expect(source).toContain('grid grid-cols-2 gap-2 lg:grid-cols-4');
@@ -155,6 +167,8 @@ describe('Portfolio Performance panel integration', () => {
   it('localizes performance copy inside the lazy panel chunk', () => {
     expect(translatePortfolioPerformanceText('Portfolio performance', 'ru')).toBe('Доходность портфеля');
     expect(translatePortfolioPerformanceText('History collecting', 'ru')).toBe('Сбор истории');
+    expect(translatePortfolioPerformanceText('Historical coverage', 'ru')).toBe('Покрытие исторических данных');
+    expect(translatePortfolioPerformanceText('Missing reports', 'ru')).toBe('Пропуски отчётов');
     expect(translatePortfolioPerformanceText('Annualized XIRR · ACT/365', 'ru')).toBe('Годовая XIRR · ACT/365');
     expect(translatePortfolioPerformanceText('Cumulative return trend', 'ru')).toBe('Динамика накопленной доходности');
     expect(translatePortfolioPerformanceText('Broker-reported', 'ru')).toBe('По данным брокера');
