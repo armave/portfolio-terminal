@@ -1,3 +1,4 @@
+import { readAppShellSource } from '../components/appShell/sourceContractTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -45,7 +46,7 @@ describe('on-demand application code splitting', () => {
   });
 
   it('loads infrequently used desks and market insights through lazy component imports', () => {
-    const app = readSource('../App.tsx');
+    const app = readAppShellSource();
     const components = [
       ['ClosedHistoryDesk', 'ClosedHistoryDesk'],
       ['GuestTrancheHistory', 'GuestTrancheHistory'],
@@ -73,7 +74,7 @@ describe('on-demand application code splitting', () => {
   });
 
   it('loads Margin presentation panels from independent lazy modules', () => {
-    const app = readSource('../App.tsx');
+    const app = readAppShellSource();
     const summary = readSource('../components/SummaryMetricsGrid.tsx');
     const modules = [
       ['MarginScenarioOutlook', 'MarginScenarioOutlook'],
@@ -95,7 +96,7 @@ describe('on-demand application code splitting', () => {
   });
 
   it('defers modal-only code until the corresponding dialog is opened', () => {
-    const app = readSource('../App.tsx');
+    const app = readAppShellSource();
     const components = [
       ['ExitComparisonModal', 'ExitComparisonModal'],
       ['BuyMoreModal', 'BuyMoreModal'],
@@ -177,7 +178,7 @@ describe('on-demand application code splitting', () => {
 
 describe('device-local disclosure preference updates', () => {
   it('merges Performance History changes with the latest stored disclosure map', () => {
-    const app = readSource('../App.tsx');
+    const app = readAppShellSource();
     expect(app).toContain('const next = { ...getWorkspaceDisclosurePreferences(), [key]: open };');
     expect(app).toContain('saveWorkspaceDisclosurePreferences(next)');
   });

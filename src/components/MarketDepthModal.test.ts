@@ -1,3 +1,4 @@
+import { readAppShellSource } from './appShell/sourceContractTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getMarketDepthDisplayState, isShallowMarketDepthSnapshot, normalizeMarketDepthSnapshot, selectMarketDepthLadderLevels, summarizeMarketDepth } from './MarketDepthModal';
@@ -208,7 +209,7 @@ describe('Market Depth book summary', () => {
 describe('Market Depth modal wiring', () => {
   it('uses a live admin socket and offers an accessible price-grouped ladder and details table', () => {
     const modalSource = readFileSync(new URL('./MarketDepthModal.tsx', import.meta.url), 'utf8');
-    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const appSource = readAppShellSource();
 
     expect(modalSource).toContain('createFreedomMarketDepthStreamRuntime');
     expect(modalSource).toContain('groupFreedomMarketDepthByPrice');

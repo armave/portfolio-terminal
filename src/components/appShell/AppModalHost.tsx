@@ -4,6 +4,7 @@ import { StartupOverlay } from '../../components/StartupOverlay';
 import { ModalLoadingFallback } from '../../components/ModalLoadingFallback';
 import { ToastViewport } from '../../components/ToastViewport';
 import { PORTFOLIO_BACKUP_FILE_EXTENSION } from '../../services/portfolioBackupFile';
+import { nonAuthFieldProps } from '../../ui/nonAuthFieldProps';
 import type { AppShellState } from './useAppShellState';
 
 const ExitComparisonModal = lazy(() =>
@@ -63,6 +64,7 @@ export function AppModalHost({ shell }: { shell: AppShellState }) {
       {permissions.isAdmin && marketDepthTicker && <Suspense fallback={<ModalLoadingFallback />}><MarketDepthModal key={`${marketDepthTicker}:${currentUser?.id || ''}`} ticker={marketDepthTicker} sessionKey={`admin:${currentUser?.id || ''}`} onClose={() => setMarketDepthTicker(null)} /></Suspense>}
       <ToastViewport toasts={toasts} />
       {permissions.canManageBackups && <input
+        {...nonAuthFieldProps}
         ref={backupImportInputRef}
         type="file"
         id="importFileInput"

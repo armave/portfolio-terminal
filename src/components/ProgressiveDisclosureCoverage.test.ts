@@ -1,3 +1,4 @@
+import { readAppShellSource } from './appShell/sourceContractTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -5,7 +6,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 
 describe('progressive disclosure coverage', () => {
   it('marks the existing quote provenance trigger and market action explanations', () => {
-    const app = read('../App.tsx');
+    const app = readAppShellSource();
     const summary = read('./SummaryMetricsGrid.tsx');
     const marketTools = read('./MarginMarketTools.tsx');
     expect(app).toContain('<InfoMarker />');

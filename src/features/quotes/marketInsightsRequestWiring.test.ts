@@ -1,3 +1,4 @@
+import { readAppShellSource } from '../../components/appShell/sourceContractTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -7,7 +8,7 @@ function readSource(path: string): string {
 
 describe('Market Insights request lifecycle wiring', () => {
   it('keeps the panel instance mounted while the selected ticker changes', () => {
-    const app = readSource('../../App.tsx');
+    const app = readAppShellSource();
     const start = app.indexOf('id="marketInsightsPanel"');
     const end = app.indexOf('</section>', start);
     expect(start).toBeGreaterThanOrEqual(0);

@@ -1,3 +1,4 @@
+import { readAppShellSource } from './appShell/sourceContractTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
@@ -34,7 +35,7 @@ describe('Portfolio Health Center', () => {
   });
 
   it('remounts on account session-generation changes to prevent prior-session status flashes', () => {
-    const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const app = readAppShellSource();
     expect(app).toContain('key={`portfolio-health-${accountSession?.identity ?? \'none\'}-${accountSession?.generation ?? -1}`}');
   });
 

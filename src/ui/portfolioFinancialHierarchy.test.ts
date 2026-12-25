@@ -1,7 +1,8 @@
+import { readAppShellSource } from '../components/appShell/sourceContractTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+const appSource = readAppShellSource();
 const runtimeSource = readFileSync(new URL('../bootstrap/portfolioApplicationRuntime.ts', import.meta.url), 'utf8');
 const summarySource = readFileSync(new URL('../components/SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
 const storageSource = readFileSync(new URL('../services/storage.ts', import.meta.url), 'utf8');

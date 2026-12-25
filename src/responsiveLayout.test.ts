@@ -1,3 +1,4 @@
+import { readAppShellSource } from './components/appShell/sourceContractTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { readStylesheet } from './ui/stylesheetTestUtils';
@@ -5,7 +6,7 @@ import { readStylesheet } from './ui/stylesheetTestUtils';
 describe('responsive app shell width', () => {
   const styles = readStylesheet();
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+  const app = readAppShellSource();
   const settings = readFileSync(new URL('./components/SettingsDesk.tsx', import.meta.url), 'utf8');
 
   it('keeps the desktop workspace fluid while retaining its readable maximum width', () => {

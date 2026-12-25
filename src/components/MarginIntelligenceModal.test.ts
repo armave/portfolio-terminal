@@ -1,3 +1,4 @@
+import { readAppShellSource } from './appShell/sourceContractTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getSafeNewsArticleUrl } from '../features/quotes/marketInsightsContent';
@@ -63,7 +64,7 @@ describe('Margin Intelligence source article links', () => {
   });
 
   it('refreshes canonical portfolio inputs before requesting a new AI assessment', () => {
-    const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const app = readAppShellSource();
     const refreshStart = app.indexOf('const refreshMarginIntelligence = useCallback');
     const refreshEnd = app.indexOf('const closeExitComparison', refreshStart);
     const refreshHandler = app.slice(refreshStart, refreshEnd);

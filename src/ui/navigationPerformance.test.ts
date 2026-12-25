@@ -1,3 +1,4 @@
+import { readAppShellSource } from '../components/appShell/sourceContractTestUtils';
 import { readStylesheet } from './stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -8,7 +9,7 @@ function readSource(path: string): string {
 
 describe('navigation performance wiring', () => {
   it('uses an active-view channel in the app shell rather than a full portfolio selector', () => {
-    const app = readSource('../App.tsx');
+    const app = readAppShellSource();
     const navigation = readSource('../application/navigationController.ts');
     const rootRuntime = readSource('../bootstrap/portfolioApplicationRuntime.ts');
     const store = readSource('../store/portfolioStore.ts');
@@ -32,7 +33,7 @@ describe('navigation performance wiring', () => {
 
   it('does not gate Margin navigation on quote refresh or remount the console per ticker', () => {
     const tabs = readSource('../components/TickerTab.tsx');
-    const app = readSource('../App.tsx');
+    const app = readAppShellSource();
     expect(tabs).toContain('function selectWorkspaceNavigationView(');
     expect(tabs).toContain('void navigate(nextView);');
     expect(tabs).toContain('const selectView = (view: string) => selectWorkspaceNavigationView(');
@@ -56,7 +57,7 @@ describe('navigation performance wiring', () => {
 
 describe('Settings navigation loading stability', () => {
   it('uses one lazy-load fallback and does not replace the whole Settings desk while users load', () => {
-    const app = readSource('../App.tsx');
+    const app = readAppShellSource();
     const settings = [
       '../components/SettingsDesk.tsx',
       '../components/SettingsWorkspaceAdminSection.tsx'
