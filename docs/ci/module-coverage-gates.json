@@ -69,7 +69,7 @@
         "lines": 85.56,
         "statements": 83.25,
         "functions": 100,
-        "branches": 70.52
+        "branches": 80
       },
       "minimum": {
         "lines": 83,
@@ -209,7 +209,7 @@
         "lines": 100,
         "statements": 98.41,
         "functions": 100,
-        "branches": 68.18
+        "branches": 80
       },
       "minimum": {
         "lines": 98,
@@ -239,9 +239,9 @@
     },
     "src/store/portfolioSubscriptions.ts": {
       "baseline": {
-        "lines": 67.34,
-        "statements": 60.71,
-        "functions": 25,
+        "lines": 100,
+        "statements": 100,
+        "functions": 100,
         "branches": 100
       },
       "minimum": {
