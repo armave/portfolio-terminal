@@ -148,14 +148,12 @@ function normalizeSplitEvent(row, symbol, date) {
 }
 
 /**
- * Route for bounded, read-only Finnhub corporate-event data.
- * @param {Env} env
+ * Validate the required symbol and date range for the Finnhub event route.
  * @param {URL} url
- * @param {string | null} action
  * @param {string} symbol
  * @param {Record<string, string>} corsHeaders
  * @param {MarketDataDispatchDependencies} dependencies
- * @returns {Promise<Response | null>}
+ * @returns {{ ticker: string, fromDate: string, toDate: string } | Response}
  */
 function validateMarketEventsQuery(url, symbol, corsHeaders, dependencies) {
     const ticker = symbol.trim();
@@ -257,10 +255,10 @@ function lastValidYahooClose(closes, timestamps) {
 }
 
 /**
- * Convert a Yahoo chart price payload into the application quote shape.
- * @param {unknown} raw
- * @param {string} ticker
- * @param {MarketDataDispatchDependencies} dependencies
+ * Select a session price, preserving pre/post/regular market precedence.
+ * @param {Record<string, unknown> | null} meta
+ * @param {string} marketState
+ * @param {number | null} lastPrice
  */
 function getYahooSessionPrice(meta, marketState, lastPrice) {
     const regularPrice = field(meta, "regularMarketPrice") ?? lastPrice;
@@ -489,6 +487,7 @@ export async function handleYahooDeepResearchRoute(symbol, corsHeaders, dependen
         });
     }
 
+    /** @type {Promise<{ cookie: string, crumb: string }> | null} */
     let yahooCredentialsPromise = null;
     const getCredentials = () => yahooCredentialsPromise ??= dependencies.getYahooCredentials();
     const results = await Promise.all(tickers.map(async (ticker) => {

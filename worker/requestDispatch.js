@@ -99,12 +99,11 @@ export async function prepareWorkerRequest(request, env, dependencies) {
 }
 
 /**
- * Authenticate the account and preserve the temporary pre-first-admin bootstrap compatibility path.
- * @param {Request} request
+ * Determine whether the legacy Gateway Secret bootstrap window is still open.
  * @param {Env} env
- * @param {Record<string, string>} corsHeaders
+ * @param {boolean} credential
  * @param {WorkerAuthorizationDependencies} dependencies
- * @returns {Promise<{ accountRole: string, accountId: string, gatewayAdmin: boolean } | Response>}
+ * @returns {Promise<boolean>}
  */
 async function isLegacyBootstrapWindow(env, credential, dependencies) {
     if (!env.PORTFOLIO_STATE_DO || !credential) return false;
@@ -115,6 +114,13 @@ async function isLegacyBootstrapWindow(env, credential, dependencies) {
     return status?.setupRequired === true;
 }
 
+/**
+ * Read the authenticated principal from the account store when it is configured.
+ * @param {Env} env
+ * @param {string} clientSecret
+ * @param {WorkerAuthorizationDependencies} dependencies
+ * @returns {Promise<{ accountRole: string, accountId: string } | null>}
+ */
 async function readAuthenticatedAccount(env, clientSecret, dependencies) {
     if (!env.PORTFOLIO_STATE_DO || !clientSecret) return null;
     const authStub = dependencies.getPortfolioStateStub(env);
@@ -132,6 +138,14 @@ async function readAuthenticatedAccount(env, clientSecret, dependencies) {
     };
 }
 
+/**
+ * Authenticate the account and preserve the pre-first-admin bootstrap compatibility path.
+ * @param {Request} request
+ * @param {Env} env
+ * @param {Record<string, string>} corsHeaders
+ * @param {WorkerAuthorizationDependencies} dependencies
+ * @returns {Promise<{ accountRole: string, accountId: string, gatewayAdmin: boolean } | Response>}
+ */
 async function resolveWorkerAccount(request, env, corsHeaders, dependencies) {
     const authHeader = request.headers.get("Authorization") || "";
     const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : authHeader.trim();
@@ -181,6 +195,57 @@ const GUEST_RESTRICTED_ACTIONS = new Set([
 ]);
 
 /**
+ * Preserve the guest exception for valid root-level Yahoo deep-data POST requests.
+ * @param {Request} request
+ * @param {string} pathname
+ * @param {string | null} action
+ * @param {string} symbol
+ * @param {string} accountRole
+ * @param {boolean} gatewayAdmin
+ * @param {(symbol: string) => boolean} validSymbolList
+ * @returns {boolean}
+ */
+function isGuestYahooDeepDataRead(request, pathname, action, symbol, accountRole, gatewayAdmin, validSymbolList) {
+    return request.method === "POST" &&
+        accountRole === "guest" && !gatewayAdmin && pathname === "/" &&
+        action === null && Boolean(symbol) && validSymbolList(symbol);
+}
+
+/**
+ * @param {Request} request
+ * @param {string} pathname
+ * @param {string | null} action
+ * @param {string} symbol
+ * @param {string} accountRole
+ * @param {boolean} gatewayAdmin
+ * @param {(symbol: string) => boolean} validSymbolList
+ * @returns {boolean}
+ */
+function isGuestPostDenied(request, pathname, action, symbol, accountRole, gatewayAdmin, validSymbolList) {
+    if (request.method !== "POST" || accountRole === "admin" || gatewayAdmin) return false;
+    const tenantDirectoryRoute = pathname === "/api/tenants" || pathname.startsWith("/api/tenants/");
+    const guestYahooDeepDataRead = isGuestYahooDeepDataRead(
+        request, pathname, action, symbol, accountRole, gatewayAdmin, validSymbolList
+    );
+    return !tenantDirectoryRoute && !guestYahooDeepDataRead;
+}
+
+/**
+ * @param {string} pathname
+ * @param {string | null} action
+ * @returns {boolean}
+ */
+function isGuestPrivateDataRequest(pathname, action) {
+    const sharedDataPath = [
+        "/api/state", "/api/history", "/api/margin-digest", "/api/margin-digest-migration"
+    ].includes(pathname);
+    const guestPublicMarketStream = action === "freedom-market-status" ||
+        action === "freedom-quote-stream" || action === "freedom-quote-stream-ticket";
+    const restrictedEventStream = action === "freedom-event-stream" && !guestPublicMarketStream;
+    return sharedDataPath || GUEST_RESTRICTED_ACTIONS.has(action || "") || restrictedEventStream;
+}
+
+/**
  * Enforce guest write and private-data restrictions without consuming the request body.
  * @param {Request} request
  * @param {string} pathname
@@ -192,31 +257,6 @@ const GUEST_RESTRICTED_ACTIONS = new Set([
  * @param {(symbol: string) => boolean} validSymbolList
  * @returns {Response | null}
  */
-function isGuestYahooDeepDataRead(request, pathname, action, symbol, accountRole, gatewayAdmin, validSymbolList) {
-    return request.method === "POST" &&
-        accountRole === "guest" && !gatewayAdmin && pathname === "/" &&
-        action === null && Boolean(symbol) && validSymbolList(symbol);
-}
-
-function isGuestPostDenied(request, pathname, action, symbol, accountRole, gatewayAdmin, validSymbolList) {
-    if (request.method !== "POST" || accountRole === "admin" || gatewayAdmin) return false;
-    const tenantDirectoryRoute = pathname === "/api/tenants" || pathname.startsWith("/api/tenants/");
-    const guestYahooDeepDataRead = isGuestYahooDeepDataRead(
-        request, pathname, action, symbol, accountRole, gatewayAdmin, validSymbolList
-    );
-    return !tenantDirectoryRoute && !guestYahooDeepDataRead;
-}
-
-function isGuestPrivateDataRequest(pathname, action) {
-    const sharedDataPath = [
-        "/api/state", "/api/history", "/api/margin-digest", "/api/margin-digest-migration"
-    ].includes(pathname);
-    const guestPublicMarketStream = action === "freedom-market-status" ||
-        action === "freedom-quote-stream" || action === "freedom-quote-stream-ticket";
-    const restrictedEventStream = action === "freedom-event-stream" && !guestPublicMarketStream;
-    return sharedDataPath || GUEST_RESTRICTED_ACTIONS.has(action || "") || restrictedEventStream;
-}
-
 function validateAccountRouteAccess(
     request, pathname, action, symbol, accountRole, gatewayAdmin, corsHeaders, validSymbolList
 ) {
@@ -232,12 +272,14 @@ function validateAccountRouteAccess(
 }
 
 /**
- * Authorize the session, role, rate limit, action, method, and symbol before body handling.
+ * Validate the supported action, method, and symbol query contract.
  * @param {Request} request
- * @param {Env} env
- * @param {WorkerRequestContext} requestContext
- * @param {WorkerAuthorizationDependencies} dependencies
- * @returns {Promise<AuthorizedWorkerRequestContext | Response>}
+ * @param {string} pathname
+ * @param {string | null} action
+ * @param {string} symbol
+ * @param {Record<string, string>} corsHeaders
+ * @param {(symbol: string) => boolean} validSymbolList
+ * @returns {Response | null}
  */
 function validateWorkerActionContract(request, pathname, action, symbol, corsHeaders, validSymbolList) {
     if (action && !SUPPORTED_ACTIONS.has(action)) {
@@ -263,6 +305,14 @@ function getExpensiveProxyAction(pathname, action, symbol) {
     return !action && pathname === "/" && symbol ? "quoteSummary" : null;
 }
 
+/**
+ * Authorize the session, role, rate limit, action, method, and symbol before body handling.
+ * @param {Request} request
+ * @param {Env} env
+ * @param {WorkerRequestContext} requestContext
+ * @param {WorkerAuthorizationDependencies} dependencies
+ * @returns {Promise<AuthorizedWorkerRequestContext | Response>}
+ */
 export async function authorizeWorkerRequest(request, env, requestContext, dependencies) {
     const account = await resolveWorkerAccount(request, env, requestContext.corsHeaders, dependencies);
     if (account instanceof Response) return account;
