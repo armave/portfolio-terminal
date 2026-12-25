@@ -1,6 +1,5 @@
 import { readAppShellSource } from '../components/appShell/sourceContractTestUtils';
 import { readStylesheet } from './stylesheetTestUtils';
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const appSource = readAppShellSource();
