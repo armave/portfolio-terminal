@@ -168,14 +168,17 @@ export function MarginIntelligenceModal({ data, onClose, onRefresh }: MarginInte
           {invalidReview && !data.loading && <div class="mb-3 rounded-lg border border-rose-700/70 bg-rose-950/30 p-3 text-sm leading-5 text-rose-100" role="alert">
             {translateText('This generated review failed snapshot or evidence validation. Its conclusions and source evidence have been hidden; refresh to generate a current review.', getAppLanguage())}
           </div>}
-          {data.stale && !invalidReview && !data.loading && <div class="mb-3 rounded-lg border border-amber-800/60 bg-amber-950/25 p-3 text-xs leading-5 text-amber-200" role="status">
+          {data.stale && reviewStatus === 'previous' && !invalidReview && !data.loading && !data.error && <div class="mb-3 rounded-lg border border-amber-800/60 bg-amber-950/25 p-3 text-xs leading-5 text-amber-200" role="status">
             {translateText('This saved review is from an earlier snapshot. It may not reflect the current portfolio or news.', getAppLanguage())}
           </div>}
-          {reviewStatus === 'previous' && !data.stale && !data.loading && <div class="mb-3 rounded-lg border border-amber-800/50 bg-amber-950/20 p-3 text-xs text-amber-200" role="status">{translateText('This is a previous saved review, not a current assessment.', getAppLanguage())}</div>}
+          {reviewStatus === 'previous' && !data.stale && !data.loading && !data.error && <div class="mb-3 rounded-lg border border-amber-800/50 bg-amber-950/20 p-3 text-xs text-amber-200" role="status">{translateText('This is a previous saved review, not a current assessment.', getAppLanguage())}</div>}
           {data.loading && <div class="flex items-center gap-3 rounded-lg border border-cyan-900/40 bg-cyan-950/20 p-4 text-sm text-cyan-100" role="status"><span class="h-2 w-2 animate-pulse rounded-full bg-cyan-400" />{translateText('Refreshing portfolio data, news and regenerating the review…', getAppLanguage())}</div>}
           {!data.loading && data.error && !invalidReview && <div class="rounded-lg border border-rose-900/60 bg-rose-950/30 p-3 text-sm text-rose-200" role={reviewStatus === 'failed' ? 'status' : 'alert'}>
             {reviewStatus === 'failed' && <p class="mb-1">{translateText('The AI review could not be refreshed. Findings shown below are deterministic application checks, not a new AI assessment.', getAppLanguage())}</p>}
             <p>{data.error}</p>
+            {reviewStatus === 'previous' && data.stale && <p class="mt-2 border-t border-rose-800/60 pt-2 text-xs leading-5 text-rose-100/90">
+              {translateText('This saved review is from an earlier snapshot. It may not reflect the current portfolio or news.', getAppLanguage())}
+            </p>}
           </div>}
           {!data.loading && reviewStatus === 'failed' && !data.error && <div class="rounded-lg border border-amber-800/50 bg-amber-950/20 p-3 text-xs text-amber-200" role="status">{translateText('The AI review could not be refreshed. Findings shown below are deterministic application checks, not a new AI assessment.', getAppLanguage())}</div>}
           {showAnalysis && <div data-animate-content class="break-words text-sm leading-6 text-slate-200">{renderAnalysisMarkdown(data.analysis)}</div>}
