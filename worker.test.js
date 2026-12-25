@@ -9135,6 +9135,61 @@ describe('Phase 2 Worker security and proxy hardening', () => {
     expect(JSON.stringify(payload)).not.toContain('private-gemini-key');
   });
 
+  it('records only allowlisted Gemini attempt duration metrics', async () => {
+    const output = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const providerSecret = 'private provider diagnostic sentinel';
+    const promptSecret = 'private portfolio prompt sentinel';
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        error: { status: 'PERMISSION_DENIED', message: providerSecret }
+      }), { status: 403, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        candidates: [{ content: { parts: [{ text: 'ok' }] } }]
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const requestGemini = () => worker.fetch(new Request('https://worker.test/?action=gemini', {
+      method: 'POST',
+      headers: { 'X-App-Auth': 'test-secret', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: promptSecret, model: 'gemini-3.8-flash' })
+    }), { GATEWAY_SECRET: 'test-secret', GEMINI_KEY: 'private-gemini-key' });
+
+    const failed = await requestGemini();
+    const succeeded = await requestGemini();
+    expect(failed.status).toBe(403);
+    expect(succeeded.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    const events = output.mock.calls.map(([entry]) => JSON.parse(String(entry)));
+    expect(events).toHaveLength(2);
+    expect(events[0]).toMatchObject({
+      type: 'provider_metric',
+      metric: 'provider_failure',
+      provider: 'gemini',
+      durationMs: expect.any(Number),
+      success: false
+    });
+    expect(events[1]).toMatchObject({
+      type: 'provider_metric',
+      metric: 'provider_request',
+      provider: 'gemini',
+      durationMs: expect.any(Number),
+      success: true
+    });
+    for (const event of events) {
+      expect(Object.keys(event).every((key) =>
+        ['type', 'metric', 'provider', 'durationMs', 'success'].includes(key)
+      )).toBe(true);
+      const serialized = JSON.stringify(event);
+      for (const secret of [
+        providerSecret, promptSecret, 'private-gemini-key', 'PERMISSION_DENIED',
+        'generativelanguage.googleapis.com'
+      ]) {
+        expect(serialized).not.toContain(secret);
+      }
+    }
+  });
+
   it('sends Finnhub company-news credentials in X-Finnhub-Token and keeps them out of the URL', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('[]', {
       status: 200, headers: { 'Content-Type': 'application/json' }
