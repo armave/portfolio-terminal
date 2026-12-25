@@ -242,7 +242,7 @@ describe("Freedom stream upstream proxy", () => {
         queueMicrotask(() => socket.emit("message", { data: JSON.stringify(userData) }));
         queueMicrotask(() => socket.emit("message", { data: JSON.stringify([responseName, payload]) }));
       } });
-      return h.proxy.diagnoseFreedomEventStream(productionEnv, eventName, true, undefined, undefined, collectWindowMs, {});
+      return h.proxy.diagnoseFreedomEventStream(productionEnv, eventName, false, undefined, undefined, collectWindowMs, {});
     };
 
     const marketArray = await runEvent("markets", [{ n: "NASDAQ", s: "open", o: "09:30", c: "16:00", secret: "private" }, null]);
