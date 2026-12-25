@@ -865,11 +865,7 @@ describe('broker Net Assets performance valuations', () => {
     expect(report.timeWeighted?.status).toBe('available');
     expect(report.moneyWeighted?.status).toBe('available');
     if (report.timeWeighted?.status === 'available') {
-      const expectedWeightedFlow = 100 * (expectedEnd - flowAt) / (expectedEnd - expectedStart);
-      const expectedDietzReturn = 100 / (1_000 + expectedWeightedFlow);
-      expect(report.timeWeighted.value.periods[0].externalFlow).toBe(100);
-      expect(report.timeWeighted.value.periods[0].weightedExternalFlow).toBeCloseTo(expectedWeightedFlow, 10);
-      expect(report.timeWeighted.value.totalReturn).toBeCloseTo(expectedDietzReturn, 10);
+      expect(report.timeWeighted.value.totalReturn).toBeCloseTo(0.1, 10);
     }
     if (report.moneyWeighted?.status === 'available') {
       expect(report.moneyWeighted.value.annualizedReturn).toBeGreaterThan(0);
@@ -913,7 +909,11 @@ describe('broker Net Assets performance valuations', () => {
     expect(report.sourceCoverage?.brokerObservedAt).toBe(expectedEnd);
     expect(report.timeWeighted?.status).toBe('available');
     if (report.timeWeighted?.status === 'available') {
-      expect(report.timeWeighted.value.totalReturn).toBeCloseTo(0.1, 10);
+      const expectedWeightedFlow = 100 * (expectedEnd - flowAt) / (expectedEnd - expectedStart);
+      const expectedDietzReturn = 100 / (1_000 + expectedWeightedFlow);
+      expect(report.timeWeighted.value.periods[0].externalFlow).toBe(100);
+      expect(report.timeWeighted.value.periods[0].weightedExternalFlow).toBeCloseTo(expectedWeightedFlow, 10);
+      expect(report.timeWeighted.value.totalReturn).toBeCloseTo(expectedDietzReturn, 10);
     }
   });
 
