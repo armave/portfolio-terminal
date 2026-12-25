@@ -118,10 +118,6 @@
     gap: 0.5rem;
   }
 
-  #boardTitle {
-    word-break: normal;
-  }
-
   .board-title-actions {
     width: 100%;
     display: flex;
@@ -176,19 +172,18 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   align-items: stretch;
+  gap: 0.625rem;
 }
 
 #portfolioMetricsGrid>* {
   padding: 0.5rem 0.625rem;
+  border-color: var(--palette-slate-border-16);
   border-radius: 0.5rem;
+  box-shadow: none;
 }
 
 #mainDeskContainer {
   gap: 0.75rem;
-}
-
-#boardTitle {
-  line-height: 1.35;
 }
 
 .projection-table-container table th:not(:first-child),
@@ -285,12 +280,6 @@
 #auth-container input:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 3px;
-}
-
-#auth-container {
-  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .auth-card {

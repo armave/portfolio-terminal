@@ -37,6 +37,8 @@ class MemoryDurableStorage {
     this.transactionActive = false;
     this.tail = Promise.resolve();
     this.failOnTransactionKey = null;
+    this.failNextList = false;
+    this.deleteBatchSizes = [];
     this.alarmAt = null;
   }
   async getAlarm() { return this.alarmAt; }
@@ -52,18 +54,28 @@ class MemoryDurableStorage {
   async delete(key) {
     this.assertOutsideTransaction();
     if (Array.isArray(key)) {
+      this.deleteBatchSizes.push(key.length);
       let deleted = 0;
       for (const item of key) if (this.values.delete(item)) deleted += 1;
       return deleted;
     }
     return this.values.delete(key);
   }
-  async list({ prefix = "", limit = Number.POSITIVE_INFINITY, startAfter } = {}) {
+  async list({ prefix = "", limit = Number.POSITIVE_INFINITY, startAfter, end, reverse = false } = {}) {
     this.assertOutsideTransaction();
-    return new Map([...this.values.entries()]
-      .filter(([key]) => key.startsWith(prefix) && (typeof startAfter !== "string" || key > startAfter))
-      .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
-      .slice(0, limit));
+    if (this.failNextList) {
+      this.failNextList = false;
+      throw new Error("Injected Durable Object list failure.");
+    }
+    const entries = [...this.values.entries()]
+      .filter(([key]) =>
+        key.startsWith(prefix) &&
+        (typeof startAfter !== "string" || key > startAfter) &&
+        (typeof end !== "string" || key < end)
+      )
+      .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
+    if (reverse) entries.reverse();
+    return new Map(entries.slice(0, limit));
   }
   async transaction(callback) {
     const previous = this.tail;
@@ -1658,6 +1670,70 @@ describe("PortfolioStateDO authorization and bounded maintenance", () => {
     expect(finalPage.more).toBe(false);
     expect(finalPage.nextDeadline).toBe(earliestExpiry);
     expect(await storage.get("maintenance:freedom-stream-ticket-cleanup:v1")).toBeUndefined();
+  });
+
+  it("bounds v1 tenant audit history and prunes the oldest keys in batches of at most 128", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store, storage } = createStore();
+    const admin = await bootstrap(store);
+    const initialized = await store.fetch(new Request("https://durable.test/api/tenants", {
+      headers: { Authorization: "Bearer " + admin.token }
+    }));
+    expect(initialized.status).toBe(200);
+
+    const prefix = "tenant:audit:v1:";
+    const start = Date.now() - 60_000;
+    const seededKeys = [];
+    for (let index = 0; index < 805; index += 1) {
+      const key = prefix + String(start + index).padStart(13, "0") + ":fixture-" + String(index).padStart(4, "0");
+      seededKeys.push(key);
+      await storage.put(key, { version: 1, eventId: "fixture-" + index, recordedAt: start + index });
+    }
+
+    const created = await request(store, "/api/tenants", {
+      name: "Bounded Audit Tenant"
+    }, admin.token);
+    expect(created.status).toBe(201);
+
+    const audit = await storage.list({ prefix });
+    expect(audit.size).toBe(500);
+    expect(await storage.get(seededKeys[0])).toBeUndefined();
+    expect(await storage.get(seededKeys[306])).toBeUndefined();
+    expect(await storage.get(seededKeys[307])).toBeDefined();
+    expect(await storage.get(seededKeys[804])).toBeDefined();
+    expect([...audit.values()].some((entry) => entry.type === "tenant_created")).toBe(true);
+    expect(storage.deleteBatchSizes).toEqual([128, 128, 51]);
+    expect(storage.deleteBatchSizes.every((size) => size <= 128)).toBe(true);
+  });
+
+  it("does not fail a tenant audit write when retention listing is unavailable", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { store, storage } = createStore();
+    try {
+      const admin = await bootstrap(store);
+      const initialized = await store.fetch(new Request("https://durable.test/api/tenants", {
+        headers: { Authorization: "Bearer " + admin.token }
+      }));
+      expect(initialized.status).toBe(200);
+
+      const prefix = "tenant:audit:v1:";
+      const start = Date.now() - 20_000;
+      for (let index = 0; index < 501; index += 1) {
+        const key = prefix + String(start + index).padStart(13, "0") + ":failure-" + String(index).padStart(4, "0");
+        await storage.put(key, { version: 1, eventId: "failure-" + index, recordedAt: start + index });
+      }
+      storage.failNextList = true;
+
+      const created = await request(store, "/api/tenants", {
+        name: "Audit Write Survives Prune Failure"
+      }, admin.token);
+      expect(created.status).toBe(201);
+      expect((await storage.list({ prefix })).size).toBe(503);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("durable_object_storage_cleanup_deferred"));
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("cleans expired stream tickets without truncating tenant audit history", async () => {

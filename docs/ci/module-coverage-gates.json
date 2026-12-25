@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "baseline": {
-    "commit": "b07e0f6fb84b803d88705e6cd41759e0973a445c",
-    "workflowRunId": 49964259543,
-    "capturedAt": "2026-12-17T03:03:37Z"
+    "commit": "c0573bacfc10486dacafeaa48582adeb70817be0",
+    "workflowRunId": 51777274341,
+    "capturedAt": "2026-12-25T11:25:46Z"
   },
   "metrics": [
     "lines",
@@ -66,16 +66,21 @@
     },
     "src/domain/closedHistoryFeeAudit.ts": {
       "baseline": {
-        "lines": 85.56,
-        "statements": 83.25,
+        "lines": 97.32,
+        "statements": 94.88,
         "functions": 100,
-        "branches": 70.52
+        "branches": 82.63
       },
       "minimum": {
-        "lines": 83,
-        "statements": 80,
+        "lines": 95,
+        "statements": 92,
         "functions": 98,
-        "branches": 68
+        "branches": 80
+      },
+      "baselineSource": {
+        "commit": "c0573bacfc10486dacafeaa48582adeb70817be0",
+        "workflowRunId": 51777274341,
+        "capturedAt": "2026-12-25T11:25:46Z"
       }
     },
     "src/domain/closedHistoryFees.ts": {
@@ -207,15 +212,20 @@
     "src/store/portfolioMigrations.ts": {
       "baseline": {
         "lines": 100,
-        "statements": 98.41,
+        "statements": 100,
         "functions": 100,
-        "branches": 68.18
+        "branches": 90.9
       },
       "minimum": {
         "lines": 98,
-        "statements": 96,
+        "statements": 97,
         "functions": 98,
-        "branches": 65
+        "branches": 88
+      },
+      "baselineSource": {
+        "commit": "c0573bacfc10486dacafeaa48582adeb70817be0",
+        "workflowRunId": 51777274341,
+        "capturedAt": "2026-12-25T11:25:46Z"
       }
     },
     "src/store/portfolioStore.ts": {
@@ -239,16 +249,21 @@
     },
     "src/store/portfolioSubscriptions.ts": {
       "baseline": {
-        "lines": 67.34,
-        "statements": 60.71,
-        "functions": 25,
+        "lines": 100,
+        "statements": 100,
+        "functions": 100,
         "branches": 100
       },
       "minimum": {
-        "lines": 64,
-        "statements": 58,
-        "functions": 22,
+        "lines": 98,
+        "statements": 98,
+        "functions": 98,
         "branches": 98
+      },
+      "baselineSource": {
+        "commit": "c0573bacfc10486dacafeaa48582adeb70817be0",
+        "workflowRunId": 51777274341,
+        "capturedAt": "2026-12-25T11:25:46Z"
       }
     },
     "worker/auth.js": {

@@ -329,7 +329,8 @@ describe('cash holdings quote context', () => {
     expect(holdingsTableSource).toContain('{isAdmin && marketDepthAvailable && <button');
     expect(holdingsTableSource).toContain('onClick={() => onMarketDepthRequest(h.ticker)}');
     expect(deskSource).toContain("onMarketDepthRequest={(ticker) => emitUiEvent('market:depth-request', { ticker })}");
-    expect(deskSource).toContain('window.setInterval(refreshMarketSession, 30_000)');
+    expect(deskSource).toContain('const marketSessionClock = useSharedUiClock(30_000, isActive);');
+    expect(deskSource).toContain('}, [isActive, marketSessionClock]);');
     expect(deskSource).toContain("window.addEventListener('focus', refreshMarketSession)");
     expect(guestStocksSource).not.toContain('market:depth-request');
   });

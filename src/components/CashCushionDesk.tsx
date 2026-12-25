@@ -1,4 +1,5 @@
 import { nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
+import { useSharedUiClock } from '../ui/useSharedUiClock';
 import { useState, useEffect, useReducer, useRef, useMemo, useCallback } from 'preact/hooks';
 import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
@@ -99,17 +100,17 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
   const refreshIntervalMs = useQuoteRefreshInterval(guestUserId ? DEFAULT_GUEST_REFRESH_INTERVAL_MS : DEFAULT_ADMIN_REFRESH_INTERVAL_MS, guestUserId ? 'guest' : 'admin');
   const shouldReadBrokerHistory = !guestUserId && (showActiveTranches || isAdmin);
   const [marketDepthAvailable, setMarketDepthAvailable] = useState(() => shouldShowCashHoldingMarketDepth());
+  const marketSessionClock = useSharedUiClock(30_000, isActive);
   useEffect(() => {
     if (!isActive) return;
     const refreshMarketSession = () => setMarketDepthAvailable(shouldShowCashHoldingMarketDepth());
-    refreshMarketSession();
-    const intervalId = window.setInterval(refreshMarketSession, 30_000);
     window.addEventListener('focus', refreshMarketSession);
-    return () => {
-      window.clearInterval(intervalId);
-      window.removeEventListener('focus', refreshMarketSession);
-    };
+    return () => window.removeEventListener('focus', refreshMarketSession);
   }, [isActive]);
+  useEffect(() => {
+    if (!isActive) return;
+    setMarketDepthAvailable(shouldShowCashHoldingMarketDepth());
+  }, [isActive, marketSessionClock]);
   const [balanceSync, dispatchBalanceSync] = useReducer(
     balanceSyncReducer,
     undefined,
