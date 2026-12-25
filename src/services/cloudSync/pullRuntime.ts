@@ -14,6 +14,7 @@ import {
 import { getCloudErrorMessage as cloudErrorMessage, isRecord, prepareCloudStateSnapshot, toCloudStateRecord } from '../cloudWorkspaceSyncHelpers';
 import { recordCloudSyncDiagnostic } from '../cloudSyncDiagnostics';
 import type { CloudStateRecord } from '../cloudWorkspaceSyncHelpers';
+import type { SyncOptions } from '../cloudWorkspaceSyncRuntime';
 import type { CloudPullRuntimeContext } from './types';
 import { CLOSED_HISTORY_MIGRATION_KEY } from './sharedState';
 
