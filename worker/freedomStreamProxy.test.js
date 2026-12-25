@@ -320,7 +320,7 @@ describe("Freedom stream upstream proxy", () => {
       return h.proxy.diagnoseFreedomEventStream(productionEnv, "b", true, ["AAPL.US"], callback, 0, {});
     };
     await expect(makeProxy(() => false)).rejects.toMatchObject({
-      status: 413,
+      status: 502,
       diagnostics: { phase: "payload_processing_failed" }
     });
     await expect(makeProxy(() => { throw "unsafe callback failure"; })).rejects.toMatchObject({
