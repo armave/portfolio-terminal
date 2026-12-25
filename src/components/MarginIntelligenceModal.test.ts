@@ -43,8 +43,16 @@ describe('Margin Intelligence source article links', () => {
     expect(source).toContain('const showAnalysis = !data.loading && !invalidReview && Boolean(data.analysis)');
     expect(source).toContain("const citedArticles = data.loading || invalidReview || reviewStatus === 'failed'");
     expect(source).toContain('{data.loading && <div');
-    expect(source).toContain('data.stale && !invalidReview && !data.loading');
+    expect(source).toContain("data.stale && reviewStatus === 'previous' && !invalidReview && !data.loading && !data.error");
     expect(source).not.toContain("reviewStatus === 'current' && !data.loading && <div");
+  });
+
+  it('consolidates stale-review context into refresh errors and hides stale notices on success', () => {
+    const source = readFileSync(new URL('./MarginIntelligenceModal.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("data.stale && reviewStatus === 'previous' && !invalidReview && !data.loading && !data.error");
+    expect(source).toContain("reviewStatus === 'previous' && !data.stale && !data.loading && !data.error");
+    expect(source).toContain("reviewStatus === 'previous' && data.stale && <p");
+    expect(source).toContain("translateText('This saved review is from an earlier snapshot. It may not reflect the current portfolio or news.'");
   });
 
   it('keeps citation cards collapsed until the user opens the sources section', () => {
