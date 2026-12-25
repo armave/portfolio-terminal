@@ -3693,7 +3693,7 @@ describe('news proxy validation', () => {
 
 
 describe('Worker request hardening', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
   const authed = (url, init = {}) => new Request(url, {
     ...init,
@@ -3746,6 +3746,7 @@ describe('Worker request hardening', () => {
     // The worker performs async request parsing before starting the Gemini attempt.
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1), { timeout: 1000 });
     await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     const response = await responsePromise;
 
     expect(firstSignal.aborted).toBe(true);
@@ -3754,24 +3755,29 @@ describe('Worker request hardening', () => {
   }, 15_000);
 
   it('does not return raw Gemini upstream exception details to the client', async () => {
+    vi.useFakeTimers();
     const fetchMock = vi.fn().mockRejectedValue(
       new Error('https://generativelanguage.googleapis.com/private?key=provider-secret AAPL')
     );
     vi.stubGlobal('fetch', fetchMock);
 
-    const response = await worker.fetch(authed('https://worker.test/?action=gemini', {
+    const responsePromise = worker.fetch(authed('https://worker.test/?action=gemini', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt: 'hello' })
     }), { GATEWAY_SECRET: 'test-secret', GEMINI_KEY: 'provider-key' });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1), { timeout: 1000 });
+    await vi.runAllTimersAsync();
+    const response = await responsePromise;
 
     expect(response.status).toBe(502);
     const body = await response.text();
-    expect(body).toBe(JSON.stringify({ error: 'Gemini provider is temporarily unavailable.' }));
+    expect(body).toContain('Gemini provider failure (HTTP 502, NETWORK_ERROR).');
+    expect(body).toContain('Worker did not receive a response from Google.');
     expect(body).not.toContain('generativelanguage.googleapis.com');
     expect(body).not.toContain('provider-secret');
     expect(body).not.toContain('AAPL');
-    expect(fetchMock).toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('rejects invalid Gemini payloads, oversized prompts, and unapproved models', async () => {
@@ -9124,7 +9130,7 @@ describe('Phase 2 Worker security and proxy hardening', () => {
 
     expect(response.status).toBe(403);
     const payload = await response.json();
-    expect(payload).toEqual({ error: 'Gemini provider is temporarily unavailable.' });
+    expect(payload.error).toContain('Gemini provider failure (HTTP 403, PERMISSION_DENIED).');
     expect(JSON.stringify(payload)).not.toContain(sentinel);
     expect(JSON.stringify(payload)).not.toContain('private-gemini-key');
   });

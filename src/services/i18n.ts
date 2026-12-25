@@ -41,6 +41,24 @@ function russianPlural(value: number, one: string, few: string, many: string): s
 }
 
 function translateDynamicText(normalized: string): string | undefined {
+  const geminiFailure = normalized.match(/^Gemini provider failure \(HTTP (\d{3}), ([A-Z_]+)\)\. /i);
+  if (geminiFailure) {
+    const guidance: Record<string, string> = {
+      INVALID_ARGUMENT: 'Google отклонил формат запроса. Проверьте выбранную модель и параметры запроса.',
+      UNAUTHENTICATED: 'Google отклонил настроенный API-ключ. Проверьте секрет GEMINI_KEY в Cloudflare Worker и проект Google Cloud, которому принадлежит ключ.',
+      PERMISSION_DENIED: 'У ключа нет разрешения на использование Gemini API или выбранной модели. Проверьте включение API, ограничения проекта и доступ к модели.',
+      NOT_FOUND: 'Запрошенная модель и резервные модели не найдены для этого проекта. Проверьте доступность модели для используемой версии API и проекта.',
+      RESOURCE_EXHAUSTED: 'Квота Gemini или ограничение частоты запросов проекта исчерпаны. Проверьте квоты Google AI и оплату, затем повторите запрос после сброса квоты.',
+      DEADLINE_EXCEEDED: 'Google не завершил запрос за отведённое время. Повторите попытку позже; при повторении проверьте статус провайдера.',
+      INTERNAL: 'Google вернул внутреннюю ошибку сервиса. Повторите попытку позже; данные портфеля не изменялись.',
+      UNAVAILABLE: 'Сервис Gemini от Google временно недоступен. Повторите попытку позже.',
+      UNKNOWN: 'Google не смог обработать запрос. Проверьте статус Gemini API и повторите попытку.',
+      NETWORK_ERROR: 'Worker не получил ответ от Google. Проверьте исходящее сетевое подключение Worker и повторите попытку.',
+      INVALID_RESPONSE: 'Google вернул пустой или некорректный ответ. Повторите попытку; если ошибка сохраняется, проверьте диагностику Worker.'
+    };
+    const detail = guidance[geminiFailure[2]] || guidance.UNKNOWN;
+    return `Ошибка провайдера Gemini (HTTP ${geminiFailure[1]}, ${geminiFailure[2]}). ${detail}`;
+  }
   const unavailableShares = normalized.match(/^Cannot sell (.+?) (.+?); only (.+?) shares are available\.$/i);
   if (unavailableShares) {
     return `Нельзя продать ${unavailableShares[1]} ${unavailableShares[2]}: доступно только ${unavailableShares[3]} акций.`;

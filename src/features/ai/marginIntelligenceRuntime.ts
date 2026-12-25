@@ -452,6 +452,7 @@ export function createMarginIntelligenceRuntime(
     } catch (error) {
       if (!requestGuard.isCurrent(requestId)) return;
       const message = error instanceof Error ? error.message : 'Could not load or save the synced Gemini margin review.';
+      const displayMessage = dependencies.translate(message);
       dependencies.setState((current) => {
         const previous = getMatchingMarginIntelligenceState(current, requestIdentity);
         return {
@@ -476,7 +477,7 @@ export function createMarginIntelligenceRuntime(
           reviewStatus: previous?.analysis && previous.reviewStatus !== 'invalid' && previous.reviewStatus !== 'failed'
             ? 'previous'
             : 'failed',
-          error: message
+          error: displayMessage
         };
       });
     }

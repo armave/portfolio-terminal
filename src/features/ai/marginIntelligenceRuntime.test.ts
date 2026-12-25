@@ -218,7 +218,7 @@ describe('Margin Intelligence runtime', () => {
       getPortfolioState: () => snapshot,
       refreshIntervalMs: 60_000,
       setState: recorder.setState,
-      translate: message => message,
+      translate: message => message === 'Request timed out after 40 seconds.' ? 'translated provider timeout' : message,
       loadDigest: vi.fn().mockResolvedValue(null),
       saveDigest,
       fetchNews: vi.fn().mockResolvedValue([]),
@@ -235,7 +235,7 @@ describe('Margin Intelligence runtime', () => {
       loading: false,
       analysis: expect.stringContaining('Complete broker snapshot differs from app total shares'),
       reviewStatus: 'failed',
-      error: 'Request timed out after 40 seconds.'
+      error: 'translated provider timeout'
     });
     runtime.dispose();
   });
