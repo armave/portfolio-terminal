@@ -71,7 +71,7 @@ function getGeminiRetryDelayMs(response, fallbackDelayMs) {
         if (!Number.isFinite(retryAt)) return fallbackDelayMs;
         retryAfterMs = Math.max(0, retryAt - Date.now());
     }
-    // Keep the request within the browser's 40-second budget. Longer provider
+    // Keep the request within the browser's 55-second budget. Longer provider
     // delays are surfaced to the caller instead of being ignored or shortened.
     return retryAfterMs > 2_000 ? null : Math.max(fallbackDelayMs, retryAfterMs);
 }
