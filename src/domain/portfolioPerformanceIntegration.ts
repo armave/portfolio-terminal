@@ -13,7 +13,7 @@ import {
   type PerformanceIncomeCostSummary
 } from './portfolioPerformance';
 import { getPortfolioPerformanceValuationSource, isPortfolioPerformanceValuationSnapshot } from './portfolioPerformanceCapture';
-import type { BrokerNetAssetsObservation, PortfolioPerformanceValuationSnapshot, PortfolioState } from '../types/portfolio';
+import type { PortfolioPerformanceValuationSnapshot, PortfolioState } from '../types/portfolio';
 import { isBrokerNetAssetsObservation } from './brokerNetAssetsHistory';
 import {
   mapAttributionItemFlows,
