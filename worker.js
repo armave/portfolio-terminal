@@ -14,7 +14,7 @@ import {
 } from "./worker/tenantRoutes.js";
 import { createProviderResponseCache, withProviderCacheMetadata } from "./worker/providerResponseCache.js";
 import { AUTH_EDGE_RATE_LIMITED_PATHS, enforceAuthEdgeRateLimit, isTrustedCloudflareClientIp } from "./worker/rateLimit.js";
-import { getLatestCompletedBrokerReportDate } from "./src/domain/brokerNetAssetsHistory.js";
+import { getLatestCompletedBrokerReportDate, listBrokerReportBusinessDates } from "./src/domain/brokerNetAssetsHistory.js";
 
 // Production rollback keeps the December 3 Worker routes and Durable Object contract.
 // Keep the live stream and one-shot diagnostic on the same global-position book model.
