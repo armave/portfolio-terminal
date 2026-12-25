@@ -331,7 +331,15 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
                             signal: controller.signal
                         }
                     );
-                    const data = await upstream.json().catch(() => null);
+                    // Let body-read aborts reach the timeout handler. Parsing invalid JSON
+                    // remains a separate, sanitized INVALID_RESPONSE case.
+                    const responseBody = await upstream.text();
+                    let data = null;
+                    try {
+                        data = responseBody ? JSON.parse(responseBody) : null;
+                    } catch {
+                        // The response body was received but was not valid JSON.
+                    }
                     if (upstream.ok && data) {
                         return new Response(JSON.stringify(data), { status: 200, headers: corsHeaders });
                     }
