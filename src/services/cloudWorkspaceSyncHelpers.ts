@@ -84,7 +84,6 @@ export function prepareCloudStateSnapshot(value?: CloudStateInput): CloudStateRe
 }
 
 
-
 /** Conflict, revision, fingerprint, and diagnostic policy lives in its focused owner. */
 export {
   areCloudStatePayloadsEqual,
