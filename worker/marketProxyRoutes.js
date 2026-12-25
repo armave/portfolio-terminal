@@ -263,6 +263,7 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
             for (let attempt = 0; attempt <= GEMINI_RETRY_DELAYS_MS.length; attempt += 1) {
                 const controller = new AbortController();
                 let timeoutId;
+                /** @type {Response | null} */
                 let upstream = null;
                 try {
                     timeoutId = setTimeout(() => controller.abort(
