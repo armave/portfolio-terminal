@@ -75,7 +75,7 @@
         "lines": 83,
         "statements": 80,
         "functions": 98,
-        "branches": 68
+        "branches": 80
       }
     },
     "src/domain/closedHistoryFees.ts": {
@@ -215,7 +215,7 @@
         "lines": 98,
         "statements": 96,
         "functions": 98,
-        "branches": 65
+        "branches": 80
       }
     },
     "src/store/portfolioStore.ts": {
@@ -245,9 +245,9 @@
         "branches": 100
       },
       "minimum": {
-        "lines": 64,
-        "statements": 58,
-        "functions": 22,
+        "lines": 98,
+        "statements": 98,
+        "functions": 98,
         "branches": 98
       }
     },
