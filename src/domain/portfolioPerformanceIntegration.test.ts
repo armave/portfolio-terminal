@@ -814,15 +814,17 @@ describe('buildPortfolioPerformanceReport', () => {
 
 describe('broker Net Assets performance valuations', () => {
   function brokerObservation(timestamp: number, netAssets: number): import('../types/portfolio').BrokerNetAssetsObservation {
+    const reportDate = new Date(timestamp).toISOString().slice(0, 10);
+    const reportTimestamp = Date.parse(reportDate + 'T00:00:00.000Z');
     return {
-      reportDate: new Date(timestamp).toISOString().slice(0, 10),
-      timestamp,
+      reportDate,
+      timestamp: reportTimestamp,
       netAssets,
       currency: 'USD',
       source: 'tradenet-broker-report',
       reportType: 'account_at_end',
       timePeriod: '23:59:59',
-      receivedAt: timestamp + 1_000
+      receivedAt: reportTimestamp + 1_000
     };
   }
 
