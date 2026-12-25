@@ -325,8 +325,8 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
             <InfoTooltip label={label('Data coverage')}>{label('Receipt time does not establish market observation freshness.')}</InfoTooltip>
           </div>
           <div class="mt-2 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
-            <div><div class="text-slate-500">{label('Priced holdings')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.pricedHoldings}</div></div>
-            <div><div class="text-slate-500">{label('Unpriced holdings')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.unpricedHoldings}</div></div>
+            <div><div class="text-slate-500">{label('Priced holdings')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.pricedHoldings ?? '—'}</div></div>
+            <div><div class="text-slate-500">{label('Unpriced holdings')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.unpricedHoldings ?? '—'}</div></div>
             <div><div class="text-slate-500">{label('Current observations')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.currentObservations}</div></div>
             <div><div class="text-slate-500">{label('Provisional observations')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.provisionalObservations}</div></div>
           </div>
