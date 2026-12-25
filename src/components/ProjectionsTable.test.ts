@@ -34,7 +34,7 @@ describe('Projection Table calculation subscriptions', () => {
     expect(source).toContain('areProjectionStoreSlicesEqual');
     expect(source).toContain('arePortfolioPositionsFinanciallyEqual');
     expect(source).not.toContain('usePortfolio()');
-    expect(source).toContain('setCalculationClock(Date.now())');
+    expect(source).toContain('const calculationClock = useSharedUiClock(60_000);');
   });
 });
 

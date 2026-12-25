@@ -1,5 +1,6 @@
 import { memo } from 'preact/compat';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect } from 'preact/hooks';
+import { useSharedUiClock } from '../ui/useSharedUiClock';
 import { TablePagination } from './TablePagination';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
 import {
@@ -75,12 +76,7 @@ function ProjectionsTableView() {
   } as BoardState;
   const projectionBasisStatus = getPortfolioProjectionBasisStatus(projectionState);
   const hasCompleteProjectionBasis = projectionBasisStatus.status !== 'unavailable';
-  const [calculationClock, setCalculationClock] = useState(() => Date.now());
-
-  useEffect(() => {
-    const intervalId = window.setInterval(() => setCalculationClock(Date.now()), 60_000);
-    return () => window.clearInterval(intervalId);
-  }, []);
+  const calculationClock = useSharedUiClock(60_000);
   const { gross, totalComms, debtToUse, marginChargedToUse, entryDate, dailyRate } =
     getPortfolioProjectionInputs(projectionState, state.brokerAssumptions);
   const liquidatedTickers = getPortfolioProjectionTickers(projectionState);
