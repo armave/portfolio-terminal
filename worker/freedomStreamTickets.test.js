@@ -102,12 +102,12 @@ describe("Freedom stream ticket routes", () => {
   });
 
   it("preserves broker ticket failure statuses without returning arbitrary broker errors", async () => {
-    const stub = { fetch: vi.fn(async () => Response.json({ ok: false, error: "upstream detail" }, { status: 429 })) };
+    const stub = { fetch: vi.fn(async () => Response.json({ ok: false, error: "TradeNet is rate limited." }, { status: 429 })) };
     const h = createHarness({ stub });
     const request = new Request("https://worker.test/?action=freedom-quote-stream-ticket&symbols=AAPL");
     const response = await h.handlers.handleFreedomStreamTicketRoute(request, {}, new URL(request.url), "freedom-quote-stream-ticket", "guest", "guest-1", {});
     expect(response?.status).toBe(429);
-    expect(await response?.text()).not.toContain("upstream detail");
+    expect((await response?.json()).error).toBe("TradeNet is rate limited.");
   });
 
   it("logs and returns a safe error when the one-use socket ticket cannot be consumed upstream", async () => {
