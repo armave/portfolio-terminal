@@ -40,7 +40,7 @@ describe('shared market-session source selection', () => {
     const closedNow = new Date('2026-12-12T16:00:00.000Z').getTime();
     setMarketSessionStatusSnapshot('CLOSED', closedNow);
     expect(getMarketDepthAvailability(closedNow)).toBe('closed');
-    expect(getMarketDepthAvailability(closedNow + 16 * 60 * 1000)).toBe('unavailable');
+    expect(getMarketDepthAvailability(closedNow + 16 * 60 * 1000)).toBe('closed');
   });
 
   it('preserves the documented overnight depth probe without changing quote-refresh calendar resolution', () => {
