@@ -118,20 +118,87 @@ describe("Freedom account routes", () => {
     expect((await call(h, "freedom-positions"))?.status).toBe(502);
   });
 
-  it("captures a broker report with the fixed end-of-day command and validates the observation", async () => {
+  it("persists validated broker reports and returns the canonical stored observation", async () => {
     vi.mocked(requestTradeNet).mockResolvedValueOnce({ result: { data: { report: { account: {
       net_assets: 12_345.67, net_assets_currency: "USD",
       positions_from_ts: { ps: { acc: [{ curr: "USD" }], pos: [] } }
     } } } } });
-    const h = createHarness();
+    const stub = {
+      fetch: vi.fn(async request => {
+        const body = await request.clone().json();
+        return Response.json({
+          ok: true,
+          saved: false,
+          observation: { ...body.observation, netAssets: 11_111.11 }
+        });
+      })
+    };
+    const h = createHarness(stub);
     const response = await call(h, "freedom-net-assets-report", {
-      query: "&date=2026-12-23", env: { FREEDOM_PUBLIC_KEY: "public", FREEDOM_PRIVATE_KEY: "private" }
+      query: "&date=2026-12-23",
+      env: { BROKER_STREAM_DO: {}, FREEDOM_PUBLIC_KEY: "public", FREEDOM_PRIVATE_KEY: "private" }
     });
     expect(response?.status).toBe(200);
-    expect(await response?.json()).toMatchObject({ ok: true, observation: { reportDate: "2026-12-23", netAssets: 12_345.67, currency: "USD", reportType: "account_at_end", timePeriod: "23:59:59" } });
+    expect(await response?.json()).toMatchObject({
+      ok: true,
+      observation: {
+        reportDate: "2026-12-23", netAssets: 11_111.11, currency: "USD",
+        source: "tradenet-broker-report", reportType: "account_at_end", timePeriod: "23:59:59"
+      }
+    });
     expect(requestTradeNet).toHaveBeenCalledWith(expect.anything(), "getBrokerReport", {
       date_start: "2026-12-22", date_end: "2026-12-23", time_period: "23:59:59", type: "account_at_end"
     });
+    expect(stub.fetch).toHaveBeenCalledTimes(1);
+    const saveRequest = stub.fetch.mock.calls[0][0];
+    expect(saveRequest.method).toBe("POST");
+    expect(new URL(saveRequest.url).pathname).toBe("/internal/freedom-net-assets-observations");
+    await expect(saveRequest.clone().json()).resolves.toMatchObject({
+      observation: { reportDate: "2026-12-23", netAssets: 12_345.67, currency: "USD" }
+    });
+  });
+
+  it("does not fetch reports when durable history storage is unavailable", async () => {
+    const h = createHarness();
+    const response = await call(h, "freedom-net-assets-report", {
+      query: "&date=2026-12-23",
+      env: { FREEDOM_PUBLIC_KEY: "public", FREEDOM_PRIVATE_KEY: "private" }
+    });
+    expect(response?.status).toBe(503);
+    expect(await response?.json()).toEqual({ error: "Broker Net Assets history storage is unavailable." });
+    expect(requestTradeNet).not.toHaveBeenCalled();
+  });
+
+  it("withholds a broker report when durable persistence fails", async () => {
+    vi.mocked(requestTradeNet).mockResolvedValueOnce({ result: { data: { report: { account: {
+      net_assets: 12_345.67, net_assets_currency: "USD",
+      positions_from_ts: { ps: { acc: [{ curr: "USD" }], pos: [] } }
+    } } } } });
+    const h = createHarness({
+      fetch: vi.fn(async () => Response.json({ ok: false }, { status: 503 }))
+    });
+    const response = await call(h, "freedom-net-assets-report", {
+      query: "&date=2026-12-23",
+      env: { BROKER_STREAM_DO: {}, FREEDOM_PUBLIC_KEY: "public", FREEDOM_PRIVATE_KEY: "private" }
+    });
+    expect(response?.status).toBe(503);
+    expect(await response?.json()).toEqual({ error: "Broker Net Assets history is temporarily unavailable." });
+  });
+
+  it("fails closed when the durable store returns malformed JSON", async () => {
+    vi.mocked(requestTradeNet).mockResolvedValueOnce({ result: { data: { report: { account: {
+      net_assets: 12_345.67, net_assets_currency: "USD",
+      positions_from_ts: { ps: { acc: [{ curr: "USD" }], pos: [] } }
+    } } } } });
+    const h = createHarness({
+      fetch: vi.fn(async () => new Response("{", { status: 200 }))
+    });
+    const response = await call(h, "freedom-net-assets-report", {
+      query: "&date=2026-12-23",
+      env: { BROKER_STREAM_DO: {}, FREEDOM_PUBLIC_KEY: "public", FREEDOM_PRIVATE_KEY: "private" }
+    });
+    expect(response?.status).toBe(503);
+    expect(await response?.json()).toEqual({ error: "Broker Net Assets history is temporarily unavailable." });
   });
 
   it("returns sanitized read-only trade, order and cashflow responses", async () => {
