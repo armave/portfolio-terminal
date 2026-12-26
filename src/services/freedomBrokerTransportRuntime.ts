@@ -12,7 +12,7 @@ export interface FreedomBrokerTransportRuntimeDependencies {
   proxyFetch: (
     action?: string,
     queryParams?: Record<string, string | number | boolean | undefined | null>,
-    fetchOptions?: RequestInit & { secret?: string; state?: Record<string, unknown>; requestPriority?: BrokerExecutionRequestPriority }
+    fetchOptions?: RequestInit & { secret?: string; state?: Record<string, unknown>; timeoutMs?: number; requestPriority?: BrokerExecutionRequestPriority }
   ) => Promise<unknown>;
   getActiveGatewaySecret: () => string;
   recordMetric?: (metric: string, details?: Record<string, unknown>) => void;
@@ -409,7 +409,7 @@ export function createFreedomBrokerTransportRuntime(
     const response = toUnknownRecord(await dependencies.proxyFetch(
       'freedom-net-assets-report',
       { date: reportDate },
-      { cache: 'no-store' }
+      { cache: 'no-store', timeoutMs: 40_000 }
     ));
     const observation = response?.observation;
     if (response?.ok !== true) {

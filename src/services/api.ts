@@ -432,9 +432,14 @@ async function performProxyFetch(
         : undefined;
       const errorValue = errorPayload?.error || errorPayload?.message || `HTTP ${res.status}`;
       const errorMessage = String(errorValue);
+      const errorCode = typeof errorPayload?.code === 'string' &&
+        /^[a-z0-9_]{1,64}$/.test(errorPayload.code)
+        ? errorPayload.code
+        : undefined;
       throw Object.assign(new Error(errorMessage), {
         status: res.status,
-        headers: res.headers
+        headers: res.headers,
+        ...(errorCode ? { code: errorCode } : {})
       });
     }
     if (Array.isArray(data)) {
