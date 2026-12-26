@@ -56,7 +56,7 @@ describe('Freedom broker transport runtime', () => {
     expect(proxyFetch).toHaveBeenCalledWith(
       'freedom-net-assets-report',
       { date: '2026-12-22' },
-      { cache: 'no-store' }
+      { cache: 'no-store', timeoutMs: 40_000 }
     );
     await expect(runtime.fetchFreedomTradeNetBrokerReport('2026-02-30')).rejects.toThrow('valid broker report date');
   });
