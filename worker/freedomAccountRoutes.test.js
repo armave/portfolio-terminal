@@ -285,7 +285,7 @@ describe("Freedom account routes", () => {
     vi.mocked(requestTradeNet).mockRejectedValueOnce(createTradeNetSafeError(
       "broker_report_invalid", 502, {
         phase: "broker_report_validation", reason: "non_usd_currency",
-        providerErrorCode: "private-sentinel"
+        privatePayload: "private-sentinel"
       }
     ));
     const invalidResponse = await call(h, "freedom-net-assets-report", {
