@@ -148,7 +148,7 @@ describe("Freedom account routes", () => {
     });
     expect(requestTradeNet).toHaveBeenCalledWith(expect.anything(), "getBrokerReport", {
       date_start: "2026-12-22", date_end: "2026-12-23", time_period: "23:59:59", type: "account_at_end"
-    });
+    }, 30_000);
     expect(stub.fetch).toHaveBeenCalledTimes(1);
     const saveRequest = stub.fetch.mock.calls[0][0];
     expect(saveRequest.method).toBe("POST");
@@ -255,7 +255,7 @@ describe("Freedom account routes", () => {
     });
     expect(requestTradeNet).toHaveBeenCalledWith(env, "getBrokerReport", {
       date_start: "2026-12-22", date_end: "2026-12-23", time_period: "23:59:59", type: "account_at_end"
-    });
+    }, 30_000);
 
     streamRoutes.ensureFreedomTradeNetSession.mockResolvedValueOnce(null);
     vi.mocked(requestTradeNet).mockRejectedValueOnce(Object.assign(new Error("raw provider detail"), { status: 429 }));
@@ -263,6 +263,43 @@ describe("Freedom account routes", () => {
       .rejects.toMatchObject({ status: 429 });
   });
 
+
+  it("returns safe diagnostics for timed-out and invalid historical broker reports", async () => {
+    const env = { BROKER_STREAM_DO: {}, FREEDOM_PUBLIC_KEY: "public", FREEDOM_PRIVATE_KEY: "private" };
+    const h = createHarness({ fetch: vi.fn() });
+
+    vi.mocked(requestTradeNet).mockRejectedValueOnce(createTradeNetSafeError(
+      "broker_report_timeout", 504, {
+        phase: "broker_report_request", reason: "timeout"
+      }
+    ));
+    const timeoutResponse = await call(h, "freedom-net-assets-report", {
+      query: "&date=2026-12-23", env
+    });
+    expect(timeoutResponse?.status).toBe(504);
+    expect(await timeoutResponse?.json()).toMatchObject({
+      error: "TradeNet broker report request timed out. Retry this report later.",
+      diagnostics: { phase: "broker_report_request", reason: "timeout" }
+    });
+
+    vi.mocked(requestTradeNet).mockRejectedValueOnce(createTradeNetSafeError(
+      "broker_report_invalid", 502, {
+        phase: "broker_report_validation", reason: "non_usd_currency",
+        providerErrorCode: "private-sentinel"
+      }
+    ));
+    const invalidResponse = await call(h, "freedom-net-assets-report", {
+      query: "&date=2026-12-23", env
+    });
+    expect(invalidResponse?.status).toBe(502);
+    const payload = await invalidResponse?.json();
+    expect(payload).toMatchObject({
+      code: "broker_net_assets_report_unavailable",
+      diagnostics: { phase: "broker_report_validation", reason: "non_usd_currency" }
+    });
+    expect(JSON.stringify(payload)).not.toContain("private-sentinel");
+    expect(h.stub.fetch).not.toHaveBeenCalled();
+  });
 
   it("covers the unconfirmed portfolio snapshot response without exposing its raw event", async () => {
     streamRoutes.diagnoseFreedomEventStream.mockResolvedValueOnce({
