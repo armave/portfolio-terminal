@@ -119,8 +119,7 @@ export async function requestTradeNet(
             throw createTradeNetSafeError("broker_report_rejected", 502, {
                 phase: "broker_report_response",
                 reason: "provider_rejected",
-                providerErrorFieldPresent: true,
-                ...(providerCode !== undefined && providerCode !== null ? { providerErrorCode: providerCode } : {})
+                providerErrorFieldPresent: true
             });
         }
         throw providerStatus !== null
