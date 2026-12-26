@@ -1102,19 +1102,32 @@ describe('sanitizeFreedomBrokerReportNetAssets', () => {
   });
 
   it.each([
-    ['missing report', {}, 'missing net_assets'],
-    ['missing total', { report: { account: { positions_from_ts: { ps: { acc: [], pos: [] } } } } }, 'missing net_assets'],
-    ['invalid total', { report: { account: { net_assets: 'unknown', positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } } }, 'net_assets is invalid'],
-    ['whitespace-only total', { report: { account: { net_assets: '   ', positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } } }, 'missing net_assets'],
-    ['array total', { report: { account: { net_assets: [], positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } } }, 'net_assets is invalid'],
-    ['object total', { report: { account: { net_assets: {}, positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } } }, 'net_assets is invalid'],
-    ['boolean total', { report: { account: { net_assets: false, positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } } }, 'net_assets is invalid'],
-    ['non-finite number', { report: { account: { net_assets: Number.POSITIVE_INFINITY, positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } } }, 'net_assets is invalid'],
-    ['missing positions snapshot', { report: { account: { net_assets: 10 } } }, 'account snapshot is incomplete'],
-    ['ambiguous currency', { report: { account: { net_assets: 10, positions_from_ts: { ps: { acc: [{ curr: 'USD' }, { curr: 'EUR' }], pos: [] } } } } }, 'currency is unavailable'],
-    ['non-USD currency', { report: { account: { net_assets: 10, currency: 'EUR', positions_from_ts: { ps: { acc: [], pos: [] } } } } }, 'currency is unavailable']
-  ])('rejects %s without creating an observation', (_label, payload, message) => {
-    expect(() => sanitizeFreedomBrokerReportNetAssets(payload, reportDate, receivedAt)).toThrow(message);
+    ['missing report', {}, 'missing_net_assets'],
+    ['missing total', { report: { account: { positions_from_ts: { ps: { acc: [], pos: [] } } } } }, 'missing_net_assets'],
+    ['invalid total', { report: { account: { net_assets: 'unknown', positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } } }, 'invalid_net_assets'],
+    ['whitespace-only total', { report: { account: { net_assets: '   ', positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } } }, 'missing_net_assets'],
+    ['array total', { report: { account: { net_assets: [], positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } } }, 'invalid_net_assets'],
+    ['object total', { report: { account: { net_assets: {}, positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } } }, 'invalid_net_assets'],
+    ['boolean total', { report: { account: { net_assets: false, positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } } }, 'invalid_net_assets'],
+    ['non-finite number', { report: { account: { net_assets: Number.POSITIVE_INFINITY, positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } } }, 'invalid_net_assets'],
+    ['missing positions snapshot', { report: { account: { net_assets: 10 } } }, 'incomplete_account_snapshot'],
+    ['ambiguous currency', { report: { account: { net_assets: 10, positions_from_ts: { ps: { acc: [{ curr: 'USD' }, { curr: 'EUR' }], pos: [] } } } } }, 'currency_unavailable'],
+    ['non-USD currency', { report: { account: { net_assets: 10, currency: 'EUR', positions_from_ts: { ps: { acc: [], pos: [] } } } } }, 'non_usd_currency']
+  ])('rejects %s without creating an observation', (_label, payload, reason) => {
+    let error = null;
+    try {
+      sanitizeFreedomBrokerReportNetAssets(payload, reportDate, receivedAt);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toMatchObject({
+      code: 'broker_report_invalid',
+      status: 502,
+      diagnostics: {
+        phase: 'broker_report_validation',
+        reason
+      }
+    });
   });
 
   it('rejects invalid report dates and receipt timestamps', () => {
