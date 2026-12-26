@@ -11,12 +11,20 @@ interface TradeNetWorkerEnv {
 
 export type TradeNetReadCommand = "getPositionJson" | "getOPQ" | "getTradingLimits" | "getTradesHistory" | "getStockQuotesJson" | "getNews" | "getHloc" | "getUserCashFlows" | "getNotifyOrderJson" | "getCrossRatesForDate" | "getBrokerReport";
 
-export async function requestTradeNet(env: TradeNetWorkerEnv, command: TradeNetReadCommand = "getPositionJson", paramsOverride?: Record<string, unknown>): Promise<Record<string, unknown>> {
+export async function requestTradeNet(
+    env: TradeNetWorkerEnv,
+    command: TradeNetReadCommand = "getPositionJson",
+    paramsOverride?: Record<string, unknown>,
+    timeoutMs = 12_000
+): Promise<Record<string, unknown>> {
     if (!env.FREEDOM_PUBLIC_KEY || !env.FREEDOM_PRIVATE_KEY) {
         throw createTradeNetSafeError("api_secrets_missing");
     }
     if (!["getPositionJson", "getOPQ", "getTradingLimits", "getTradesHistory", "getStockQuotesJson", "getNews", "getHloc", "getUserCashFlows", "getNotifyOrderJson", "getCrossRatesForDate", "getBrokerReport"].includes(command)) {
         throw createTradeNetSafeError("unsupported_command");
+    }
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
+        throw new RangeError("TradeNet request timeout must be a positive safe integer.");
     }
 
     // The API-key v2 endpoint already identifies the command in the URL. POST
@@ -46,21 +54,47 @@ export async function requestTradeNet(env: TradeNetWorkerEnv, command: TradeNetR
     // /tradernet-api/get-cashflows is the documentation page, not the API transport URL.
     // The signed API-key endpoint uses the command name under tradernet.com/api/.
     // Keep the upstream host and command fixed server-side.
-    const response = await fetch(`https://tradernet.com/api/${command}`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "X-NtApi-PublicKey": env.FREEDOM_PUBLIC_KEY,
-            "X-NtApi-Sig": signature,
-            "X-NtApi-Timestamp": timestamp
-        },
-        body,
-        signal: AbortSignal.timeout(12000)
-    });
+    let response: Response;
+    try {
+        response = await fetch(`https://tradernet.com/api/${command}`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-NtApi-PublicKey": env.FREEDOM_PUBLIC_KEY,
+                "X-NtApi-Sig": signature,
+                "X-NtApi-Timestamp": timestamp
+            },
+            body,
+            signal: AbortSignal.timeout(timeoutMs)
+        });
+    } catch (error) {
+        if (command !== "getBrokerReport") throw error;
+        const timedOut = error instanceof Error && error.name === "TimeoutError";
+        throw createTradeNetSafeError(
+            timedOut ? "broker_report_timeout" : "broker_report_network_error",
+            timedOut ? 504 : 502,
+            {
+                phase: "broker_report_request",
+                reason: timedOut ? "timeout" : "network_error"
+            }
+        );
+    }
 
     const data = await response.json().catch(() => null);
     if (!data || typeof data !== "object" || Array.isArray(data)) {
-        if (!response.ok) throw createTradeNetUpstreamError(response.status);
+        if (!response.ok) {
+            throw createTradeNetUpstreamError(response.status, command === "getBrokerReport" ? {
+                phase: "broker_report_response",
+                reason: "upstream_http_error",
+                upstreamHttpStatus: response.status
+            } : undefined);
+        }
+        if (command === "getBrokerReport") {
+            throw createTradeNetSafeError("broker_report_invalid", 502, {
+                phase: "broker_report_validation",
+                reason: "invalid_payload"
+            });
+        }
         throw createTradeNetSafeError("invalid_response");
     }
 
@@ -73,8 +107,22 @@ export async function requestTradeNet(env: TradeNetWorkerEnv, command: TradeNetR
             ? Number(providerCode)
             : null;
 
-    if (!response.ok) throw createTradeNetUpstreamError(response.status);
+    if (!response.ok) {
+        throw createTradeNetUpstreamError(response.status, command === "getBrokerReport" ? {
+            phase: "broker_report_response",
+            reason: "upstream_http_error",
+            upstreamHttpStatus: response.status
+        } : undefined);
+    }
     if (errorValue) {
+        if (command === "getBrokerReport") {
+            throw createTradeNetSafeError("broker_report_rejected", 502, {
+                phase: "broker_report_response",
+                reason: "provider_rejected",
+                providerErrorFieldPresent: true,
+                ...(providerCode !== undefined && providerCode !== null ? { providerErrorCode: providerCode } : {})
+            });
+        }
         throw providerStatus !== null
             ? createTradeNetUpstreamError(providerStatus)
             : createTradeNetSafeError("upstream_unavailable");
