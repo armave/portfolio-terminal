@@ -80,7 +80,24 @@ export async function requestTradeNet(
         );
     }
 
-    const data = await response.json().catch(() => null);
+    let data: unknown = null;
+    try {
+        data = await response.json();
+    } catch (error) {
+        // A malformed JSON document is a deterministic invalid report response.
+        // Stream/body failures and aborts remain transport failures and retry later.
+        if (command === "getBrokerReport" && !(error instanceof SyntaxError)) {
+            const timedOut = error instanceof Error && error.name === "TimeoutError";
+            throw createTradeNetSafeError(
+                timedOut ? "broker_report_timeout" : "broker_report_network_error",
+                timedOut ? 504 : 502,
+                {
+                    phase: "broker_report_request",
+                    reason: timedOut ? "timeout" : "network_error"
+                }
+            );
+        }
+    }
     if (!data || typeof data !== "object" || Array.isArray(data)) {
         if (!response.ok) {
             throw createTradeNetUpstreamError(response.status, command === "getBrokerReport" ? {
