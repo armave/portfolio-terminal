@@ -26,7 +26,11 @@ const TRADE_NET_ERROR_CODES = Object.freeze({
   quote_stream_symbol_mismatch: { status: 502, message: "TradeNet quote stream did not return the requested symbol." },
   cashflow_pagination_changed: { status: 502, message: "TradeNet cashflow total changed during pagination. Existing history was left unchanged; retry the refresh." },
   cashflow_retrieval_limit: { status: 502, message: "TradeNet cashflow history exceeds the safe retrieval limit. Existing history was left unchanged." },
-  upstream_unavailable: { status: 502, message: "TradeNet is temporarily unavailable." }
+  upstream_unavailable: { status: 502, message: "TradeNet is temporarily unavailable." },
+  broker_report_timeout: { status: 504, message: "TradeNet broker report request timed out. Retry this report later." },
+  broker_report_network_error: { status: 502, message: "The TradeNet broker report request could not reach the provider." },
+  broker_report_rejected: { status: 502, message: "TradeNet rejected the historical broker report request." },
+  broker_report_invalid: { status: 502, message: "TradeNet returned an incomplete or invalid historical report. No value was stored." }
 });
 
 const TRADE_NET_STATUS_MESSAGES = Object.freeze({
@@ -36,17 +40,21 @@ const TRADE_NET_STATUS_MESSAGES = Object.freeze({
   423: "TradeNet login is blocked. Contact broker support before retrying.",
   429: "TradeNet is rate limited. Retry after the indicated interval.",
   502: "TradeNet is temporarily unavailable.",
-  503: "TradeNet service is temporarily unavailable."
+  503: "TradeNet service is temporarily unavailable.",
+  504: "TradeNet broker report request timed out."
 });
 
-const SAFE_HTTP_STATUSES = new Set([400, 401, 403, 423, 429, 502, 503]);
+const SAFE_HTTP_STATUSES = new Set([400, 401, 403, 423, 429, 502, 503, 504]);
 const SAFE_DIAGNOSTIC_PHASES = new Set([
   "login_blocked",
   "login_rate_limited",
   "login_response_validation",
   "login_http_response",
   "login_blocked_cooldown",
-  "login_rate_limit_cooldown"
+  "login_rate_limit_cooldown",
+  "broker_report_request",
+  "broker_report_response",
+  "broker_report_validation"
 ]);
 const SAFE_FAILED_CHECKS = new Set([
   "login_payload_missing_or_invalid_json",
@@ -59,6 +67,11 @@ const SAFE_FAILED_CHECKS = new Set([
   "login_rate_limit_cooldown"
 ]);
 const SAFE_RETRY_WINDOW_SOURCES = new Set(["tradenet", "not_provided"]);
+const SAFE_BROKER_REPORT_REASONS = new Set([
+  "timeout", "network_error", "provider_rejected", "upstream_http_error",
+  "invalid_payload", "missing_net_assets", "invalid_net_assets",
+  "incomplete_account_snapshot", "currency_unavailable", "non_usd_currency"
+]);
 const MAX_RETRY_AFTER_SECONDS = 7 * 24 * 60 * 60;
 
 /**
@@ -74,6 +87,8 @@ const MAX_RETRY_AFTER_SECONDS = 7 * 24 * 60 * 60;
  * @property {boolean|null=} productionSession
  * @property {boolean=} providerErrorFieldPresent
  * @property {number|string=} providerErrorCode
+ * @property {string=} reason
+ * @property {number=} upstreamHttpStatus
  * @property {string=} retryWindowSource
  * @property {string[]=} failedChecks
  * @property {boolean=} verificationChallengeIndicated
@@ -172,6 +187,13 @@ export function sanitizeTradeNetDiagnostics(value) {
   }
   if (typeof source.retryWindowSource === "string" && SAFE_RETRY_WINDOW_SOURCES.has(source.retryWindowSource)) {
     safe.retryWindowSource = source.retryWindowSource;
+  }
+  if (typeof source.reason === "string" && SAFE_BROKER_REPORT_REASONS.has(source.reason)) {
+    safe.reason = source.reason;
+  }
+  const upstreamHttpStatus = Number(source.upstreamHttpStatus);
+  if (Number.isInteger(upstreamHttpStatus) && upstreamHttpStatus >= 100 && upstreamHttpStatus <= 599) {
+    safe.upstreamHttpStatus = upstreamHttpStatus;
   }
   if (Array.isArray(source.failedChecks)) {
     const failedChecks = source.failedChecks
