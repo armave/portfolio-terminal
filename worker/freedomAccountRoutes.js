@@ -12,7 +12,7 @@ import {
 
 /** @typedef {import("../src/types/workerContracts").FreedomRouteDependencies} FreedomRouteDependencies */
 /** @typedef {import("../src/types/workerContracts").WorkerAccountRole} WorkerAccountRole */
-/** @typedef {Error & {status?:number, diagnostics?:unknown, freedomDiagnosticSid?:string, retryAfterSeconds?:number}} TradeNetRouteError */
+/** @typedef {Error & {status?:number, code?:string, diagnostics?:unknown, freedomDiagnosticSid?:string, retryAfterSeconds?:number}} TradeNetRouteError */
 /** @typedef {ReturnType<typeof import("./freedomStreamRoutes.js").createFreedomStreamRouteHandlers>} FreedomStreamRoutes */
 
 /**
@@ -212,12 +212,20 @@ export function createFreedomAccountRouteHandlers(dependencies, streamRoutes) {
                         date_end: reportDate,
                         time_period: "23:59:59",
                         type: "account_at_end"
-                    });
+                    }, 30_000);
                     observation = sanitizeFreedomBrokerReportNetAssets(rawReport, reportDate, Date.now());
                 } catch (error) {
-                    const safeError = getTradeNetErrorResponse(error, 502);
-                    return jsonError(safeError.message, safeError.status, {
-                        ...corsHeaders, "Cache-Control": "no-store"
+                    const routeError = /** @type {TradeNetRouteError} */ (error);
+                    const safeError = getTradeNetErrorResponse(routeError, 502);
+                    return new Response(JSON.stringify({
+                        error: safeError.message,
+                        ...(routeError.code === "broker_report_invalid"
+                            ? { code: "broker_net_assets_report_unavailable" }
+                            : {}),
+                        ...(safeError.diagnostics ? { diagnostics: safeError.diagnostics } : {})
+                    }), {
+                        status: safeError.status,
+                        headers: { ...corsHeaders, "Cache-Control": "no-store" }
                     });
                 }
 
@@ -368,7 +376,7 @@ export function createFreedomAccountRouteHandlers(dependencies, streamRoutes) {
         date_end: reportDate,
         time_period: "23:59:59",
         type: "account_at_end"
-      });
+      }, 30_000);
       return sanitizeFreedomBrokerReportNetAssets(rawReport, reportDate, Date.now());
     } catch (error) {
       const safeError = getTradeNetErrorResponse(error, 502);

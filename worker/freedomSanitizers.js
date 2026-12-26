@@ -1,5 +1,7 @@
 // @ts-check
 
+import { createTradeNetSafeError } from "./tradenetErrors.js";
+
 export function sanitizeFreedomActiveOrders(response) {
     const candidates = [
         response,
@@ -254,6 +256,12 @@ export function sanitizeFreedomBrokerReportNetAssets(response, reportDate, recei
     };
     if (!isDateOnly(reportDate)) throw new Error("TradeNet broker report date is invalid.");
     if (!Number.isSafeInteger(receivedAt) || receivedAt <= 0) throw new Error("TradeNet broker report receipt time is invalid.");
+    /** @param {string} reason */
+    const invalidReport = reason => {
+        throw createTradeNetSafeError("broker_report_invalid", 502, {
+            phase: "broker_report_validation", reason
+        });
+    };
 
     const asRecord = value => value !== null && typeof value === "object" && !Array.isArray(value)
         ? /** @type {Record<string, unknown>} */ (value)
@@ -273,33 +281,34 @@ export function sanitizeFreedomBrokerReportNetAssets(response, reportDate, recei
     const netAssetsValue = account.net_assets;
     if (netAssetsValue === null || netAssetsValue === undefined ||
         (typeof netAssetsValue === "string" && netAssetsValue.trim() === "")) {
-        throw new Error("TradeNet broker report is missing net_assets.");
+        invalidReport("missing_net_assets");
     }
 
     let netAssets;
     if (typeof netAssetsValue === "number") {
-        if (!Number.isFinite(netAssetsValue)) throw new Error("TradeNet broker report net_assets is invalid.");
+        if (!Number.isFinite(netAssetsValue)) invalidReport("invalid_net_assets");
         netAssets = netAssetsValue;
     } else if (typeof netAssetsValue === "string") {
         const normalizedNetAssets = netAssetsValue.trim();
         if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(normalizedNetAssets)) {
-            throw new Error("TradeNet broker report net_assets is invalid.");
+            invalidReport("invalid_net_assets");
         }
         netAssets = Number(normalizedNetAssets);
-        if (!Number.isFinite(netAssets)) throw new Error("TradeNet broker report net_assets is invalid.");
+        if (!Number.isFinite(netAssets)) invalidReport("invalid_net_assets");
     } else {
         // JavaScript coerces [] and false to zero; only numeric values or numeric strings are valid.
-        throw new Error("TradeNet broker report net_assets is invalid.");
+        invalidReport("invalid_net_assets");
     }
 
     const positionsFrom = asRecord(account.positions_from_ts);
     const snapshot = asRecord(positionsFrom.ps);
     if (!Array.isArray(snapshot.acc) || !Array.isArray(snapshot.pos)) {
-        throw new Error("TradeNet broker report account snapshot is incomplete.");
+        invalidReport("incomplete_account_snapshot");
     }
+    const accountRows = /** @type {unknown[]} */ (snapshot.acc);
     const currencyValue = account.net_assets_currency ?? account.currency ?? account.curr;
     const explicitCurrency = typeof currencyValue === "string" ? currencyValue.trim().toUpperCase() : "";
-    const balanceCurrencies = [...new Set(snapshot.acc
+    const balanceCurrencies = [...new Set(accountRows
         .map(row => {
             if (row === null || typeof row !== "object" || Array.isArray(row)) return "";
             const balance = /** @type {Record<string, unknown>} */ (row);
@@ -308,7 +317,7 @@ export function sanitizeFreedomBrokerReportNetAssets(response, reportDate, recei
         .filter(value => /^[A-Z]{3}$/.test(value)))];
     const currency = explicitCurrency || (balanceCurrencies.length === 1 ? balanceCurrencies[0] : "");
     if (!/^[A-Z]{3}$/.test(currency) || currency !== "USD") {
-        throw new Error("TradeNet broker report net_assets currency is unavailable or not USD.");
+        invalidReport(currency ? "non_usd_currency" : "currency_unavailable");
     }
 
     return {
