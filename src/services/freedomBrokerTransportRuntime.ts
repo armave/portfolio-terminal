@@ -409,7 +409,7 @@ export function createFreedomBrokerTransportRuntime(
     const response = toUnknownRecord(await dependencies.proxyFetch(
       'freedom-net-assets-report',
       { date: reportDate },
-      { cache: 'no-store' }
+      { cache: 'no-store', timeoutMs: 40_000 }
     ));
     const observation = response?.observation;
     if (response?.ok !== true) {
