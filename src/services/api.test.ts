@@ -128,6 +128,29 @@ describe('proxy HTTP error metadata', () => {
   });
 });
 
+describe('broker report error classification', () => {
+  it('preserves the deterministic unavailable code from the Worker', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      error: 'TradeNet returned an incomplete or invalid historical report. No value was stored.',
+      code: 'broker_net_assets_report_unavailable',
+      diagnostics: { phase: 'broker_report_validation', reason: 'non_usd_currency' }
+    }), {
+      status: 502,
+      headers: { 'Content-Type': 'application/json' }
+    })));
+
+    const error = await proxyFetch('freedom-net-assets-report', { date: '2024-09-24' }, {
+      cache: 'no-store'
+    }).catch(value => value);
+
+    expect(error).toMatchObject({
+      status: 502,
+      code: 'broker_net_assets_report_unavailable'
+    });
+    expect(String(error)).not.toContain('non_usd_currency');
+  });
+});
+
 describe('authenticated read request deduplication', () => {
   it('reuses the user returned by initial session validation', async () => {
     const user = { id: 'admin-1', name: 'Admin', role: 'admin', createdAt: '2026-01-01T00:00:00.000Z' };
