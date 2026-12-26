@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFreedomAccountRouteHandlers } from "./freedomAccountRoutes.js";
+import { createTradeNetSafeError } from "./tradenetErrors.js";
 
 vi.mock("../src/services/freedomTradeNet.js", () => ({ requestTradeNet: vi.fn() }));
 vi.mock("./tradeNetHistory.js", () => ({ fetchAllTradeNetCashflows: vi.fn() }));
