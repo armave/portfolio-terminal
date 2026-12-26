@@ -305,9 +305,10 @@ export function sanitizeFreedomBrokerReportNetAssets(response, reportDate, recei
     if (!Array.isArray(snapshot.acc) || !Array.isArray(snapshot.pos)) {
         invalidReport("incomplete_account_snapshot");
     }
+    const accountRows = /** @type {unknown[]} */ (snapshot.acc);
     const currencyValue = account.net_assets_currency ?? account.currency ?? account.curr;
     const explicitCurrency = typeof currencyValue === "string" ? currencyValue.trim().toUpperCase() : "";
-    const balanceCurrencies = [...new Set(snapshot.acc
+    const balanceCurrencies = [...new Set(accountRows
         .map(row => {
             if (row === null || typeof row !== "object" || Array.isArray(row)) return "";
             const balance = /** @type {Record<string, unknown>} */ (row);
