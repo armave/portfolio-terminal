@@ -47,6 +47,24 @@ describe("TradeNet request timeout policy", () => {
     expect(timeoutSpy).toHaveBeenCalledWith(12_000);
   });
 
+  it("treats response-body timeouts as retryable transport failures", async () => {
+    stubCrypto();
+    vi.spyOn(AbortSignal, "timeout")
+      .mockImplementation(() => new AbortController().signal);
+    const timedOutResponse = {
+      ok: true,
+      json: vi.fn().mockRejectedValue(new DOMException("response body timeout", "TimeoutError"))
+    } as unknown as Response;
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(timedOutResponse));
+
+    await expect(requestTradeNet(env, "getBrokerReport", {}, 30_000))
+      .rejects.toMatchObject({
+        code: "broker_report_timeout",
+        status: 504,
+        diagnostics: { phase: "broker_report_request", reason: "timeout" }
+      });
+  });
+
   it("returns a safe timeout classification without retaining transport details", async () => {
     stubCrypto();
     vi.spyOn(AbortSignal, "timeout")
