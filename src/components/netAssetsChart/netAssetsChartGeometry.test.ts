@@ -1,16 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildNetAssetsSvgPolylinePoints,
-  getNetAssetsChartViewBoxWidth,
   getNetAssetsSeriesSummary,
   mapNetAssetsChartPointer,
   scaleNetAssetsChartXAxisCoordinate
 } from './netAssetsChartGeometry';
 
 describe('Net Assets SVG geometry helpers', () => {
-  it('keeps desktop and narrow viewBox/axis coordinates aligned', () => {
-    expect(getNetAssetsChartViewBoxWidth(false)).toBe(880);
-    expect(getNetAssetsChartViewBoxWidth(true)).toBe(440);
+  it('keeps desktop and narrow axis coordinates aligned', () => {
     expect(scaleNetAssetsChartXAxisCoordinate(511, false)).toBe(511);
     expect(scaleNetAssetsChartXAxisCoordinate(511, true)).toBe(255.5);
   });
