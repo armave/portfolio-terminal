@@ -2,7 +2,6 @@ import { clamp, formatCompactAxisMoney, formatUtcDate, formatUtcDateAxisTick } f
 import { PortfolioNetAssetsTooltip } from '../PortfolioNetAssetsTooltip';
 import {
   buildNetAssetsSvgPolylinePoints,
-  getNetAssetsChartViewBoxWidth,
   scaleNetAssetsChartXAxisCoordinate
 } from './netAssetsChartGeometry';
 import type { NetAssetsChartViewModel } from './usePortfolioNetAssetsChart';
@@ -44,7 +43,7 @@ export function PortfolioNetAssetsChartCanvas({
             <svg
               ref={chartSvgRef}
               class="block h-52 min-w-0 w-full touch-pan-y text-fuchsia-300"
-              viewBox={'0 0 ' + getNetAssetsChartViewBoxWidth(isNarrowViewport) + ' 212'}
+              viewBox={isNarrowViewport ? '0 0 440 212' : '0 0 880 212'}
               role="group"
               tabIndex={0}
               aria-label={label('Net assets chart. Use left and right arrow keys to inspect broker observations.')}
