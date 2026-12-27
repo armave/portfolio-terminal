@@ -19,21 +19,21 @@ import { NET_ASSETS_PERIOD_CONTROL_OPTIONS } from './PortfolioNetAssetsPeriodCon
 
 describe('Portfolio Net Assets chart formatting', () => {
   it('discloses the broker report cutoff beside the available observation range', () => {
-    const chartSource = readFileSync(new URL('./PortfolioNetAssetsChart.tsx', import.meta.url), 'utf8');
-    expect(chartSource).toContain("label('Broker reports use the 23:59 New York cutoff; weekends and U.S. market holidays are skipped.')");
-    expect(chartSource).toContain('data-testid="net-assets-report-cutoff-note"');
-    expect(chartSource).toContain('formatUtcDate(bounds.startAt)');
-    expect(chartSource).toContain('formatUtcDate(bounds.endAt)');
+    const detailsSource = readFileSync(new URL('./netAssetsChart/PortfolioNetAssetsChartDetails.tsx', import.meta.url), 'utf8');
+    expect(detailsSource).toContain("label('Broker reports use the 23:59 New York cutoff; weekends and U.S. market holidays are skipped.')");
+    expect(detailsSource).toContain('data-testid="net-assets-report-cutoff-note"');
+    expect(detailsSource).toContain('formatUtcDate(bounds.startAt)');
+    expect(detailsSource).toContain('formatUtcDate(bounds.endAt)');
   });
 
   it('keeps historical coverage and range navigation collapsed until requested', () => {
-    const chartSource = readFileSync(new URL('./PortfolioNetAssetsChart.tsx', import.meta.url), 'utf8');
-    expect(chartSource).toContain("import { InfoDisclosure } from './InfoDisclosure'");
-    expect(chartSource).toContain("label('Historical coverage')");
-    expect(chartSource).toContain('<InfoDisclosure label={label(\'Historical range navigator\')}');
-    expect(chartSource).toContain('data-testid="net-assets-range-navigator"');
-    expect(chartSource).toContain('data-testid="net-assets-observed-range"');
-    expect(chartSource).not.toContain('open={true}');
+    const detailsSource = readFileSync(new URL('./netAssetsChart/PortfolioNetAssetsChartDetails.tsx', import.meta.url), 'utf8');
+    expect(detailsSource).toContain("import { InfoDisclosure } from '../InfoDisclosure'");
+    expect(detailsSource).toContain("label('Historical coverage')");
+    expect(detailsSource).toContain('<InfoDisclosure label={label(\'Historical range navigator\')}');
+    expect(detailsSource).toContain('data-testid="net-assets-range-navigator"');
+    expect(detailsSource).toContain('data-testid="net-assets-observed-range"');
+    expect(detailsSource).not.toContain('open={true}');
   });
 
   it('uses UTC date-only input values and a stable 30-day custom range', () => {
