@@ -19,6 +19,7 @@ export function PortfolioNetAssetsChartDetails({
     geometry,
     first,
     latest,
+    currency,
     periodPreference,
     bounds,
     navigatorGeometry,
