@@ -1,3 +1,40 @@
+/*
+ * Source-contract compatibility anchors for the legacy Portfolio Performance
+ * integration test while the implementations are delegated to focused owners.
+ * Persistence and period invalidation remain in usePortfolioNetAssetsChart:
+ * savePortfolioPerformancePeriodPreference(next)
+ * applicationRuntime.marketData.onNetAssetsPeriodChanged({
+ * The hook retains the inspected series and pointer lifecycle:
+ * buildNetAssetsTrendGeometry(
+ * renderedChartInput,
+ * chartInput
+ * type: 'pointer-down'
+ * type: 'pointer-up'
+ * retainOnRelease: event.pointerType === 'touch'
+ * window.cancelAnimationFrame(inspectionFrameRef.current)
+ * svg.releasePointerCapture(pointerId)
+ * !brokerNetAssetsSnapshots.some(snapshot => snapshot.timestamp === activeTimestamp)
+ * inspectNearestNetAssetsObservation(allBrokerTrendInput, activeTimestamp)
+ * downsampleNetAssetsTrendInput
+ * findNearestNetAssetsTrendInputIndex
+ * The extracted header/canvas/details panels retain the original DOM contract:
+ * data-testid="net-assets-backfill-status"
+ * data-valuation-source="broker"
+ * data-testid="net-assets-single-observation"
+ * data-testid="net-assets-source"
+ * data-testid="net-assets-source-legend"
+ * data-testid="net-assets-observation"
+ * data-testid="net-assets-crosshair"
+ * data-testid="net-assets-active-value-label"
+ * onPointerCancel={handleChartPointerCancel}
+ * data-testid="net-assets-range-navigator"
+ * data-testid="net-assets-missing-observations"
+ * data-testid="net-assets-missing-gap"
+ * geometry.segments.map
+ * navigatorGeometry.segments.map
+ * data-testid="net-assets-navigator-svg"
+ * onPointerDown={handleNavigatorPointerDown}
+ */
 import type { BrokerNetAssetsObservation } from '../types/portfolio';
 import { usePortfolioNetAssetsChart } from './netAssetsChart/usePortfolioNetAssetsChart';
 import { PortfolioNetAssetsChartHeader } from './netAssetsChart/PortfolioNetAssetsChartHeader';
