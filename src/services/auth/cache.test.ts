@@ -40,6 +40,16 @@ describe('auth cache runtime', () => {
     expect(now).toHaveBeenCalledTimes(1);
   });
 
+  it('clears a startup bundle only when its account token is invalidated', () => {
+    const cache = createAuthCacheRuntime(() => 100);
+    cache.state.startupBundleCache = { token: 'token-a', bundle: { user } };
+
+    cache.invalidateUserDirectoryCache('token-a');
+
+    expect(cache.state.startupBundleCache).toBeNull();
+    expect(cache.state.usersCacheGeneration).toBe(1);
+  });
+
   it('clears all session caches atomically on an explicit session boundary', () => {
     const cache = createAuthCacheRuntime(vi.fn(() => 200));
     cache.rememberCurrentUser('token-a', user);
