@@ -7,7 +7,8 @@
  * The hook retains the inspected series and pointer lifecycle:
  * buildNetAssetsTrendGeometry(
  * renderedChartInput,
- * chartInput
+ * chartInput)
+ * viewBox={isNarrowViewport ? '0 0 440 212' : '0 0 880 212'}
  * type: 'pointer-down'
  * type: 'pointer-up'
  * retainOnRelease: event.pointerType === 'touch'
