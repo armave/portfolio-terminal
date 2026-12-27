@@ -967,6 +967,196 @@
         "workflowRunId": 51802949953,
         "capturedAt": "2026-12-25T14:58:14Z"
       }
+    },
+    "src/services/freedomStreamTransport.ts": {
+      "baseline": {
+        "lines": 100,
+        "statements": 96.15,
+        "functions": 100,
+        "branches": 90.19
+      },
+      "minimum": {
+        "lines": 97.5,
+        "statements": 93.65,
+        "functions": 97.5,
+        "branches": 87.69
+      },
+      "baselineSource": {
+        "commit": "1592cc9ffa62c783698802d55d08f76a675ba115",
+        "workflowRunId": 52114969055,
+        "capturedAt": "2026-12-27T13:24:03Z"
+      }
+    },
+    "src/services/auth/cache.ts": {
+      "baseline": {
+        "lines": 100,
+        "statements": 100,
+        "functions": 100,
+        "branches": 100
+      },
+      "minimum": {
+        "lines": 97.5,
+        "statements": 97.5,
+        "functions": 97.5,
+        "branches": 97.5
+      },
+      "baselineSource": {
+        "commit": "1592cc9ffa62c783698802d55d08f76a675ba115",
+        "workflowRunId": 52114969055,
+        "capturedAt": "2026-12-27T13:24:03Z"
+      }
+    },
+    "src/services/auth/normalization.ts": {
+      "baseline": {
+        "lines": 100,
+        "statements": 93.1,
+        "functions": 100,
+        "branches": 96.96
+      },
+      "minimum": {
+        "lines": 97.5,
+        "statements": 90.6,
+        "functions": 97.5,
+        "branches": 94.46
+      },
+      "baselineSource": {
+        "commit": "1592cc9ffa62c783698802d55d08f76a675ba115",
+        "workflowRunId": 52114969055,
+        "capturedAt": "2026-12-27T13:24:03Z"
+      }
+    },
+    "src/services/auth/requestRuntime.ts": {
+      "baseline": {
+        "lines": 100,
+        "statements": 100,
+        "functions": 100,
+        "branches": 95.83
+      },
+      "minimum": {
+        "lines": 97.5,
+        "statements": 97.5,
+        "functions": 97.5,
+        "branches": 93.33
+      },
+      "baselineSource": {
+        "commit": "1592cc9ffa62c783698802d55d08f76a675ba115",
+        "workflowRunId": 52114969055,
+        "capturedAt": "2026-12-27T13:24:03Z"
+      }
+    },
+    "src/services/auth/sessionRuntime.ts": {
+      "baseline": {
+        "lines": 96.55,
+        "statements": 95.58,
+        "functions": 90.9,
+        "branches": 75
+      },
+      "minimum": {
+        "lines": 94.05,
+        "statements": 93.08,
+        "functions": 88.4,
+        "branches": 72.5
+      },
+      "baselineSource": {
+        "commit": "1592cc9ffa62c783698802d55d08f76a675ba115",
+        "workflowRunId": 52114969055,
+        "capturedAt": "2026-12-27T13:24:03Z"
+      }
+    },
+    "src/services/auth/startupBundleRuntime.ts": {
+      "baseline": {
+        "lines": 90.69,
+        "statements": 83.67,
+        "functions": 100,
+        "branches": 70.07
+      },
+      "minimum": {
+        "lines": 88.19,
+        "statements": 81.17,
+        "functions": 97.5,
+        "branches": 67.57
+      },
+      "baselineSource": {
+        "commit": "1592cc9ffa62c783698802d55d08f76a675ba115",
+        "workflowRunId": 52114969055,
+        "capturedAt": "2026-12-27T13:24:03Z"
+      }
+    },
+    "src/services/auth/userDirectoryRuntime.ts": {
+      "baseline": {
+        "lines": 89.33,
+        "statements": 82.95,
+        "functions": 92.85,
+        "branches": 82.69
+      },
+      "minimum": {
+        "lines": 86.83,
+        "statements": 80.45,
+        "functions": 90.35,
+        "branches": 80.19
+      },
+      "baselineSource": {
+        "commit": "1592cc9ffa62c783698802d55d08f76a675ba115",
+        "workflowRunId": 52114969055,
+        "capturedAt": "2026-12-27T13:24:03Z"
+      }
+    },
+    "src/services/freedomBrokerTransportRuntime.ts": {
+      "baseline": {
+        "lines": 93.11,
+        "statements": 91.11,
+        "functions": 93.33,
+        "branches": 80.33
+      },
+      "minimum": {
+        "lines": 90.61,
+        "statements": 88.61,
+        "functions": 90.83,
+        "branches": 77.83
+      },
+      "baselineSource": {
+        "commit": "1592cc9ffa62c783698802d55d08f76a675ba115",
+        "workflowRunId": 52114969055,
+        "capturedAt": "2026-12-27T13:24:03Z"
+      }
+    },
+    "src/services/portfolioBrokerDataRuntime.ts": {
+      "baseline": {
+        "lines": 94.39,
+        "statements": 87.68,
+        "functions": 83.33,
+        "branches": 74.88
+      },
+      "minimum": {
+        "lines": 91.89,
+        "statements": 85.18,
+        "functions": 80.83,
+        "branches": 72.38
+      },
+      "baselineSource": {
+        "commit": "1592cc9ffa62c783698802d55d08f76a675ba115",
+        "workflowRunId": 52114969055,
+        "capturedAt": "2026-12-27T13:24:03Z"
+      }
+    },
+    "src/services/corporateActions.ts": {
+      "baseline": {
+        "lines": 83.01,
+        "statements": 80.28,
+        "functions": 95,
+        "branches": 70.74
+      },
+      "minimum": {
+        "lines": 80.51,
+        "statements": 77.78,
+        "functions": 92.5,
+        "branches": 68.24
+      },
+      "baselineSource": {
+        "commit": "1592cc9ffa62c783698802d55d08f76a675ba115",
+        "workflowRunId": 52114969055,
+        "capturedAt": "2026-12-27T13:24:03Z"
+      }
     }
   }
 }

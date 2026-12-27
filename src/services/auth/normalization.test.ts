@@ -36,4 +36,63 @@ describe('auth response normalization', () => {
       guestPortfolio: {}
     })).toBeNull();
   });
+  it('validates unchanged administrator snapshots and normalizes guest bundles separately', () => {
+    expect(normalizeStartupBundle({
+      user,
+      cloudKey: 'cloud-key',
+      state: null,
+      stateRevision: 5,
+      stateUnchanged: true,
+      statePresent: true
+    })).toMatchObject({
+      state: null,
+      stateRevision: 5,
+      stateUnchanged: true,
+      statePresent: true
+    });
+
+    expect(normalizeStartupBundle({
+      user,
+      cloudKey: 'cloud-key',
+      state: { balance: 10 },
+      stateRevision: 5,
+      stateUnchanged: true,
+      statePresent: true
+    })).toBeNull();
+    expect(normalizeStartupBundle({
+      user,
+      cloudKey: 'cloud-key',
+      state: null,
+      stateRevision: 5,
+      statePresent: true
+    })).toBeNull();
+
+    const guestUser = { ...user, role: 'guest' };
+    expect(normalizeStartupBundle({
+      user: guestUser,
+      guestPortfolio: {
+        snapshot: { updatedAt: 'invalid', tranches: [] },
+        ledger: [],
+        ledgerUpdatedAt: 100,
+        revision: 0
+      }
+    })).toMatchObject({
+      user: { role: 'guest' },
+      guestPortfolio: {
+        snapshot: { updatedAt: 0, tranches: [] },
+        ledger: [],
+        ledgerUpdatedAt: 100,
+        revision: 0
+      }
+    });
+    expect(normalizeStartupBundle({
+      user: guestUser,
+      guestPortfolio: {
+        snapshot: { updatedAt: 100, tranches: [] },
+        ledger: [],
+        ledgerUpdatedAt: 100,
+        revision: -1
+      }
+    })).toBeNull();
+  });
 });
