@@ -40,7 +40,7 @@ interface NavigatorDragState {
   width: number;
 }
 
-export interface SvgPointerEvent {
+interface SvgPointerEvent {
   pointerId: number;
   pointerType: string;
   button?: number;
@@ -494,5 +494,4 @@ export function usePortfolioNetAssetsChart(
   };
 }
 
-export type NetAssetsChartGeometry = NonNullable<ReturnType<typeof buildNetAssetsTrendGeometry>>;
 export type NetAssetsChartViewModel = ReturnType<typeof usePortfolioNetAssetsChart>;
