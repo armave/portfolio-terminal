@@ -1,13 +1,10 @@
 import { logSafeDiagnostic } from '../safeDiagnostics';
-import { getAppLanguage, translateText } from '../i18n';
-import { assertValidCloudPortfolioPayload } from '../cloudPayloadValidation';
 import { classifyCloudSyncFailure } from '../cloudWorkspaceConflictHelpers';
 import { prepareCloudStateSnapshot, toCloudStateRecord } from '../cloudWorkspaceSyncHelpers';
 import { recordCloudSyncDiagnostic } from '../cloudSyncDiagnostics';
 import type { CloudStateRecord } from '../cloudWorkspaceSyncHelpers';
 import type { SyncOptions } from '../cloudWorkspaceSyncRuntime';
 import type { CloudPullRuntimeContext } from './types';
-import { assertValidCloudPortfolioPayload } from '../cloudPayloadValidation';
 import { fetchCloudStateResponse, hydrateCloudStatePayload, verifyEncryptedCloudRecord } from './pullPayloadHydration';
 import { migrateLegacyCloudHistory } from './pullHistoryMigration';
 import { handleMissingCloudStateResponse, tryUnchangedStartupSnapshot } from './pullSnapshotHandling';
@@ -36,16 +33,7 @@ export function createCloudPullRuntime(context: CloudPullRuntimeContext) {
     loadSavedState,
     saveState
   } = dependencies;
-  const {
-    fetchWithTimeout,
-    apiUrl,
-    authHeaders,
-    responseError,
-    now
-  } = transport;
-
-
-
+  const { responseError, now } = transport;
 
 async function pullCloudState(
   options: SyncOptions | ((state: CloudStateRecord) => void) = {},
@@ -54,7 +42,6 @@ async function pullCloudState(
   const handlers: SyncOptions = typeof options === 'function' ? { pullCloudAndRewriteLocal: options } : options;
   const {
     state,
-    pullCloudAndRewriteLocal,
     showToast = (_msg: string, _type: string) => logSafeDiagnostic('info', 'cloud-sync'),
     logAppMessage = (_msg: string) => logSafeDiagnostic('info', 'cloud-sync')
   } = handlers;

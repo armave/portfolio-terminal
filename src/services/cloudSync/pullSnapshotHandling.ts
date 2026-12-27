@@ -99,7 +99,8 @@ export function handleMissingCloudStateResponse(input: {
   pulledRevision: number | null;
   handlers: SyncOptions;
   sharedState: CloudWorkspaceSyncState;
-  revisionCoordinator: CloudStateSyncRuntimeDependencies['revisionCoordinator'];
+  revisionCoordinator: Pick<CloudStateSyncRuntimeDependencies['revisionCoordinator'], 'recordPulledRevision'> &
+    Partial<Pick<CloudStateSyncRuntimeDependencies['revisionCoordinator'], 'getRevision'>>;
   persistAcceptedCloudSnapshotCache: CloudSnapshotCache['persistAcceptedCloudSnapshotCache'];
   isCurrentSession: () => boolean;
   loadSavedState: CloudStateSyncRuntimeDependencies['loadSavedState'];
