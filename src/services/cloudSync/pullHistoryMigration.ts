@@ -3,6 +3,7 @@ import type { createCloudHistorySyncRuntime } from '../cloudHistorySyncRuntime';
 import type { CloudStateSyncRuntimeDependencies, SyncOptions } from '../cloudWorkspaceSyncRuntime';
 import type { CloudStateRecord } from '../cloudWorkspaceSyncHelpers';
 import type { CloudSyncTransport } from './transport';
+import { CLOSED_HISTORY_MIGRATION_KEY } from './sharedState';
 import type { CloudWorkspaceSyncState } from './sharedState';
 
 type HistoryRuntime = ReturnType<typeof createCloudHistorySyncRuntime>;
@@ -48,7 +49,7 @@ export async function migrateLegacyCloudHistory(input: {
   const hasEmbeddedLegacyHistory = embeddedLegacyHistory.brokerExecutedTrades.length > 0 || embeddedLegacyHistory.cashflows.length > 0;
   let historyMigrationComplete = false;
   try {
-    historyMigrationComplete = transport.getLocalStorage()?.getItem('closed_history_cloud_migrated_v1') === '1';
+    historyMigrationComplete = transport.getLocalStorage()?.getItem(CLOSED_HISTORY_MIGRATION_KEY) === '1';
   } catch {
     // Preserve embedded rows when local migration metadata is unavailable.
   }
