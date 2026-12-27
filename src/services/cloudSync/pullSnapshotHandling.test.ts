@@ -48,7 +48,7 @@ describe('cloud pull snapshot routing', () => {
     const result = handleMissingCloudStateResponse({
       currentSecret: 'secret', state: { balance: 50 }, pulledRevision: 0, handlers: { onStatusChange: status },
       sharedState,
-      revisionCoordinator: { recordPulledRevision: vi.fn(), getRevision: () => 0, enqueueWrite: (operation) => operation(0) },
+      revisionCoordinator: { recordPulledRevision: vi.fn(), getRevision: () => 0 },
       persistAcceptedCloudSnapshotCache: async () => { }, isCurrentSession: () => true,
       loadSavedState: (fallback) => fallback, notifySnapshotApplied: vi.fn(),
       showToast: vi.fn(), logAppMessage: vi.fn()
@@ -64,7 +64,7 @@ describe('cloud pull snapshot routing', () => {
     const reportResult = vi.fn();
     const result = handleMissingCloudStateResponse({
       currentSecret: 'secret', state: { balance: 50 }, pulledRevision: null, handlers: {}, sharedState,
-      revisionCoordinator: { recordPulledRevision: vi.fn(), getRevision: () => 3, enqueueWrite: (operation) => operation(0) },
+      revisionCoordinator: { recordPulledRevision: vi.fn(), getRevision: () => 3 },
       persistAcceptedCloudSnapshotCache: async () => { }, isCurrentSession: () => true,
       loadSavedState: (fallback) => fallback, notifySnapshotApplied: vi.fn(),
       reportResult, showToast: vi.fn(), logAppMessage: vi.fn()

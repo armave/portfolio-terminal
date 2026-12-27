@@ -1,4 +1,5 @@
 import { logSafeDiagnostic } from '../safeDiagnostics';
+import { assertValidCloudPortfolioPayload } from '../cloudPayloadValidation';
 import { classifyCloudSyncFailure } from '../cloudWorkspaceConflictHelpers';
 import { prepareCloudStateSnapshot, toCloudStateRecord } from '../cloudWorkspaceSyncHelpers';
 import { recordCloudSyncDiagnostic } from '../cloudSyncDiagnostics';
