@@ -139,7 +139,8 @@ export function CashCushionBalanceAdjustments({ vm }: CashCushionDeskPanelProps)
     submitBalanceAdjustmentReversal
   } = vm;
   return (
-{isAdmin && !guestUserId && (reversibleBalanceAdjustments.length > 0 || balanceAdjustmentNotice) && (
+    <>
+      {isAdmin && !guestUserId && (reversibleBalanceAdjustments.length > 0 || balanceAdjustmentNotice) && (
           <section
             class="mt-4 space-y-3 rounded-lg border border-slate-800 bg-slate-950/40 p-3"
             aria-labelledby="balanceAdjustmentHistoryHeading"
@@ -237,5 +238,6 @@ export function CashCushionBalanceAdjustments({ vm }: CashCushionDeskPanelProps)
             })}
           </section>
         )}
+    </>
   );
 }
