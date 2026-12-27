@@ -967,6 +967,146 @@
         "workflowRunId": 51802949953,
         "capturedAt": "2026-12-25T14:58:14Z"
       }
+    },
+    "src/services/freedomStreamTransport.ts": {
+      "baseline": {
+        "lines": 32,
+        "statements": 32,
+        "functions": 32,
+        "branches": 32
+      },
+      "minimum": {
+        "lines": 30,
+        "statements": 30,
+        "functions": 30,
+        "branches": 30
+      }
+    },
+    "src/services/auth/cache.ts": {
+      "baseline": {
+        "lines": 32,
+        "statements": 32,
+        "functions": 32,
+        "branches": 32
+      },
+      "minimum": {
+        "lines": 30,
+        "statements": 30,
+        "functions": 30,
+        "branches": 30
+      }
+    },
+    "src/services/auth/normalization.ts": {
+      "baseline": {
+        "lines": 32,
+        "statements": 32,
+        "functions": 32,
+        "branches": 32
+      },
+      "minimum": {
+        "lines": 30,
+        "statements": 30,
+        "functions": 30,
+        "branches": 30
+      }
+    },
+    "src/services/auth/requestRuntime.ts": {
+      "baseline": {
+        "lines": 32,
+        "statements": 32,
+        "functions": 32,
+        "branches": 32
+      },
+      "minimum": {
+        "lines": 30,
+        "statements": 30,
+        "functions": 30,
+        "branches": 30
+      }
+    },
+    "src/services/auth/sessionRuntime.ts": {
+      "baseline": {
+        "lines": 32,
+        "statements": 32,
+        "functions": 32,
+        "branches": 32
+      },
+      "minimum": {
+        "lines": 30,
+        "statements": 30,
+        "functions": 30,
+        "branches": 30
+      }
+    },
+    "src/services/auth/startupBundleRuntime.ts": {
+      "baseline": {
+        "lines": 32,
+        "statements": 32,
+        "functions": 32,
+        "branches": 32
+      },
+      "minimum": {
+        "lines": 30,
+        "statements": 30,
+        "functions": 30,
+        "branches": 30
+      }
+    },
+    "src/services/auth/userDirectoryRuntime.ts": {
+      "baseline": {
+        "lines": 32,
+        "statements": 32,
+        "functions": 32,
+        "branches": 32
+      },
+      "minimum": {
+        "lines": 30,
+        "statements": 30,
+        "functions": 30,
+        "branches": 30
+      }
+    },
+    "src/services/freedomBrokerTransportRuntime.ts": {
+      "baseline": {
+        "lines": 32,
+        "statements": 32,
+        "functions": 32,
+        "branches": 32
+      },
+      "minimum": {
+        "lines": 30,
+        "statements": 30,
+        "functions": 30,
+        "branches": 30
+      }
+    },
+    "src/services/portfolioBrokerDataRuntime.ts": {
+      "baseline": {
+        "lines": 32,
+        "statements": 32,
+        "functions": 32,
+        "branches": 32
+      },
+      "minimum": {
+        "lines": 30,
+        "statements": 30,
+        "functions": 30,
+        "branches": 30
+      }
+    },
+    "src/services/corporateActions.ts": {
+      "baseline": {
+        "lines": 32,
+        "statements": 32,
+        "functions": 32,
+        "branches": 32
+      },
+      "minimum": {
+        "lines": 30,
+        "statements": 30,
+        "functions": 30,
+        "branches": 30
+      }
     }
   }
 }

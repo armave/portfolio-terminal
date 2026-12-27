@@ -42,4 +42,37 @@ describe('auth session runtime', () => {
     });
     expect(clearAllRequestCaches).not.toHaveBeenCalled();
   });
+  it('does not clear caches when the active account changes during logout', async () => {
+    const cache = createAuthCacheRuntime(() => 100);
+    cache.rememberCurrentUser('new-token', user);
+    let activeToken = 'old-token';
+    const authRequest = vi.fn(async <T>() => {
+      activeToken = 'new-token';
+      return { success: true } as T;
+    }) as unknown as AuthRequest;
+    const clearAllRequestCaches = vi.fn();
+    const runtime = createAuthSessionRuntime({
+      dependencies: {
+        apiUrl: 'https://portfolio.example.test',
+        getActiveGatewaySecret: () => activeToken,
+        clearAllRequestCaches
+      },
+      fetchImpl: fetch,
+      authRequest,
+      state: cache.state,
+      clearRequestCaches: cache.clearRequestCaches,
+      rememberCurrentUser: cache.rememberCurrentUser,
+      fetchStartupBundle: async () => null
+    });
+
+    await runtime.logoutAccount();
+
+    expect(authRequest).toHaveBeenCalledWith('/api/auth/logout', {
+      method: 'POST',
+      token: 'old-token',
+      body: {}
+    });
+    expect(cache.state.currentUserCache?.token).toBe('new-token');
+    expect(clearAllRequestCaches).not.toHaveBeenCalled();
+  });
 });
