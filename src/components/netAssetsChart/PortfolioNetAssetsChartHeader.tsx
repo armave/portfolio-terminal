@@ -1,3 +1,4 @@
+import { formatUtcDate } from '../portfolioNetAssetsChartFormatting';
 import type { NetAssetsChartViewModel } from './usePortfolioNetAssetsChart';
 
 export interface PortfolioNetAssetsChartHeaderProps {
