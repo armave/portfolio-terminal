@@ -1,8 +1,28 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createCloudWorkspaceSyncState } from './sharedState';
-import { handleMissingCloudStateResponse, tryUnchangedStartupSnapshot } from './pullSnapshotHandling';
+import { handleMissingCloudStateResponse, shouldTryUnchangedStartupSnapshot, tryUnchangedStartupSnapshot } from './pullSnapshotHandling';
 
 describe('cloud pull snapshot routing', () => {
+  it('only enters the asynchronous startup probe for the exact configured fast path', () => {
+    const sharedState = createCloudWorkspaceSyncState();
+    const handlers = {
+      state: { balance: 10 },
+      skipUnchangedSnapshotOnStartup: true,
+      cloudAuthoritative: true
+    };
+    expect(shouldTryUnchangedStartupSnapshot({
+      handlers, currentSecret: 'secret', sharedState
+    })).toBe(true);
+    expect(shouldTryUnchangedStartupSnapshot({
+      handlers: { ...handlers, cloudAuthoritative: false },
+      currentSecret: 'secret', sharedState
+    })).toBe(false);
+    sharedState.cloudStateConflictSecret = 'secret';
+    expect(shouldTryUnchangedStartupSnapshot({
+      handlers, currentSecret: 'secret', sharedState
+    })).toBe(false);
+  });
+
   it('does not read the snapshot cache outside the startup fast path', async () => {
     const readAcceptedCloudSnapshotCache = vi.fn(async () => null);
     const result = await tryUnchangedStartupSnapshot({

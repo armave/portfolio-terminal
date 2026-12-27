@@ -12,6 +12,21 @@ import type { CloudWorkspaceSyncState } from './sharedState';
 type ProbeTransport = Pick<CloudSyncTransport, 'fetchWithSnapshotProbeTimeout' | 'apiUrl' | 'authHeaders'> & {
   readCloudRevision: CloudStateSyncRuntimeDependencies['readCloudRevision'];
 };
+export function shouldTryUnchangedStartupSnapshot(input: {
+  handlers: SyncOptions;
+  currentSecret: string;
+  sharedState: Pick<CloudWorkspaceSyncState, 'cloudStateConflictSecret'>;
+}): boolean {
+  const { handlers, currentSecret, sharedState } = input;
+  return (
+    (!handlers.startupSnapshot || handlers.startupSnapshot.stateUnchanged === true) &&
+    handlers.skipUnchangedSnapshotOnStartup === true &&
+    handlers.cloudAuthoritative === true &&
+    handlers.replaceLocalState !== true &&
+    sharedState.cloudStateConflictSecret !== currentSecret
+  );
+}
+
 export type StartupSnapshotResult =
   | { status: 'continue' }
   | { status: 'stale' }
@@ -31,11 +46,7 @@ export async function tryUnchangedStartupSnapshot(input: {
 }): Promise<StartupSnapshotResult> {
   const { handlers, currentSecret, sharedState, snapshotCache, transport, revisionCoordinator,
     prepareCloudStateSnapshotForSync, isCurrentSession, notifySnapshotApplied, reportResult } = input;
-  if (
-    (!handlers.startupSnapshot || handlers.startupSnapshot.stateUnchanged === true) &&
-    handlers.skipUnchangedSnapshotOnStartup === true && handlers.cloudAuthoritative === true &&
-    handlers.replaceLocalState !== true && sharedState.cloudStateConflictSecret !== currentSecret
-  ) {
+  if (shouldTryUnchangedStartupSnapshot({ handlers, currentSecret, sharedState })) {
     const cachedSnapshot = await snapshotCache.readAcceptedCloudSnapshotCache(currentSecret);
     if (!isCurrentSession()) return { status: 'stale' };
     if (cachedSnapshot) {

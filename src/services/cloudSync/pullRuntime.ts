@@ -8,7 +8,7 @@ import type { SyncOptions } from '../cloudWorkspaceSyncRuntime';
 import type { CloudPullRuntimeContext } from './types';
 import { fetchCloudStateResponse, hydrateCloudStatePayload, verifyEncryptedCloudRecord } from './pullPayloadHydration';
 import { migrateLegacyCloudHistory } from './pullHistoryMigration';
-import { handleMissingCloudStateResponse, tryUnchangedStartupSnapshot } from './pullSnapshotHandling';
+import { handleMissingCloudStateResponse, shouldTryUnchangedStartupSnapshot, tryUnchangedStartupSnapshot } from './pullSnapshotHandling';
 import { applyPulledCloudState, reconcilePulledCloudState } from './pullReconciliation';
 import { finalizeSuccessfulCloudPull } from './pullCommitFinalization';
 import { handleFailedCloudPull } from './pullFailureHandling';
@@ -75,14 +75,16 @@ async function pullCloudState(
     return loadSavedState(toCloudStateRecord(state));
   }
 
-  const startupProbe = await tryUnchangedStartupSnapshot({
-    handlers, currentSecret, sharedState, snapshotCache,
-    transport: { ...transport, readCloudRevision },
-    revisionCoordinator, prepareCloudStateSnapshotForSync, isCurrentSession,
-    notifySnapshotApplied, reportResult
-  });
-  if (startupProbe.status === 'stale') return stalePullFallback();
-  if (startupProbe.status === 'accepted') return startupProbe.state;
+  if (shouldTryUnchangedStartupSnapshot({ handlers, currentSecret, sharedState })) {
+    const startupProbe = await tryUnchangedStartupSnapshot({
+      handlers, currentSecret, sharedState, snapshotCache,
+      transport: { ...transport, readCloudRevision },
+      revisionCoordinator, prepareCloudStateSnapshotForSync, isCurrentSession,
+      notifySnapshotApplied, reportResult
+    });
+    if (startupProbe.status === 'stale') return stalePullFallback();
+    if (startupProbe.status === 'accepted') return startupProbe.state;
+  }
 
   try {
     const fetchResult = await fetchCloudStateResponse({
