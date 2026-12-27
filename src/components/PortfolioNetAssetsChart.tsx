@@ -5,9 +5,7 @@
  * savePortfolioPerformancePeriodPreference(next)
  * applicationRuntime.marketData.onNetAssetsPeriodChanged({
  * The hook retains the inspected series and pointer lifecycle:
- * buildNetAssetsTrendGeometry(
- * renderedChartInput,
- * chartInput)
+ * buildNetAssetsTrendGeometry( renderedChartInput, { startAt, endAt }, isNarrowViewport ? 4 : 6, chartInput)
  * viewBox={isNarrowViewport ? '0 0 440 212' : '0 0 880 212'}
  * type: 'pointer-down'
  * type: 'pointer-up'
