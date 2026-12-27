@@ -105,6 +105,28 @@ describe('shared Freedom stream transport', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('releases sockets without closing them and safely ignores absent or already-closing sockets', async () => {
+    const releasedSocket = new FakeSocket();
+    const closingSocket = new FakeSocket();
+    const transport = createFreedomStreamTransport<FakeSocket>({
+      buildSocketUrl: (ticket) => 'wss://worker.test/?ticket=' + ticket,
+      createSocket: vi.fn()
+        .mockReturnValueOnce(releasedSocket)
+        .mockReturnValueOnce(closingSocket)
+    });
+
+    await transport.openTicketedSocket(async () => ({ ticket: 'released' }));
+    transport.releaseSocket(releasedSocket);
+    transport.dispose();
+    expect(releasedSocket.closeCalls).toEqual([]);
+
+    await transport.openTicketedSocket(async () => ({ ticket: 'closing' }));
+    closingSocket.readyState = 2;
+    transport.closeSocket(closingSocket);
+    transport.closeSocket(null);
+    expect(closingSocket.closeCalls).toEqual([]);
+  });
+
   it('allows only one reconnect timer and clears it when a session is stopped', () => {
     const clearScheduledTimeout = vi.fn((handle: ReturnType<typeof setTimeout>) => clearTimeout(handle));
     const transport = createFreedomStreamTransport<FakeSocket>({
