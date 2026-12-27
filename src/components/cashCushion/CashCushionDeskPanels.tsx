@@ -44,7 +44,7 @@ export function CashCushionDeskActivityIndicators({ vm }: CashCushionDeskPanelPr
 /** Balance freshness and data-quality panels; all displayed values stay source-owned. */
 export function CashCushionDeskStatusPanels({ vm }: CashCushionDeskPanelProps) {
   const {
-    isLoading: _isLoading,
+    isAdmin,
     balanceSync,
     retryBalance,
     positionIntegrityIssues,
@@ -57,7 +57,6 @@ export function CashCushionDeskStatusPanels({ vm }: CashCushionDeskPanelProps) {
     setUnpricedOnly,
     cashHoldingsPagination
   } = vm;
-  const isAdmin = true;
   return (
     <>
 {isAdmin && (balanceSync.status === 'stale' || balanceSync.status === 'error') && (
@@ -129,6 +128,8 @@ export function CashCushionDeskStatusPanels({ vm }: CashCushionDeskPanelProps) {
 /** Immutable reversal workflow for user-entered cash and margin adjustments. */
 export function CashCushionBalanceAdjustments({ vm }: CashCushionDeskPanelProps) {
   const {
+    isAdmin,
+    guestUserId,
     reversibleBalanceAdjustments,
     balanceAdjustmentNotice,
     balanceAdjustmentReasons,
@@ -137,8 +138,6 @@ export function CashCushionBalanceAdjustments({ vm }: CashCushionDeskPanelProps)
     setPendingBalanceAdjustmentId,
     submitBalanceAdjustmentReversal
   } = vm;
-  const isAdmin = true;
-  const guestUserId = undefined;
   return (
 {isAdmin && !guestUserId && (reversibleBalanceAdjustments.length > 0 || balanceAdjustmentNotice) && (
           <section

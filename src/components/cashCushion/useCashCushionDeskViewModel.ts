@@ -51,6 +51,8 @@ import {
   getCashCushionPositionIntegrityMessage
 } from './cashCushionDeskViewModel';
 
+const freedomBrokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
+
 /**
  * Owns Balance desk lifecycle and derived view state. Portfolio and broker
  * values continue to come from the canonical store and existing broker events.
@@ -613,6 +615,8 @@ export function useCashCushionDeskViewModel({
   };
 
   return {
+    isAdmin,
+    guestUserId,
     isLoading: isAdmin && balanceSync.status === 'loading' && !balanceSync.hasSnapshot,
     state,
     guestSyncStatus,

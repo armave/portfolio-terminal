@@ -10,7 +10,6 @@ import { GuestPortfolioOverview } from './GuestPortfolioOverview';
 import { DeskLoading } from './DeskLoading';
 import { DeskPageHeader } from './DeskPageHeader';
 import { getAppLanguage, translateText } from '../services/i18n';
-import { brokerAdapterRegistry } from '../services/brokerAdapters/registry';
 import {
   useCashCushionDeskViewModel
 } from './cashCushion/useCashCushionDeskViewModel';
@@ -20,15 +19,12 @@ import {
   CashCushionDeskStatusPanels
 } from './cashCushion/CashCushionDeskPanels';
 
-const freedomBrokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
-
 export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, guestUserId, isActive = true }: { showActiveTranches?: boolean; isAdmin?: boolean; guestUserId?: string; isActive?: boolean } = {}) {
   const vm = useCashCushionDeskViewModel({
     showActiveTranches,
     isAdmin,
     guestUserId,
-    isActive,
-    freedomBrokerAdapter
+    isActive
   });
 
   if (vm.isLoading) {
