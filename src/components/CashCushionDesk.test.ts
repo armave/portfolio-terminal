@@ -417,7 +417,8 @@ describe('Balance cache-first rendering wiring', () => {
     expect(deskSource).toContain('createBalanceSyncState(Boolean(state.brokerAccountInfo?.loaded), isAdmin)');
     expect(deskSource).toContain("type: 'snapshot'");
     expect(deskSource).toContain('loaded: state.brokerAccountInfo?.loaded === true');
-    expect(deskSource).toContain("if (isAdmin && balanceSync.status === 'loading' && !balanceSync.hasSnapshot)");
+    expect(deskSource).toContain("isLoading: isAdmin && balanceSync.status === 'loading' && !balanceSync.hasSnapshot");
+    expect(deskSource).toContain('if (vm.isLoading)');
     expect(deskSource).not.toContain('if (executedTradesLoading || guestUsersLoading)');
     expect(deskSource).toContain("emitBrokerEvent('broker:request-account-info')");
   });

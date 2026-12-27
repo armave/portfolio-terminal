@@ -26,6 +26,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
     guestUserId,
     isActive
   });
+  const { guestHoldings } = vm;
 
   if (vm.isLoading) {
     return <DeskLoading
@@ -54,8 +55,8 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
         trailing={<CashCushionDeskActivityIndicators vm={vm} />}
       />
 
-      {guestUserId && vm.guestHoldings.length > 1 && (
-        <GuestPortfolioOverview holdings={vm.guestHoldings} />
+      {guestUserId && guestHoldings.length > 1 && (
+        <GuestPortfolioOverview holdings={guestHoldings} />
       )}
 
       <CashCushionDeskStatusPanels vm={vm} />
