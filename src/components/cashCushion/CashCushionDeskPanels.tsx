@@ -126,7 +126,7 @@ export function CashCushionDeskStatusPanels({ vm }: CashCushionDeskPanelProps) {
 }
 
 /** Immutable reversal workflow for user-entered cash and margin adjustments. */
-export function CashCushionBalanceAdjustments({ vm }: CashCushionDeskPanelProps) {
+export function CashCushionDeskBalanceAdjustments({ vm }: CashCushionDeskPanelProps) {
   const {
     isAdmin,
     guestUserId,
