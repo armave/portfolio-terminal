@@ -27,7 +27,10 @@ const readCashCushionComponentSources = () => [
   '../features/cashCushion/components/CashCushionPurchaseLots.tsx',
   '../features/cashCushion/components/CashCushionFundingAllocationEditor.tsx',
   '../features/cashCushion/presentation/cashCushionPresentation.tsx',
-  '../features/cashCushion/presentation/cashCushionViewModels.ts'
+  '../features/cashCushion/presentation/cashCushionViewModels.ts',
+  '../components/cashCushion/useCashCushionDeskViewModel.ts',
+  '../components/cashCushion/cashCushionDeskViewModel.ts',
+  '../components/cashCushion/CashCushionDeskPanels.tsx'
 ].map((filePath) => readFileSync(new URL(filePath, import.meta.url), 'utf8')).join('\\n');
 
 beforeAll(() => loadRussianTranslations());
