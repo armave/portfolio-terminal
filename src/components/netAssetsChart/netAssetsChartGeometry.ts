@@ -7,7 +7,7 @@ import {
 } from '../portfolioNetAssetsChartFormatting';
 import type { NetAssetsRangeBounds } from '../portfolioNetAssetsChartFormatting';
 
-export interface NetAssetsChartRect {
+interface NetAssetsChartRect {
   left: number;
   top: number;
   width: number;
