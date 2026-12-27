@@ -57,7 +57,7 @@ describe('Cash Cushion desk view-model helpers', () => {
       currentPrice: null,
       price: undefined,
       averagePrice: 100
-    } as CashHoldingLike;
+    } as unknown as CashHoldingLike;
     const rows = buildCashCushionHoldingTableRows({
       visibleDisplayTableRows: [{ type: 'holding', key: 'holding-guest-TSLA', holding }],
       stocksTotal: 0,

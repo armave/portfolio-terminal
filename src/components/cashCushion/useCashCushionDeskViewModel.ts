@@ -23,6 +23,7 @@ import { getActiveTrancheType, normalizeActiveTrancheMix, type FreedomExecutedTr
 import { getAssignableActiveTrancheCashQuantity } from '../../domain/activeTrancheGuestAssignment';
 import { getGuestAssignedCashHoldings } from '../../domain/guestPortfolio';
 import { useCloudSyncStatus } from '../../ui/uiStateStore';
+import { sliceTablePage, useTablePagination } from '../../ui/useTablePagination';
 import {
   areCashCushionPortfolioStatesEqual,
   buildCashHoldingDisplayGroups,
@@ -38,6 +39,7 @@ import {
   validateActiveTrancheMixDraft
 } from '../../features/cashCushion';
 import { getAppLanguage, translateText } from '../../services/i18n';
+import type { ActiveTrancheType } from '../../types/portfolio';
 import type {
   ActiveTrancheAllocationDraft,
   CashCushionPurchaseLotRowViewModel,

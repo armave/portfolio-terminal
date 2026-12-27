@@ -26,7 +26,7 @@ interface BuildCashCushionHoldingTableRowsInput {
   activeTranches: ActiveBrokerTranche[];
   activeTrancheTypes: Record<string, ActiveTrancheType>;
   activeTrancheMixes: Record<string, ActiveTrancheMix>;
-  defaultActiveTrancheType?: ActiveTrancheType;
+  defaultActiveTrancheType?: 'cash' | 'margin';
   refreshIntervalMs: number;
 }
 
