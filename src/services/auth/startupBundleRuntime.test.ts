@@ -42,6 +42,75 @@ describe('auth startup bundle runtime', () => {
     expect(runtime.consumeStartupBundle('account-a')).toBeNull();
   });
 
+  it('accepts and caches a valid guest bundle without requesting administrator resources', async () => {
+    const guestUser = { ...user, role: 'guest' as const };
+    const guestPortfolio = {
+      snapshot: { updatedAt: 100, tranches: [] },
+      ledger: [],
+      ledgerUpdatedAt: 100,
+      revision: 2
+    };
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({
+      user: guestUser,
+      guestPortfolio
+    }), { status: 200 })) as unknown as typeof fetch;
+    const cache = createAuthCacheRuntime(() => 100);
+    const runtime = createStartupBundleRuntime({
+      dependencies: {
+        apiUrl: 'https://portfolio.example.test',
+        getActiveGatewaySecret: () => 'guest-token'
+      },
+      fetchImpl,
+      warn: vi.fn(),
+      state: cache.state,
+      rememberCurrentUser: cache.rememberCurrentUser
+    });
+
+    await expect(runtime.fetchStartupBundle(' guest-token ')).resolves.toMatchObject({
+      user: { role: 'guest' },
+      guestPortfolio: { revision: 2, ledgerUpdatedAt: 100 }
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(cache.state.startupBundleCache?.token).toBe('guest-token');
+    expect(runtime.consumeStartupBundle('guest-token')).toMatchObject({
+      user: { role: 'guest' }
+    });
+  });
+
+  it('hydrates a guest through the legacy endpoints when the combined route is unsupported', async () => {
+    const guestUser = { ...user, role: 'guest' as const };
+    const guestPortfolio = {
+      snapshot: { updatedAt: 50, tranches: [] },
+      ledger: [],
+      ledgerUpdatedAt: 50,
+      revision: 1
+    };
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname === '/api/auth/startup-bundle') return new Response(null, { status: 405 });
+      if (url.pathname === '/api/auth/me') return new Response(JSON.stringify({ user: guestUser }), { status: 200 });
+      if (url.pathname === '/api/guest-portfolio') return new Response(JSON.stringify(guestPortfolio), { status: 200 });
+      return new Response(null, { status: 500 });
+    }) as unknown as typeof fetch;
+    const cache = createAuthCacheRuntime(() => 100);
+    const runtime = createStartupBundleRuntime({
+      dependencies: {
+        apiUrl: 'https://portfolio.example.test',
+        getActiveGatewaySecret: () => 'guest-token'
+      },
+      fetchImpl,
+      warn: vi.fn(),
+      state: cache.state,
+      rememberCurrentUser: cache.rememberCurrentUser
+    });
+
+    await expect(runtime.fetchStartupBundle('guest-token')).resolves.toMatchObject({
+      user: { role: 'guest' },
+      guestPortfolio: { revision: 1, ledgerUpdatedAt: 50 }
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
   it('falls back to legacy resources when the combined endpoint is unavailable', async () => {
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(input instanceof Request ? input.url : String(input));
