@@ -35,10 +35,6 @@ export interface MapNetAssetsChartPointerInput<T extends Pick<BrokerNetAssetsObs
   chartInput: readonly NetAssetsTrendInput[];
 }
 
-export function getNetAssetsChartViewBoxWidth(isNarrowViewport: boolean): 440 | 880 {
-  return isNarrowViewport ? 440 : 880;
-}
-
 export function scaleNetAssetsChartXAxisCoordinate(x: number, isNarrowViewport: boolean): number {
   return isNarrowViewport ? x * 0.5 : x;
 }
@@ -64,7 +60,7 @@ export function mapNetAssetsChartPointer<T extends Pick<BrokerNetAssetsObservati
   input: MapNetAssetsChartPointerInput<T>
 ): NetAssetsChartPointerPosition | null {
   if (!input.plotBounds || input.observations.length === 0) return null;
-  const viewBoxWidth = getNetAssetsChartViewBoxWidth(input.isNarrowViewport);
+  const viewBoxWidth = input.isNarrowViewport ? 440 : 880;
   const scale = Math.min(input.svgRect.width / viewBoxWidth, input.svgRect.height / 212);
   const horizontalOffset = (input.svgRect.width - (viewBoxWidth * scale)) / 2;
   const svgX = clamp(
