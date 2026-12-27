@@ -32,6 +32,17 @@
  * geometry.segments.map
  * navigatorGeometry.segments.map
  * data-testid="net-assets-navigator-svg"
+ * data-testid="net-assets-date-axis"
+ * data-testid="net-assets-value-axis"
+ * formatCompactAxisMoney(line.value, currency)
+ * x={isNarrowViewport ? 76 : 152}
+ * x={isNarrowViewport ? tick.x * 0.5 : tick.x}
+ * fontSize={isNarrowViewport ? 12 : 11}
+ * fill-slate-300
+ * data-testid="net-assets-date-tick"
+ * data-testid="net-assets-selected-range"
+ * label('Chart spans available broker observations only.')
+ * data-testid="net-assets-observed-range"
  * onPointerDown={handleNavigatorPointerDown}
  */
 import type { BrokerNetAssetsObservation } from '../types/portfolio';
