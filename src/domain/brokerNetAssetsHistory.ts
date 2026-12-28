@@ -1,5 +1,6 @@
 import type { BrokerNetAssetsObservation } from '../types/portfolio';
 import { isTradingDay } from './tradingCalendar';
+import { getDateTimeFormatter } from '../utils/intlFormatters';
 
 const DAY_MS = 86_400_000;
 const MAX_BROKER_NET_ASSETS_OBSERVATIONS = 1095;
@@ -10,7 +11,7 @@ function isValidBrokerReportDate(value: unknown): value is string {
   return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
 }
 
-const NEW_YORK_REPORT_DATE_TIME_FORMATTER = new Intl.DateTimeFormat('en-US', {
+const NEW_YORK_REPORT_DATE_TIME_FORMATTER = getDateTimeFormatter('en-US', {
   timeZone: 'America/New_York',
   year: 'numeric',
   month: '2-digit',
@@ -133,7 +134,7 @@ export function mergeBrokerNetAssetsHistory(
 }
 
 function dateOnlyAt(timestamp: number, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
+  const parts = getDateTimeFormatter('en-US', {
     timeZone, year: 'numeric', month: '2-digit', day: '2-digit'
   }).formatToParts(new Date(timestamp));
   const part = (type: string) => parts.find(value => value.type === type)?.value || '';

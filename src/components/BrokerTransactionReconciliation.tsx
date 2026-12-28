@@ -13,6 +13,7 @@ import { reconcileBrokerActivity, type ReconciliationFeedStatus } from '../domai
 import { inspectPortfolioTransactionJournalReplayCoverage } from '../domain/portfolioTransactionJournal';
 import { verifyPortfolioTransactionLotParity, type PortfolioLotParityResult } from '../domain/portfolioLotJournal';
 import { getAppLanguage } from '../services/i18n';
+import { getDateTimeFormatter, getNumberFormatter } from '../utils/intlFormatters';
 import { BROKER_RECONCILIATION_RU_COPY } from '../features/trades/brokerReconciliationCopy';
 import {
   reconcileBrokerQuotePrices,
@@ -300,13 +301,13 @@ export function getBrokerReconciliationResolutionProposal(findingType: string): 
 
 function formatValue(value: number | null, currency?: string): string {
   if (value === null || !Number.isFinite(value)) return '—';
-  const amount = new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 }).format(value);
+  const amount = getNumberFormatter(undefined, { maximumFractionDigits: 6 }).format(value);
   return currency ? `${amount} ${currency}` : amount;
 }
 function formatTimestamp(value?: number): string {
   if (!Number.isFinite(value)) return '—';
   const date = new Date(value as number);
-  return Number.isFinite(date.getTime()) ? date.toLocaleString() : '—';
+  return Number.isFinite(date.getTime()) ? getDateTimeFormatter(undefined).format(date) : '—';
 }
 
 export function BrokerTransactionReconciliation({
