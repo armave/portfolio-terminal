@@ -43,6 +43,7 @@ import {
   migrateMarginDigestBatch
 } from './api';
 import * as storage from './storage';
+import { TRADE_NET_CLIENT_TIMEOUT_MS } from './tradeNetTimeouts.js';
 import { setMarketRequestSessionForTests } from './marketRequestGate';
 import { normalizeYahooDeepStockData } from './yahooDeepDataContracts';
 import { createPortfolioTransactionEvent, verifyPortfolioTransactionParity } from '../domain/portfolioTransactionJournal';
@@ -2754,5 +2755,29 @@ describe('proxy request-specific timeout', () => {
     await rejected;
     expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true);
     expect(fetchMock.mock.calls[0][1]).not.toHaveProperty('timeoutMs');
+  });
+});
+
+describe('Freedom TradeNet proxy request deadline', () => {
+  it('keeps the browser deadline above the upstream TradeNet request budget', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const request = proxyFetch('freedom-quote-stream', { symbol: 'AAPL.US' }, { cache: 'no-store' });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const timedOut = expect(request).rejects.toThrow(
+      `Request timed out after ${TRADE_NET_CLIENT_TIMEOUT_MS / 1000} seconds.`
+    );
+
+    await vi.advanceTimersByTimeAsync(TRADE_NET_CLIENT_TIMEOUT_MS - 1);
+    expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await timedOut;
+    expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true);
   });
 });

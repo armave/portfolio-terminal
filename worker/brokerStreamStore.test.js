@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
 import { BrokerStreamDO } from "./brokerStreamStore.js";
 import { FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY } from "./freedomSocketBroker.js";
+import { TRADE_NET_UPSTREAM_TIMEOUT_MS } from "../src/services/tradeNetTimeouts.js";
 
 const INTERNAL_AUTH_SECRET = "broker-stream-internal-test-secret-at-least-32-bytes";
 
@@ -983,6 +984,8 @@ describe("BrokerStreamDO broker history and ticket edge cases", () => {
     durableObject.env.FREEDOM_LOGIN = "fixture-login";
     durableObject.env.FREEDOM_PASSWORD = "fixture-password";
     const originalFetch = globalThis.fetch;
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout")
+      .mockImplementation(() => new AbortController().signal);
     try {
       vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed private-sentinel")));
       await expect(durableObject.requestFreedomTradeNetSession()).rejects.toMatchObject({
@@ -998,8 +1001,10 @@ describe("BrokerStreamDO broker history and ticket edge cases", () => {
         diagnostics: { phase: "login_request", reason: "timeout" }
       });
       expect(JSON.stringify(timeout)).not.toContain("private timeout");
+      expect(timeoutSpy).toHaveBeenCalledWith(TRADE_NET_UPSTREAM_TIMEOUT_MS);
     } finally {
       vi.stubGlobal("fetch", originalFetch);
+      timeoutSpy.mockRestore();
     }
   });
 
