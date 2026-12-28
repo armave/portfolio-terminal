@@ -1,5 +1,6 @@
 import type { MarketHistoryRequest, MarketHistoryResult } from './marketDataContracts';
 import type { SessionIdentityToken } from '../utils/sessionIdentityGuard';
+import type { SafeDiagnosticCategory } from './safeDiagnostics';
 import {
   createMarketHistoryArchiveEntry,
   getMarketHistoryArchiveFetchRanges,
@@ -21,7 +22,7 @@ export interface MarketHistoryArchiveRuntimeDependencies {
     options: { isCurrentSession: () => boolean }
   ) => Promise<boolean>;
   fetchDailyHistory: (request: MarketHistoryRequest) => Promise<MarketHistoryResult>;
-  logSafeDiagnostic: (level: 'warn' | 'error', area: string, error: unknown) => void;
+  logSafeDiagnostic: (level: 'warn' | 'error', area: SafeDiagnosticCategory, error: unknown) => void;
   now?: () => number;
 }
 
@@ -56,7 +57,7 @@ export function createMarketHistoryArchiveRuntime(dependencies: MarketHistoryArc
       archive = mergeMarketHistoryArchiveEntries([], local);
     } catch (error) {
       if (!isCurrentSession()) throw createAbortError();
-      dependencies.logSafeDiagnostic('warn', 'market-history-archive', error);
+      dependencies.logSafeDiagnostic('warn', 'browser-storage', error);
     }
 
     const isAdmin = dependencies.getAccountRole() === 'admin';
@@ -69,7 +70,7 @@ export function createMarketHistoryArchiveRuntime(dependencies: MarketHistoryArc
         cloudHydrated = cloud.length > 0;
       } catch (error) {
         if (!isCurrentSession()) throw createAbortError();
-        dependencies.logSafeDiagnostic('warn', 'market-history-cloud-pull', error);
+        dependencies.logSafeDiagnostic('warn', 'cloud-sync', error);
       }
     }
 
@@ -99,7 +100,7 @@ export function createMarketHistoryArchiveRuntime(dependencies: MarketHistoryArc
       } catch (error) {
         if (!isCurrentSession()) throw createAbortError();
         refreshIssue = error instanceof Error ? error.message : 'Daily market history is temporarily unavailable.';
-        dependencies.logSafeDiagnostic('warn', 'market-history-provider', error);
+        dependencies.logSafeDiagnostic('warn', 'market-data', error);
         break;
       }
     }
@@ -112,17 +113,17 @@ export function createMarketHistoryArchiveRuntime(dependencies: MarketHistoryArc
       try {
         const saved = await dependencies.saveLocalArchive(archive);
         if (!isCurrentSession()) throw createAbortError();
-        if (!saved) dependencies.logSafeDiagnostic('warn', 'market-history-archive', new Error('Local market history archive write was not confirmed.'));
+        if (!saved) dependencies.logSafeDiagnostic('warn', 'browser-storage', new Error('Local market history archive write was not confirmed.'));
       } catch (error) {
         if (!isCurrentSession()) throw createAbortError();
-        dependencies.logSafeDiagnostic('warn', 'market-history-archive', error);
+        dependencies.logSafeDiagnostic('warn', 'browser-storage', error);
       }
       if (isAdmin && isCurrentSession()) {
         try {
           await dependencies.pushCloudArchive([current], { isCurrentSession });
         } catch (error) {
           if (!isCurrentSession()) throw createAbortError();
-          dependencies.logSafeDiagnostic('warn', 'market-history-cloud-push', error);
+          dependencies.logSafeDiagnostic('warn', 'cloud-sync', error);
         }
       }
     } else if (archive.length > 0 && cloudHydrated && isAdmin && isCurrentSession()) {
@@ -131,7 +132,7 @@ export function createMarketHistoryArchiveRuntime(dependencies: MarketHistoryArc
       try {
         await dependencies.saveLocalArchive(archive);
       } catch (error) {
-        dependencies.logSafeDiagnostic('warn', 'market-history-archive', error);
+        dependencies.logSafeDiagnostic('warn', 'browser-storage', error);
       }
     }
 
