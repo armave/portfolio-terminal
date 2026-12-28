@@ -148,7 +148,7 @@ export async function saveMarketHistoryArchive(
     });
     return true;
   } catch (error) {
-    logSafeDiagnostic('warn', 'market-history-archive', error);
+    logSafeDiagnostic('warn', 'browser-storage', error);
     throw error;
   } finally {
     db.close();
