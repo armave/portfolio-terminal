@@ -376,8 +376,10 @@ jobs:
           RUN_VISUAL_DIFF: ${{ needs.detect-changes.outputs.run_visual_diff }}
           UX_EXPECT_STICKY_STACKING: ${{ github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' || github.base_ref == 'dev' || github.base_ref == 'main' }}
         run: |
+          BEFORE_VISUAL_REVIEW_RESULT="not-applicable"
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$RUN_VISUAL_DIFF" == "true" && -n "$PR_BASE_SHA" ]]; then
             BEFORE_WORKTREE="$RUNNER_TEMP/ux-visual-before"
+            BASE_VISUAL_REVIEW_READY=true
             mkdir -p artifacts/ux-visual-review/before artifacts/ux-visual-review/after
             git fetch --no-tags --depth=1 origin "$PR_BASE_SHA"
             git fetch --no-tags --depth=1 origin "$PR_HEAD_SHA" || true
@@ -386,21 +388,37 @@ jobs:
               ln -s "$GITHUB_WORKSPACE/node_modules" "$BEFORE_WORKTREE/node_modules"
             else
               echo "PR base and head lockfiles differ or the head lockfile is unavailable; installing exact base dependencies."
-              (cd "$BEFORE_WORKTREE" && npm ci)
+              if (cd "$BEFORE_WORKTREE" && npm ci); then
+                :
+              else
+                BASE_VISUAL_REVIEW_READY=false
+                echo "::warning::Skipping the before-side visual comparison because the exact PR base dependencies could not be installed."
+              fi
             fi
 
-            (
-              cd "$BEFORE_WORKTREE"
-              npm run build
-              UX_EXPECT_STARTUP_BUNDLE=false \
-                UX_EXPECT_NEW_HEADER=true \
-                UX_EXPECT_REDACT_CLOUD_ERRORS=false \
-                UX_EXPECT_STICKY_STACKING=false \
-                UX_SCREENSHOT_DIR="$GITHUB_WORKSPACE/artifacts/ux-visual-review/before" \
-                BROWSER_SMOKE_PORT=4173 \
-                node "$GITHUB_WORKSPACE/scripts/browser-smoke.mjs"
-            )
+            if [[ "$BASE_VISUAL_REVIEW_READY" == "true" ]]; then
+              if (
+                cd "$BEFORE_WORKTREE" &&
+                npm run build &&
+                UX_EXPECT_STARTUP_BUNDLE=false \
+                  UX_EXPECT_NEW_HEADER=true \
+                  UX_EXPECT_REDACT_CLOUD_ERRORS=false \
+                  UX_EXPECT_STICKY_STACKING=false \
+                  UX_SCREENSHOT_DIR="$GITHUB_WORKSPACE/artifacts/ux-visual-review/before" \
+                  BROWSER_SMOKE_PORT=4173 \
+                  node "$GITHUB_WORKSPACE/scripts/browser-smoke.mjs"
+              ); then
+                BEFORE_VISUAL_REVIEW_RESULT="success"
+              else
+                BEFORE_VISUAL_REVIEW_RESULT="skipped-base-build-or-smoke-failed"
+                echo "::warning::The exact PR base could not complete its build/browser baseline; the before-side visual comparison is skipped. The PR-head browser smoke remains mandatory."
+              fi
+            else
+              BEFORE_VISUAL_REVIEW_RESULT="skipped-base-dependency-install-failed"
+            fi
 
+            # Always exercise the PR candidate independently of the optional base
+            # comparison. Failure here remains a blocking production browser failure.
             UX_EXPECT_STARTUP_BUNDLE=true \
               UX_EXPECT_NEW_HEADER=true \
               UX_EXPECT_REDACT_CLOUD_ERRORS=true \
@@ -410,17 +428,30 @@ jobs:
               BROWSER_SMOKE_PORT=4174 \
               node scripts/browser-smoke.mjs
 
-            for stage in before after; do
+            for surface in admin-combined admin-ticker admin-balance guest-balance; do
+              for viewport in mobile-390x844 tablet-768x1024 desktop-1440x900; do
+                test -s "artifacts/ux-visual-review/after/$surface-$viewport.png"
+              done
+            done
+            for viewport in mobile-390x844 tablet-768x1024 desktop-1440x900; do
+              test -s "artifacts/ux-visual-review/after/admin-exit-comparison-$viewport-inputs.png"
+              test -s "artifacts/ux-visual-review/after/admin-exit-comparison-$viewport-results.png"
+            done
+
+            if [[ "$BEFORE_VISUAL_REVIEW_RESULT" == "success" ]]; then
               for surface in admin-combined admin-ticker admin-balance guest-balance; do
                 for viewport in mobile-390x844 tablet-768x1024 desktop-1440x900; do
-                  test -s "artifacts/ux-visual-review/$stage/$surface-$viewport.png"
+                  test -s "artifacts/ux-visual-review/before/$surface-$viewport.png"
                 done
               done
               for viewport in mobile-390x844 tablet-768x1024 desktop-1440x900; do
-                test -s "artifacts/ux-visual-review/$stage/admin-exit-comparison-$viewport-inputs.png"
-                test -s "artifacts/ux-visual-review/$stage/admin-exit-comparison-$viewport-results.png"
+                test -s "artifacts/ux-visual-review/before/admin-exit-comparison-$viewport-inputs.png"
+                test -s "artifacts/ux-visual-review/before/admin-exit-comparison-$viewport-results.png"
               done
-            done
+            else
+              # Do not publish partial baseline captures as a valid comparison.
+              rm -rf artifacts/ux-visual-review/before
+            fi
 
             AFTER_CHECKOUT_SHA="$(git rev-parse HEAD)"
             cat > artifacts/ux-visual-review/README.md <<EOF
@@ -429,17 +460,19 @@ jobs:
           - Before commit: $PR_BASE_SHA
           - PR head commit: $PR_HEAD_SHA
           - After tested checkout (PR merge candidate): $AFTER_CHECKOUT_SHA
+          - Before-side visual baseline: $BEFORE_VISUAL_REVIEW_RESULT
           - Fixture: deterministic synthetic administrator and guest accounts from scripts/browser-smoke.mjs.
-          - Captured surfaces: administrator Combined Portfolio, administrator ticker, administrator Balance holdings, administrator Compare Exits modal (inputs and results), and guest Balance views.
+          - Captured PR-head surfaces: administrator Combined Portfolio, administrator ticker, administrator Balance holdings, administrator Compare Exits modal (inputs and results), and guest Balance views.
           - Viewports: 390x844 (mobile), 768x1024 (tablet), 1440x900 (desktop).
           - These screenshots are mocked browser fixtures, not live broker or production-account evidence.
-          - Compare matching filenames under before/ and after/.
+          - The PR-head production browser smoke and its screenshots are required. Before/after comparison screenshots are included only when the exact base commit can also build and complete its browser smoke.
           EOF
 
             git worktree remove --force "$BEFORE_WORKTREE"
           else
             node scripts/browser-smoke.mjs
           fi
+          echo "before_visual_review=$BEFORE_VISUAL_REVIEW_RESULT" >> "$GITHUB_OUTPUT"
 
       - name: Upload before/after UX visual review screenshots
         id: upload_ux_review
@@ -485,6 +518,7 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || 'not-applicable' }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha || 'not-applicable' }}
           RUN_VISUAL_DIFF: ${{ needs.detect-changes.outputs.run_visual_diff }}
+          BEFORE_VISUAL_REVIEW_RESULT: ${{ steps.browser_smoke.outputs.before_visual_review || 'not-applicable' }}
           BROWSER_SMOKE_RESULT: ${{ steps.browser_smoke.outcome || 'not-run' }}
           PERFORMANCE_RESULT: ${{ steps.browser_performance.outcome || 'not-run' }}
         run: |
@@ -496,11 +530,16 @@ jobs:
             echo "| Tested checkout SHA | $(git rev-parse HEAD) |"
             echo "| PR head SHA | $PR_HEAD_SHA |"
             echo "| PR base SHA | $PR_BASE_SHA |"
-            echo "| Browser smoke and optional PR visual diff | $BROWSER_SMOKE_RESULT |"
+            echo "| PR-head production browser smoke | $BROWSER_SMOKE_RESULT |"
+            echo "| Base-side visual comparison | $BEFORE_VISUAL_REVIEW_RESULT |"
             echo "| Desktop/mobile performance baseline | $PERFORMANCE_RESULT |"
             if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$RUN_VISUAL_DIFF" == "true" ]]; then
               echo "| UX visual review artifact | ux-visual-review-${{ github.event.pull_request.number }}-$GITHUB_RUN_ID |"
-              echo "| Screenshot coverage | Admin ticker, Compare Exits modal inputs/results, and guest Balance at 390x844, 768x1024, and 1440x900 (base and PR head) |"
+              if [[ "$BEFORE_VISUAL_REVIEW_RESULT" == "success" ]]; then
+                echo "| Screenshot coverage | Admin Combined, ticker, Balance, Compare Exits inputs/results and guest Balance at 390x844, 768x1024, and 1440x900 (base and PR head) |"
+              else
+                echo "| Screenshot coverage | PR head only; base comparison was explicitly skipped because the exact base could not build or complete its browser baseline. |"
+              fi
             fi
             echo "| Workflow run | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
             echo
