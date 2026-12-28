@@ -218,6 +218,20 @@ describe('cloud history runtime', () => {
 
 
 describe('encrypted market-history archive sharing', () => {
+  it('does not create an archive-only record that could satisfy the broker-history migration marker', async () => {
+    const fetchImpl = vi.fn(async () => response(404, {}, 0)) as unknown as typeof fetch;
+    const { runtime, markMigrationComplete, writeCalls } = createHistoryRuntime(fetchImpl, async payload => ({
+      plaintext: payload,
+      legacy: false
+    }));
+
+    await expect(runtime.pushMarketHistoryArchive([], 'test-secret')).resolves.toBe(false);
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(writeCalls).toHaveLength(0);
+    expect(markMigrationComplete).not.toHaveBeenCalled();
+  });
+
   it('preserves broker execution/cashflow reports when archiving and later updating daily candles', async () => {
     let revision = 7;
     let storedPlaintext = JSON.stringify({
