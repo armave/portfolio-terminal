@@ -34,4 +34,60 @@ describe("Freedom provider payload sanitizers", () => {
     } } } } }, "2026-12-23", 1_800_000_000_000);
     expect(observation).toMatchObject({ reportDate: "2026-12-23", netAssets: 12345.67, currency: "USD", reportType: "account_at_end" });
   });
+
+  it("recognizes the documented plainAccountInfoData base currency for historical net assets", () => {
+    const observation = sanitizeFreedomBrokerReportNetAssets({ result: { data: { report: {
+      plainAccountInfoData: { base_currency: "USD" },
+      account: {
+        net_assets: "12345.67",
+        positions_from_ts: { ps: { acc: [], pos: [] } }
+      }
+    } } } }, "2026-12-23", 1_800_000_000_000);
+
+    expect(observation).toMatchObject({
+      reportDate: "2026-12-23",
+      netAssets: 12345.67,
+      currency: "USD",
+      reportType: "account_at_end"
+    });
+  });
+
+  it("rejects a non-USD plainAccountInfoData base currency", () => {
+    let rejection;
+    try {
+      sanitizeFreedomBrokerReportNetAssets({ result: { data: { report: {
+        plainAccountInfoData: { base_currency: "EUR" },
+        account: {
+          net_assets: "12345.67",
+          positions_from_ts: { ps: { acc: [], pos: [] } }
+        }
+      } } } }, "2026-12-23", 1_800_000_000_000);
+    } catch (error) {
+      rejection = error;
+    }
+
+    expect(rejection).toMatchObject({
+      code: "broker_report_invalid",
+      diagnostics: { phase: "broker_report_validation", reason: "non_usd_currency" }
+    });
+  });
+
+  it("keeps historical net assets unavailable when no USD currency evidence exists", () => {
+    let rejection;
+    try {
+      sanitizeFreedomBrokerReportNetAssets({ result: { data: { report: {
+        account: {
+          net_assets: "12345.67",
+          positions_from_ts: { ps: { acc: [], pos: [] } }
+        }
+      } } } }, "2026-12-23", 1_800_000_000_000);
+    } catch (error) {
+      rejection = error;
+    }
+
+    expect(rejection).toMatchObject({
+      code: "broker_report_invalid",
+      diagnostics: { phase: "broker_report_validation", reason: "currency_unavailable" }
+    });
+  });
 });
