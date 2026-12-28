@@ -6,6 +6,7 @@ import {
   marketHistoryArchiveEntryToResult,
   mergeMarketHistoryArchiveEntries,
   normalizeMarketHistoryArchiveEntry,
+  resolveMarketHistoryInceptionAt,
   MARKET_HISTORY_ARCHIVE_MAX_RANGE_MS
 } from './marketHistoryArchive';
 
@@ -115,6 +116,16 @@ describe('daily market history archive', () => {
       interval: '1H'
     }, { startAt: 1_799_000_000_000, endAt: 1_800_000_000_000 }))
       .toThrow('validated daily history');
+  });
+
+  it('prefers explicit instrument dates and ignores ambiguous display dates', () => {
+    expect(resolveMarketHistoryInceptionAt([
+      { date: '22 Oct', acquiredAt: 1_735_689_600_000 },
+      { date: '2024-03-12' }
+    ], '2025-01-01', '2020-06-01')).toBe(Date.parse('2024-03-12T00:00:00.000Z'));
+    expect(resolveMarketHistoryInceptionAt([{ date: '22 Oct' }], '22 Oct', null)).toBeNull();
+    expect(resolveMarketHistoryInceptionAt([{ acquiredAt: 1_735_689_600 }], null, null)).toBeNull();
+    expect(resolveMarketHistoryInceptionAt([], null, '2020-06-01')).toBe(Date.parse('2020-06-01T00:00:00.000Z'));
   });
 
   it('returns last-known-good candles as stale when a refresh has an error', () => {
