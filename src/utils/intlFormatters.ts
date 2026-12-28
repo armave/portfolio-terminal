@@ -1,9 +1,13 @@
 const FORMATTER_CACHE_LIMIT = 64;
 
-type IntlFormatterOptions = Intl.DateTimeFormatOptions | Intl.NumberFormatOptions;
+type IntlFormatterOptions =
+  | Intl.DateTimeFormatOptions
+  | Intl.NumberFormatOptions
+  | Intl.RelativeTimeFormatOptions;
 
 const dateTimeFormatterCache = new Map<string, Intl.DateTimeFormat>();
 const numberFormatterCache = new Map<string, Intl.NumberFormat>();
+const relativeTimeFormatterCache = new Map<string, Intl.RelativeTimeFormat>();
 
 function createFormatterCacheKey(
   locale: string | undefined,
@@ -16,7 +20,7 @@ function createFormatterCacheKey(
   return JSON.stringify([locale ?? null, sortedOptions]);
 }
 
-function getCachedFormatter<T extends Intl.DateTimeFormat | Intl.NumberFormat>(
+function getCachedFormatter<T extends Intl.DateTimeFormat | Intl.NumberFormat | Intl.RelativeTimeFormat>(
   cache: Map<string, T>,
   key: string,
   create: () => T
@@ -54,5 +58,17 @@ export function getNumberFormatter(
     numberFormatterCache,
     createFormatterCacheKey(locale, options),
     () => new Intl.NumberFormat(locale, options)
+  );
+}
+
+/** Return a shared relative-time formatter, reusing equivalent locale and option combinations. */
+export function getRelativeTimeFormatter(
+  locale: string | undefined,
+  options?: Intl.RelativeTimeFormatOptions
+): Intl.RelativeTimeFormat {
+  return getCachedFormatter(
+    relativeTimeFormatterCache,
+    createFormatterCacheKey(locale, options),
+    () => new Intl.RelativeTimeFormat(locale, options)
   );
 }
