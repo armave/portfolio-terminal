@@ -1931,9 +1931,7 @@ describe('new Russian component copy localization', () => {
   it('keeps static component t/translateText strings covered by their owning Russian dictionary', () => {
     const missing = findComponentTsxFiles(COMPONENT_SOURCE_DIRECTORY).flatMap((filePath) => {
       const componentPath = relative(COMPONENT_SOURCE_DIRECTORY, filePath).replace(/\\/g, '/');
-      const translations = componentPath === 'PortfolioMethodologyPanel.tsx'
-        ? PORTFOLIO_METHODOLOGY_RU
-        : RU_TRANSLATIONS;
+      const translations = COMPONENT_LOCAL_TRANSLATIONS[componentPath] ?? RU_TRANSLATIONS;
       return staticTranslationKeys(readFileSync(filePath, 'utf8'))
         .filter((english) => !Object.prototype.hasOwnProperty.call(translations, english))
         .map((english) => componentPath + ': ' + english);
