@@ -83,4 +83,22 @@ describe('cloud workspace shared sync state', () => {
     expect(state.cloudStateConflictSecret).toBeNull();
     expect(state.legacyHistoryPreservationPending).toBeNull();
   });
+
+  it('keeps pending history when local migration metadata cannot be read', () => {
+    const state = createCloudWorkspaceSyncState();
+    state.legacyHistoryPreservationPending = {
+      secret: 'account-a',
+      history: { brokerExecutedTrades: [{ id: 'fill-1' }], cashflows: [{ id: 'cash-1' }] }
+    };
+    const transport = {
+      getLocalStorage: () => { throw new Error('storage unavailable'); }
+    } as unknown as CloudSyncTransport;
+    const prepare = createCloudStateSnapshotPreparer(state, () => 'account-a', transport);
+    expect(prepare({ balance: 100 })).toMatchObject({
+      balance: 100,
+      brokerExecutedTrades: [{ id: 'fill-1' }],
+      cashflows: [{ id: 'cash-1' }]
+    });
+  });
+
 });

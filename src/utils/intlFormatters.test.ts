@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { getDateTimeFormatter, getNumberFormatter } from './intlFormatters';
+import {
+  getDateTimeFormatter,
+  getNumberFormatter,
+  getRelativeTimeFormatter
+} from './intlFormatters';
 
 describe('memoized Intl formatters', () => {
   it('reuses instances when equivalent options have different key order', () => {
@@ -55,6 +59,10 @@ describe('memoized Intl formatters', () => {
       timeZone: 'America/New_York'
     }).format(timestamp));
 
+    const defaultDate = getDateTimeFormatter(undefined);
+    expect(defaultDate).toBe(getDateTimeFormatter(undefined, {}));
+    expect(defaultDate.format(timestamp)).toBe(new Intl.DateTimeFormat().format(timestamp));
+
     const numberOptions = { style: 'currency', currency: 'USD', maximumFractionDigits: 2 } satisfies Intl.NumberFormatOptions;
     const englishNumber = getNumberFormatter('en-US', numberOptions);
     const russianNumber = getNumberFormatter('ru-RU', numberOptions);
@@ -67,6 +75,43 @@ describe('memoized Intl formatters', () => {
     expect(wholeNumber.format(12_345.678)).toBe(new Intl.NumberFormat('en-US', {
       maximumFractionDigits: 0
     }).format(12_345.678));
+  });
+
+  it('reuses relative-time formatter instances and preserves native Intl output', () => {
+    const relativeOptions = {
+      numeric: 'auto',
+      style: 'short'
+    } satisfies Intl.RelativeTimeFormatOptions;
+    const reorderedRelativeOptions = {
+      style: 'short',
+      numeric: 'auto'
+    } satisfies Intl.RelativeTimeFormatOptions;
+
+    const englishRelative = getRelativeTimeFormatter('en-US', relativeOptions);
+    const russianRelative = getRelativeTimeFormatter('ru-RU', relativeOptions);
+
+    expect(englishRelative).toBe(getRelativeTimeFormatter('en-US', reorderedRelativeOptions));
+    expect(englishRelative).not.toBe(russianRelative);
+    expect(englishRelative.format(-2, 'day'))
+      .toBe(new Intl.RelativeTimeFormat('en-US', relativeOptions).format(-2, 'day'));
+    expect(russianRelative.format(3, 'hour'))
+      .toBe(new Intl.RelativeTimeFormat('ru-RU', relativeOptions).format(3, 'hour'));
+  });
+
+  it('evicts old relative-time entries when the bounded cache is exceeded', () => {
+    const options = { numeric: 'auto', style: 'short' } satisfies Intl.RelativeTimeFormatOptions;
+    const firstLocale = 'en-US-x-cache-first';
+    const firstFormatter = getRelativeTimeFormatter(firstLocale, options);
+    let latestLocale = firstLocale;
+    let latestFormatter = firstFormatter;
+
+    for (let index = 0; index < 128; index += 1) {
+      latestLocale = `en-US-x-cache-${index}`;
+      latestFormatter = getRelativeTimeFormatter(latestLocale, options);
+    }
+
+    expect(getRelativeTimeFormatter(latestLocale, options)).toBe(latestFormatter);
+    expect(getRelativeTimeFormatter(firstLocale, options)).not.toBe(firstFormatter);
   });
 
   it('evicts old entries when many distinct option combinations are requested', () => {

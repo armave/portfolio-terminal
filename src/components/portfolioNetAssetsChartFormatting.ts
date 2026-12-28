@@ -2,7 +2,7 @@ import { buildNetAssetsPeriodBounds } from '../domain/portfolioNetAssetsChart';
 import type { BrokerNetAssetsObservation } from '../types/portfolio';
 import type { PortfolioPerformancePeriodPreference } from '../services/storage';
 import { getAppLanguage } from '../services/i18n';
-import { getDateTimeFormatter } from '../utils/intlFormatters';
+import { getDateTimeFormatter, getNumberFormatter } from '../utils/intlFormatters';
 
 export interface NetAssetsRangeBounds {
   startAt: number;
@@ -52,7 +52,7 @@ export function formatUtcDateAxisTick(timestamp: number, selectedSpanMs: number)
 
 export function formatCompactAxisMoney(value: number, currency: string): string {
   const compact = Math.abs(value) >= 1_000;
-  return new Intl.NumberFormat(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
+  return getNumberFormatter(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
     style: 'currency',
     currency,
     notation: compact ? 'compact' : 'standard',
@@ -62,7 +62,7 @@ export function formatCompactAxisMoney(value: number, currency: string): string 
 
 export function formatPercentageChange(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return '—';
-  const formatted = new Intl.NumberFormat(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
+  const formatted = getNumberFormatter(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
     maximumFractionDigits: 2
   }).format(value);
   return (value > 0 ? '+' : '') + formatted + '%';

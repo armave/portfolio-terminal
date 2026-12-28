@@ -1,3 +1,5 @@
+import { getDateTimeFormatter } from '../../utils/intlFormatters';
+
 export type ProjectedCashDebtStatus = 'debt' | 'cash' | 'settled' | 'unavailable';
 
 /** Parse signed currency values without losing a Unicode minus or treating placeholders as zero. */
@@ -30,5 +32,5 @@ export function formatExitComparisonDate(dateValue: string, language: 'en' | 'ru
   const day = Number(match[3]);
   const date = new Date(year, month, day, 12);
   if (date.getFullYear() !== year || date.getMonth() !== month || date.getDate() !== day) return dateValue;
-  return new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', { dateStyle: 'medium' }).format(date);
+  return getDateTimeFormatter(language === 'ru' ? 'ru-RU' : 'en-US', { dateStyle: 'medium' }).format(date);
 }

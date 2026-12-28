@@ -1,3 +1,5 @@
+import { getNumberFormatter } from '../../utils/intlFormatters';
+
 type MarginReviewFindingCategory =
   | 'allocated-position-risk-elevated'
   | 'stop-out-estimate-breach'
@@ -43,7 +45,7 @@ function finiteNumber(value: unknown): number | null {
 }
 
 function formatNumber(value: number, maximumFractionDigits = 2): string {
-  return new Intl.NumberFormat('en-US', {
+  return getNumberFormatter('en-US', {
     maximumFractionDigits,
     minimumFractionDigits: maximumFractionDigits === 2 ? 2 : 0
   }).format(value);
