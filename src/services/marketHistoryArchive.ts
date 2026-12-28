@@ -4,10 +4,10 @@ import type {
   MarketPricePoint
 } from './marketDataContracts';
 
-export const MARKET_HISTORY_ARCHIVE_SCHEMA_VERSION = 1 as const;
-export const MARKET_HISTORY_ARCHIVE_INTERVAL = '1D' as const;
+const MARKET_HISTORY_ARCHIVE_SCHEMA_VERSION = 1 as const;
+const MARKET_HISTORY_ARCHIVE_INTERVAL = '1D' as const;
 export const MARKET_HISTORY_ARCHIVE_MAX_RANGE_MS = 366 * 24 * 60 * 60 * 1000;
-export const MARKET_HISTORY_ARCHIVE_REFRESH_OVERLAP_MS = 3 * 24 * 60 * 60 * 1000;
+const MARKET_HISTORY_ARCHIVE_REFRESH_OVERLAP_MS = 3 * 24 * 60 * 60 * 1000;
 const MAX_ARCHIVE_SERIES = 200;
 const MAX_POINTS_PER_SERIES = 20_000;
 const MAX_TOTAL_ARCHIVE_POINTS = 40_000;
@@ -130,7 +130,7 @@ export function resolveMarketHistoryInceptionAt(
   return strictInceptionDateTimestamp(portfolioStartDate);
 }
 
-export function mergeCoverageRanges(
+function mergeCoverageRanges(
   ranges: readonly MarketHistoryCoverageRange[]
 ): MarketHistoryCoverageRange[] {
   const sorted = [...ranges].sort((a, b) => a.startAt - b.startAt || a.endAt - b.endAt);
