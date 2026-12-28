@@ -1,5 +1,6 @@
 import { logSafeDiagnostic } from './safeDiagnostics';
 import { getActivePortfolioStorageScope } from './portfolioStorageContext';
+import { decryptDeviceLocalPayload, encryptDeviceLocalPayload } from './credentialStorage';
 import {
   isMarketHistoryArchiveEntryList,
   type MarketHistoryArchiveEntry
@@ -10,6 +11,10 @@ const DATABASE_VERSION = 1;
 const OBJECT_STORE = 'series';
 const RECORD_KEY = 'daily-series-v1';
 const OPERATION_TIMEOUT_MS = 20_000;
+
+function encryptionContext(scope: string): string {
+  return 'market-history-archive-v1:' + scope;
+}
 
 function scopedDatabaseName(scope: string): string {
   return scope === 'legacy' ? DATABASE_NAME : DATABASE_NAME + '::' + encodeURIComponent(scope);
@@ -62,8 +67,9 @@ export async function loadMarketHistoryArchive(
   scope = getActivePortfolioStorageScope()
 ): Promise<MarketHistoryArchiveEntry[]> {
   const db = await openDatabase(scope);
+  let encrypted: unknown;
   try {
-    return await new Promise((resolve, reject) => {
+    encrypted = await new Promise<unknown>((resolve, reject) => {
       const transaction = db.transaction(OBJECT_STORE, 'readonly');
       const request = transaction.objectStore(OBJECT_STORE).get(RECORD_KEY);
       let settled = false;
@@ -71,38 +77,38 @@ export async function loadMarketHistoryArchive(
         if (settled) return;
         settled = true;
         reject(new Error('Reading market history archive timed out.'));
+        try { transaction.abort(); } catch { /* The transaction may already be inactive. */ }
       }, OPERATION_TIMEOUT_MS);
-      request.onsuccess = () => {
+      const finish = (error?: Error) => {
         if (settled) return;
         settled = true;
         clearTimeout(timeout);
-        const value: unknown = request.result;
-        if (value === undefined) {
-          resolve([]);
-          return;
-        }
-        if (!isMarketHistoryArchiveEntryList(value)) {
-          reject(new Error('The saved market history archive is malformed.'));
-          return;
-        }
-        resolve(value);
+        if (error) reject(error);
+        else resolve(request.result);
       };
-      request.onerror = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timeout);
-        reject(request.error || new Error('Could not read market history archive.'));
-      };
-      transaction.onabort = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timeout);
-        reject(transaction.error || new Error('Market history archive read was aborted.'));
-      };
+      request.onsuccess = () => finish();
+      request.onerror = () => finish(request.error || new Error('Could not read market history archive.'));
+      transaction.onerror = () => finish(transaction.error || new Error('Market history archive read failed.'));
+      transaction.onabort = () => finish(transaction.error || new Error('Market history archive read was aborted.'));
     });
   } finally {
     db.close();
   }
+  if (encrypted === undefined) return [];
+  if (typeof encrypted !== 'string') {
+    throw new Error('The saved market history archive is not an encrypted device payload.');
+  }
+  const plaintext = await decryptDeviceLocalPayload(encrypted, encryptionContext(scope));
+  let value: unknown;
+  try {
+    value = JSON.parse(plaintext);
+  } catch {
+    throw new Error('The decrypted market history archive is malformed.');
+  }
+  if (!isMarketHistoryArchiveEntryList(value)) {
+    throw new Error('The saved market history archive is malformed.');
+  }
+  return value;
 }
 
 export async function saveMarketHistoryArchive(
@@ -112,6 +118,7 @@ export async function saveMarketHistoryArchive(
   if (!isMarketHistoryArchiveEntryList(entries)) {
     throw new TypeError('Refusing to persist an invalid market history archive.');
   }
+  const encrypted = await encryptDeviceLocalPayload(JSON.stringify(entries), encryptionContext(scope));
   const db = await openDatabase(scope);
   try {
     await new Promise<void>((resolve, reject) => {
@@ -133,7 +140,7 @@ export async function saveMarketHistoryArchive(
         clearTimeout(timeout);
         reject(transaction.error || new Error('Market history archive write was aborted.'));
       };
-      store.put(entries, RECORD_KEY);
+      store.put(encrypted, RECORD_KEY);
     });
     return true;
   } catch (error) {
