@@ -60,11 +60,13 @@ export function createMarketHistoryArchiveRuntime(dependencies: MarketHistoryArc
     }
 
     const isAdmin = dependencies.getAccountRole() === 'admin';
+    let cloudHydrated = false;
     if (isAdmin) {
       try {
         const cloud = await dependencies.pullCloudArchive({ isCurrentSession });
         if (!isCurrentSession()) throw createAbortError();
         archive = mergeMarketHistoryArchiveEntries(archive, cloud);
+        cloudHydrated = cloud.length > 0;
       } catch (error) {
         if (!isCurrentSession()) throw createAbortError();
         dependencies.logSafeDiagnostic('warn', 'market-history-cloud-pull', error);
@@ -90,7 +92,7 @@ export function createMarketHistoryArchiveRuntime(dependencies: MarketHistoryArc
         if (!fetched.points.length || fetched.quality === 'unavailable') {
           throw new Error('The market-data provider returned no usable daily candles for a requested archive range.');
         }
-        const next = createMarketHistoryArchiveEntry(fetched, range);
+        const next = createMarketHistoryArchiveEntry(fetched, range, request.instrument);
         archive = mergeMarketHistoryArchiveEntries(archive, [next]);
         current = archive.find(entry => entry.instrument.id + ':' + entry.interval === entryKey) ?? next;
         changed = true;
@@ -123,7 +125,7 @@ export function createMarketHistoryArchiveRuntime(dependencies: MarketHistoryArc
           dependencies.logSafeDiagnostic('warn', 'market-history-cloud-push', error);
         }
       }
-    } else if (archive.length > 0 && isAdmin && isCurrentSession()) {
+    } else if (archive.length > 0 && cloudHydrated && isAdmin && isCurrentSession()) {
       // A new device can recover the accepted cloud archive into its own local
       // account partition without requiring a provider request.
       try {
