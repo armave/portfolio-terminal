@@ -4,6 +4,8 @@
 
 Reduce repeated external provider requests while preserving live quote behavior, last-known-good results, data provenance and account isolation. Research data must not be placed on the live quote or broker refresh cadence.
 
+Market Insights historical price candles are provider data for on-demand visualization, not durable portfolio records. They are fetched when the user opens or refreshes the history view and are not copied into a separate device archive or encrypted Closed History. Durable portfolio history remains owned by the canonical portfolio snapshot, encrypted broker-execution/cashflow history, and broker-confirmed Net Assets observations; those records retain their existing persistence and synchronization contracts. Historical price-provider responses do not become accounting inputs merely because they are displayed.
+
 ## Resource windows
 
 These are maximum automatic revalidation intervals, not polling schedules. A resource is requested only when an owning page or section needs it.
