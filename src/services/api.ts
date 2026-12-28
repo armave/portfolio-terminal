@@ -10,6 +10,7 @@ import { createFreedomBrokerTransportRuntime } from './freedomBrokerTransportRun
 import { createMarketDataTransportRuntime } from './marketDataTransportRuntime';
 import { createSafeApiMetricEntry } from './safeApiMetrics';
 import { DEFAULT_REQUEST_TIMEOUT_MS, fetchAndConsumeWithTimeout } from './requestTimeout';
+import { TRADE_NET_CLIENT_TIMEOUT_MS } from './tradeNetTimeouts.js';
 import { createMarginDigestTransportRuntime } from './marginDigestTransportRuntime';
 export type { AuthUser, AuthSession, AuthStartupBundle } from './authTransportRuntime';
 export type { SyncOptions, CloudHistoryPushOptions } from './cloudStateSyncRuntime';
@@ -390,7 +391,11 @@ async function performProxyFetch(
   fetchOptions: ProxyFetchOptions = {}
 ): Promise<unknown> {
   const requestInit = { ...fetchOptions };
-  const timeoutMs = requestInit.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  // Give Freedom/TradeNet routes more time than the bounded upstream Worker request.
+  // Preserve explicit per-request deadlines and the generic timeout for all other APIs.
+  const timeoutMs = requestInit.timeoutMs ?? (
+    action.startsWith('freedom-') ? TRADE_NET_CLIENT_TIMEOUT_MS : DEFAULT_REQUEST_TIMEOUT_MS
+  );
   delete requestInit.timeoutMs;
   delete requestInit.requestPriority;
   const url = new URL(WORKER_PROXY_URL);
