@@ -10,7 +10,7 @@ export const MARKET_HISTORY_ARCHIVE_MAX_RANGE_MS = 366 * 24 * 60 * 60 * 1000;
 export const MARKET_HISTORY_ARCHIVE_REFRESH_OVERLAP_MS = 3 * 24 * 60 * 60 * 1000;
 const MAX_ARCHIVE_SERIES = 200;
 const MAX_POINTS_PER_SERIES = 20_000;
-const MAX_TOTAL_ARCHIVE_POINTS = 200_000;
+const MAX_TOTAL_ARCHIVE_POINTS = 40_000;
 const MAX_COVERAGE_RANGES = 100;
 
 export interface MarketHistoryCoverageRange {
@@ -87,6 +87,45 @@ function normalizeCoverageRanges(value: unknown): MarketHistoryCoverageRange[] |
   }
   ranges.sort((a, b) => a.startAt - b.startAt || a.endAt - b.endAt);
   return mergeCoverageRanges(ranges);
+}
+
+function strictInceptionDateTimestamp(value: unknown): number | null {
+  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return null;
+  const timestamp = Date.parse(value + 'T00:00:00.000Z');
+  return Number.isSafeInteger(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value
+    ? timestamp
+    : null;
+}
+
+/**
+ * Resolve only explicitly dated portfolio evidence. Display-only dates such as
+ * "22 Oct" and timestamps with ambiguous units are deliberately ignored.
+ */
+export function resolveMarketHistoryInceptionAt(
+  tranches: unknown,
+  positionStartDate: unknown,
+  portfolioStartDate: unknown
+): number | null {
+  const instrumentDates: number[] = [];
+  const addInstrumentDate = (value: unknown) => {
+    const timestamp = strictInceptionDateTimestamp(value);
+    if (timestamp !== null) instrumentDates.push(timestamp);
+  };
+  addInstrumentDate(positionStartDate);
+  if (Array.isArray(tranches)) {
+    for (const tranche of tranches) {
+      if (!tranche || typeof tranche !== 'object' || Array.isArray(tranche)) continue;
+      const row = tranche as Record<string, unknown>;
+      if (typeof row.acquiredAt === 'number' && Number.isSafeInteger(row.acquiredAt) &&
+          row.acquiredAt >= 1_000_000_000_000) {
+        instrumentDates.push(row.acquiredAt);
+      }
+      addInstrumentDate(row.date);
+      addInstrumentDate(row.purchaseDate);
+    }
+  }
+  if (instrumentDates.length > 0) return Math.min(...instrumentDates);
+  return strictInceptionDateTimestamp(portfolioStartDate);
 }
 
 export function mergeCoverageRanges(
