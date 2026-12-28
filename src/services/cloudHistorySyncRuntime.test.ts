@@ -241,7 +241,7 @@ describe('encrypted market-history archive sharing', () => {
       }
       throw new Error('Unexpected request method: ' + method);
     }) as unknown as typeof fetch;
-    const { runtime, writeCalls } = createHistoryRuntime(fetchImpl, async payload => ({
+    const { runtime, writeCalls, markMigrationComplete } = createHistoryRuntime(fetchImpl, async payload => ({
       plaintext: payload,
       legacy: false
     }));
@@ -267,11 +267,13 @@ describe('encrypted market-history archive sharing', () => {
     });
 
     await expect(runtime.pushMarketHistoryArchive([entry], 'test-secret')).resolves.toBe(true);
+    expect(markMigrationComplete).not.toHaveBeenCalled();
     await expect(runtime.pullMarketHistoryArchive('test-secret')).resolves.toEqual([entry]);
     await expect(runtime.pushCloudHistory({
       brokerExecutedTrades: [{ id: 'broker-trade-1' }, { id: 'broker-trade-2' }],
       cashflows: [{ id: 'broker-cashflow-1' }]
     }, 'test-secret')).resolves.toBe(true);
+    expect(markMigrationComplete).toHaveBeenCalledTimes(1);
 
     const firstWrite = JSON.parse(String(writeCalls[0].init.body || '{}')) as { encryptedPayload: string };
     const secondWrite = JSON.parse(String(writeCalls[1].init.body || '{}')) as { encryptedPayload: string };
