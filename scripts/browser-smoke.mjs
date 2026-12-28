@@ -142,7 +142,7 @@ async function mockWorkerApi(page) {
       status,
       headers: {
         'Access-Control-Allow-Origin': origin,
-        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-App-Auth, If-Match',
         'Access-Control-Expose-Headers': 'ETag',
         ...extraHeaders
@@ -175,7 +175,7 @@ async function mockWorkerApi(page) {
         status: 204,
         headers: {
           'Access-Control-Allow-Origin': origin,
-          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+          'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
           'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-App-Auth, If-Match',
           'Access-Control-Expose-Headers': 'ETag'
         }
@@ -404,6 +404,22 @@ async function mockWorkerApi(page) {
     if (pathname === '/api/history') {
       if (currentUser?.role !== 'admin' || token !== currentToken) {
         await json(route, 403, { error: 'Administrator access required.' }, {}, call);
+        return;
+      }
+      if (method === 'HEAD') {
+        const status = historyExists ? 200 : 404;
+        call.responseStatus = status;
+        call.responsePayload = null;
+        await route.fulfill({
+          status,
+          headers: {
+            'Access-Control-Allow-Origin': headers.origin || '*',
+            'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
+            'Access-Control-Expose-Headers': 'ETag',
+            'Cache-Control': 'no-store',
+            ETag: etag(historyRevision)
+          }
+        });
         return;
       }
       if (method === 'GET') {
