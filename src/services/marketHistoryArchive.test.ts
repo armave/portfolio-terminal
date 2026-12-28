@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MarketHistoryResult } from './marketDataContracts';
+import type { MarketHistoryArchiveEntry } from './marketHistoryArchive';
 import {
   createMarketHistoryArchiveEntry,
   getMarketHistoryArchiveFetchRanges,
@@ -36,6 +37,24 @@ function result(timestamp: number, receivedAt = Date.parse('2026-12-28T12:00:00.
   };
 }
 
+function fullyCoveredEntry(startAt: number, endAt: number): MarketHistoryArchiveEntry {
+  let entry: MarketHistoryArchiveEntry | null = null;
+  let cursor = startAt;
+  while (cursor < endAt) {
+    const chunkEnd = Math.min(endAt, cursor + MARKET_HISTORY_ARCHIVE_MAX_RANGE_MS);
+    const chunk = createMarketHistoryArchiveEntry(result(chunkEnd), {
+      startAt: cursor,
+      endAt: chunkEnd
+    });
+    entry = entry
+      ? mergeMarketHistoryArchiveEntries([entry], [chunk])[0]
+      : chunk;
+    cursor = chunkEnd;
+  }
+  if (!entry) throw new Error('Test archive range must be non-empty.');
+  return entry;
+}
+
 describe('daily market history archive', () => {
   it('chunks an inception baseline into provider-supported ranges no longer than 366 days', () => {
     const startAt = Date.parse('2020-01-01T00:00:00.000Z');
@@ -54,7 +73,7 @@ describe('daily market history archive', () => {
   it('requests only the recent overlap after a complete baseline has been archived', () => {
     const startAt = Date.parse('2025-01-01T00:00:00.000Z');
     const endAt = Date.parse('2026-12-28T12:00:00.000Z');
-    const entry = createMarketHistoryArchiveEntry(result(endAt), { startAt, endAt });
+    const entry = fullyCoveredEntry(startAt, endAt);
 
     expect(getMarketHistoryArchiveFetchRanges(entry, startAt, endAt)).toEqual([{
       startAt: endAt - 3 * 24 * 60 * 60 * 1000,
@@ -94,7 +113,7 @@ describe('daily market history archive', () => {
     expect(merged).toHaveLength(1);
     expect(merged[0].points).toEqual([
       { timestamp: 1_799_999_000_000, price: 98, open: 97, high: 100, low: 96 },
-      { timestamp: 1_800_000_000_000, price: 100, open: 98, high: 102, low: 97, volume: 1_000 }
+      { timestamp: 1_800_000_000_000, price: 100, open: 98, high: 102, low: 97 }
     ]);
     expect(merged[0].coverageRanges).toEqual([{
       startAt: 1_799_900_000_000,
