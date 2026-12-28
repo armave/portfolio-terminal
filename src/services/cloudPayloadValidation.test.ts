@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createPortfolioTransactionEvent } from '../domain/portfolioTransactionJournal';
+import type { MarketHistoryArchiveEntry } from './marketHistoryArchive';
 import {
   assertValidCloudPortfolioPayload,
   normalizeCloudHistoryPayload
@@ -83,5 +84,70 @@ describe('closed history payload validation', () => {
     { cashflows: null }
   ])('rejects malformed history payloads: %j', (payload) => {
     expect(() => normalizeCloudHistoryPayload(payload)).toThrow('Invalid cloud history');
+  });
+});
+
+
+describe('encrypted cloud daily market history validation', () => {
+  const entry: MarketHistoryArchiveEntry = {
+    schemaVersion: 1,
+    instrument: {
+      id: 'EQUITY:US:AAPL',
+      symbol: 'AAPL',
+      exchange: 'US',
+      assetType: 'EQUITY',
+      quoteCurrency: 'USD',
+      aliases: [],
+      providerSymbols: {}
+    },
+    interval: '1D',
+    provider: 'FINNHUB',
+    receivedAt: 1_800_000_000_000,
+    quality: 'complete',
+    coverageRanges: [{ startAt: 1_799_000_000_000, endAt: 1_800_000_000_000 }],
+    points: [{
+      timestamp: 1_800_000_000_000,
+      price: 100,
+      open: 99,
+      high: 102,
+      low: 98,
+      volume: 1_000
+    }],
+    issues: []
+  };
+
+  it('preserves the optional market archive while retaining existing broker report arrays', () => {
+    expect(normalizeCloudHistoryPayload({
+      brokerExecutedTrades: [{ id: 'trade-1' }],
+      cashflows: [{ id: 'cashflow-1' }],
+      marketHistory: [entry]
+    })).toEqual({
+      brokerExecutedTrades: [{ id: 'trade-1' }],
+      cashflows: [{ id: 'cashflow-1' }],
+      marketHistory: [entry]
+    });
+  });
+
+  it('keeps legacy broker-report payloads backward compatible', () => {
+    expect(normalizeCloudHistoryPayload({
+      brokerExecutedTrades: [{ id: 'trade-1' }],
+      cashflows: []
+    })).toEqual({
+      brokerExecutedTrades: [{ id: 'trade-1' }],
+      cashflows: []
+    });
+  });
+
+  it.each([
+    [{ ...entry, interval: '1H' }],
+    [{ ...entry, points: [{ timestamp: 1_800_000_000_000, price: Number.NaN }] }],
+    [{ ...entry, coverageRanges: [] }],
+    [null]
+  ])('rejects malformed or unsupported archived market history: %j', (marketHistory) => {
+    expect(() => normalizeCloudHistoryPayload({
+      brokerExecutedTrades: [],
+      cashflows: [],
+      marketHistory
+    })).toThrow('Invalid cloud history: market history archive is malformed.');
   });
 });
