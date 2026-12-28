@@ -202,6 +202,61 @@ describe("Freedom account routes", () => {
     expect(await response?.json()).toEqual({ error: "Broker Net Assets history is temporarily unavailable." });
   });
 
+  it("returns safe typed status and diagnostics for failed trade, order and position reads", async () => {
+    const h = createHarness();
+    vi.mocked(requestTradeNet).mockRejectedValueOnce(createTradeNetSafeError(
+      "api_secrets_missing", 503, {
+        phase: "api_signing",
+        reason: "credentials_missing",
+        requestCommand: "getTradesHistory",
+        privateSentinel: "must-not-escape"
+      }
+    ));
+    const trades = await call(h, "freedom-trades", { query: "&fromDate=2026-12-01" });
+    expect(trades?.status).toBe(503);
+    const tradesPayload = await trades?.json();
+    expect(tradesPayload).toMatchObject({
+      ok: false,
+      error: "Freedom API secrets are missing from this Worker environment.",
+      diagnostics: {
+        phase: "api_signing",
+        reason: "credentials_missing",
+        requestCommand: "getTradesHistory"
+      }
+    });
+    expect(JSON.stringify(tradesPayload)).not.toContain("must-not-escape");
+    expect(trades?.headers.get("Cache-Control")).toBe("no-store");
+
+    vi.mocked(requestTradeNet).mockRejectedValueOnce(createTradeNetSafeError(
+      "api_request_network_error", 502, {
+        phase: "api_request",
+        reason: "network_error",
+        requestCommand: "getNotifyOrderJson"
+      }
+    ));
+    const orders = await call(h, "freedom-orders");
+    expect(orders?.status).toBe(502);
+    expect(await orders?.json()).toMatchObject({
+      ok: false,
+      error: "The TradeNet API request could not reach the provider.",
+      diagnostics: { phase: "api_request", reason: "network_error", requestCommand: "getNotifyOrderJson" }
+    });
+
+    vi.mocked(requestTradeNet).mockRejectedValueOnce(createTradeNetSafeError(
+      "api_request_timeout", 504, {
+        phase: "api_request",
+        reason: "timeout",
+        requestCommand: "getPositionJson"
+      }
+    ));
+    const positions = await call(h, "freedom-positions");
+    expect(positions?.status).toBe(504);
+    expect(await positions?.json()).toMatchObject({
+      error: "TradeNet API request timed out. Retry the request later.",
+      diagnostics: { phase: "api_request", reason: "timeout", requestCommand: "getPositionJson" }
+    });
+  });
+
   it("returns sanitized read-only trade, order and cashflow responses", async () => {
     vi.mocked(requestTradeNet).mockResolvedValueOnce([{ id: "t1" }]);
     const h = createHarness();

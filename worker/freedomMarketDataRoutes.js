@@ -12,6 +12,19 @@ import { selectFreedomUsMarketStatus } from "./freedomSanitizers.js";
 /** @typedef {Error & {status?:number, diagnostics?:unknown, freedomDiagnosticSid?:string, retryAfterSeconds?:number}} TradeNetRouteError */
 /** @typedef {ReturnType<typeof import("./freedomStreamRoutes.js").createFreedomStreamRouteHandlers>} FreedomStreamRoutes */
 
+function tradeNetFailureResponse(error, corsHeaders) {
+  const safeError = getTradeNetErrorResponse(error, 502);
+  const headers = new Headers(corsHeaders);
+  headers.set("Cache-Control", "no-store");
+  const retryAfterSeconds = safeError.diagnostics?.retryAfterSeconds;
+  if (retryAfterSeconds) headers.set("Retry-After", String(retryAfterSeconds));
+  return new Response(JSON.stringify({
+    ok: false,
+    error: safeError.message,
+    ...(safeError.diagnostics ? { diagnostics: safeError.diagnostics } : {})
+  }), { status: safeError.status, headers });
+}
+
 /**
  * @param {FreedomRouteDependencies} dependencies
  * @param {FreedomStreamRoutes} streamRoutes
@@ -141,15 +154,7 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                         ok: true, provider: "Freedom TradeNet", cached: false, data
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
-                    const routeError = /** @type {TradeNetRouteError} */ (error);
-                    const upstreamStatus = Number(routeError.status);
-                    const safeStatus = [401, 403, 429].includes(upstreamStatus) ? upstreamStatus : 502;
-                    const safeError = getTradeNetErrorResponse({ status: safeStatus, diagnostics: routeError.diagnostics });
-                    return jsonError(
-                        safeError.message,
-                        safeError.status,
-                        { ...corsHeaders, "Cache-Control": "no-store" }
-                    );
+                    return tradeNetFailureResponse(error, corsHeaders);
                 }
             }
 
@@ -182,7 +187,7 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                         await invalidateFreedomDiagnosticSession(env, routeError.freedomDiagnosticSid);
                     }
                     const upstreamStatus = Number(routeError.status);
-                    const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
+                    const status = [400, 401, 403, 423, 429, 502, 503, 504].includes(upstreamStatus) ? upstreamStatus : 502;
                     const headers = new Headers(corsHeaders);
                     headers.set("Cache-Control", "no-store");
                     const safeError = getTradeNetErrorResponse(routeError, status);
@@ -250,17 +255,10 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                     // deployments/accounts. Keep the news UI usable via the existing
                     // Finnhub provider, but do not mask quote/history errors.
                     const upstreamStatus = Number(routeError.status);
-                    if (action === "freedom-quote") {
-                        const status = Number(routeError.status);
-                        const safeStatus = [400, 401, 403, 408, 425, 429, 500, 502, 503, 504].includes(status) ? status : 502;
-                        const headers = { ...corsHeaders };
-                        if (Number.isFinite(Number(routeError.retryAfterSeconds)) && Number(routeError.retryAfterSeconds) > 0) {
-                            headers["Retry-After"] = String(Math.min(60, Math.ceil(Number(routeError.retryAfterSeconds))));
-                        }
-                        logServerDiagnostic("warn", "tradenet_quote_request_failed");
-                        return jsonError("Freedom TradeNet quote is temporarily unavailable.", safeStatus, headers);
+                    if (action !== "freedom-news" || upstreamStatus !== 404) {
+                        if (action === "freedom-quote") logServerDiagnostic("warn", "tradenet_quote_request_failed");
+                        return tradeNetFailureResponse(error, corsHeaders);
                     }
-                    if (action !== "freedom-news" || upstreamStatus !== 404) throw error;
                     const finnhubKey = env.FINNHUB_KEY || env.FINNHUB_API_KEY;
                     if (!finnhubKey) {
                         return jsonError("TradeNet news is unavailable (HTTP 404), and the Finnhub fallback key is not configured.", 502, corsHeaders);

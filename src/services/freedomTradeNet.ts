@@ -18,7 +18,9 @@ export async function requestTradeNet(
     timeoutMs = 12_000
 ): Promise<Record<string, unknown>> {
     if (!env.FREEDOM_PUBLIC_KEY || !env.FREEDOM_PRIVATE_KEY) {
-        throw createTradeNetSafeError("api_secrets_missing");
+        throw createTradeNetSafeError("api_secrets_missing", 503, {
+            phase: "api_signing", reason: "credentials_missing", requestCommand: command
+        });
     }
     if (!["getPositionJson", "getOPQ", "getTradingLimits", "getTradesHistory", "getStockQuotesJson", "getNews", "getHloc", "getUserCashFlows", "getNotifyOrderJson", "getCrossRatesForDate", "getBrokerReport"].includes(command)) {
         throw createTradeNetSafeError("unsupported_command");
@@ -35,21 +37,28 @@ export async function requestTradeNet(
     const params: Record<string, unknown> = paramsOverride ?? (command === "getTradesHistory" ? { sort: 0 } : {});
     const body = JSON.stringify(params);
     const timestamp = Math.floor(Date.now() / 1000).toString();
-    const key = await crypto.subtle.importKey(
-        "raw",
-        new TextEncoder().encode(env.FREEDOM_PRIVATE_KEY),
-        { name: "HMAC", hash: "SHA-256" },
-        false,
-        ["sign"]
-    );
-    const bytes = await crypto.subtle.sign(
-        "HMAC",
-        key,
-        new TextEncoder().encode(body + timestamp)
-    );
-    const signature = Array.from(new Uint8Array(bytes))
-        .map((byte) => byte.toString(16).padStart(2, "0"))
-        .join("");
+    let signature: string;
+    try {
+        const key = await crypto.subtle.importKey(
+            "raw",
+            new TextEncoder().encode(env.FREEDOM_PRIVATE_KEY),
+            { name: "HMAC", hash: "SHA-256" },
+            false,
+            ["sign"]
+        );
+        const bytes = await crypto.subtle.sign(
+            "HMAC",
+            key,
+            new TextEncoder().encode(body + timestamp)
+        );
+        signature = Array.from(new Uint8Array(bytes))
+            .map((byte) => byte.toString(16).padStart(2, "0"))
+            .join("");
+    } catch {
+        throw createTradeNetSafeError("api_signing_failed", 502, {
+            phase: "api_signing", reason: "signing_failed", requestCommand: command
+        });
+    }
 
     // /tradernet-api/get-cashflows is the documentation page, not the API transport URL.
     // The signed API-key endpoint uses the command name under tradernet.com/api/.
@@ -68,15 +77,19 @@ export async function requestTradeNet(
             signal: AbortSignal.timeout(timeoutMs)
         });
     } catch (error) {
-        if (command !== "getBrokerReport") throw error;
-        const timedOut = error instanceof Error && error.name === "TimeoutError";
+        const timedOut = error instanceof Error &&
+            (error.name === "TimeoutError" || error.name === "AbortError");
+        if (command === "getBrokerReport") {
+            throw createTradeNetSafeError(
+                timedOut ? "broker_report_timeout" : "broker_report_network_error",
+                timedOut ? 504 : 502,
+                { phase: "broker_report_request", reason: timedOut ? "timeout" : "network_error" }
+            );
+        }
         throw createTradeNetSafeError(
-            timedOut ? "broker_report_timeout" : "broker_report_network_error",
+            timedOut ? "api_request_timeout" : "api_request_network_error",
             timedOut ? 504 : 502,
-            {
-                phase: "broker_report_request",
-                reason: timedOut ? "timeout" : "network_error"
-            }
+            { phase: "api_request", reason: timedOut ? "timeout" : "network_error", requestCommand: command }
         );
     }
 
@@ -84,17 +97,29 @@ export async function requestTradeNet(
     try {
         data = await response.json();
     } catch (error) {
-        // A malformed JSON document is a deterministic invalid report response.
-        // Stream/body failures and aborts remain transport failures and retry later.
-        if (command === "getBrokerReport" && !(error instanceof SyntaxError)) {
-            const timedOut = error instanceof Error && error.name === "TimeoutError";
+        // Broker reports retain their established specific timeout/validation contract.
+        // Other commands distinguish invalid JSON from a failed response-body read.
+        if (command === "getBrokerReport") {
+            if (!(error instanceof SyntaxError)) {
+                const timedOut = error instanceof Error &&
+                    (error.name === "TimeoutError" || error.name === "AbortError");
+                throw createTradeNetSafeError(
+                    timedOut ? "broker_report_timeout" : "broker_report_network_error",
+                    timedOut ? 504 : 502,
+                    { phase: "broker_report_request", reason: timedOut ? "timeout" : "network_error" }
+                );
+            }
+        } else if (error instanceof SyntaxError) {
+            throw createTradeNetSafeError("invalid_response", 502, {
+                phase: "api_response", reason: "invalid_json", requestCommand: command
+            });
+        } else {
+            const timedOut = error instanceof Error &&
+                (error.name === "TimeoutError" || error.name === "AbortError");
             throw createTradeNetSafeError(
-                timedOut ? "broker_report_timeout" : "broker_report_network_error",
+                timedOut ? "api_request_timeout" : "api_response_failed",
                 timedOut ? 504 : 502,
-                {
-                    phase: "broker_report_request",
-                    reason: timedOut ? "timeout" : "network_error"
-                }
+                { phase: "api_response", reason: timedOut ? "timeout" : "response_body_error", requestCommand: command }
             );
         }
     }
@@ -104,7 +129,12 @@ export async function requestTradeNet(
                 phase: "broker_report_response",
                 reason: "upstream_http_error",
                 upstreamHttpStatus: response.status
-            } : undefined);
+            } : {
+                phase: "api_response",
+                reason: "upstream_http_error",
+                requestCommand: command,
+                upstreamHttpStatus: response.status
+            });
         }
         if (command === "getBrokerReport") {
             throw createTradeNetSafeError("broker_report_invalid", 502, {
@@ -139,9 +169,15 @@ export async function requestTradeNet(
                 providerErrorFieldPresent: true
             });
         }
+        const diagnostics = {
+            phase: "api_response",
+            reason: "provider_rejected",
+            providerErrorFieldPresent: true,
+            requestCommand: command
+        };
         throw providerStatus !== null
-            ? createTradeNetUpstreamError(providerStatus)
-            : createTradeNetSafeError("upstream_unavailable");
+            ? createTradeNetUpstreamError(providerStatus, diagnostics)
+            : createTradeNetSafeError("upstream_unavailable", 502, diagnostics);
     }
     return dataRecord;
 }

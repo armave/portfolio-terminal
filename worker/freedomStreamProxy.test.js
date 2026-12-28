@@ -78,6 +78,31 @@ describe("Freedom stream upstream proxy", () => {
     expect(await response?.text()).not.toContain("raw secret");
   });
 
+  it("preserves typed safe errors returned by the broker session Durable Object", async () => {
+    const stub = {
+      fetch: vi.fn(async () => new Response(JSON.stringify({
+        ok: false,
+        code: "api_secrets_missing",
+        error: "Freedom API secrets are missing from this Worker environment.",
+        diagnostics: { phase: "api_signing", reason: "credentials_missing", requestCommand: "getPositionJson" }
+      }), { status: 503 }))
+    };
+    const proxy = createFreedomStreamProxy({
+      getBrokerStreamStub: vi.fn(() => stub),
+      ensureBrokerStreamCooldownMigrated: vi.fn(async () => null),
+      fetchWithTimeout: vi.fn(),
+      logServerDiagnostic: vi.fn()
+    });
+    const response = await proxy.ensureFreedomTradeNetSession(productionEnv, {});
+    expect(response?.status).toBe(503);
+    expect(await response?.json()).toMatchObject({
+      ok: false,
+      provider: "Freedom TradeNet",
+      error: "Freedom API secrets are missing from this Worker environment.",
+      diagnostics: { phase: "api_signing", reason: "credentials_missing", requestCommand: "getPositionJson" }
+    });
+  });
+
   it("collects a confirmed authenticated portfolio event and closes the socket", async () => {
     const h = createHarness({ onSend: (_packet, socket) => {
       queueMicrotask(() => socket.emit("message", { data: JSON.stringify(userData) }));

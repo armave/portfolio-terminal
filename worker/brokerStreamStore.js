@@ -190,13 +190,35 @@ export class BrokerStreamDO extends PortfolioStateDO {
       }
     };
     const form = new URLSearchParams({ q: JSON.stringify(authRequest) });
-    const response = await fetch("https://tradernet.am/api/", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: form.toString(),
-      signal: AbortSignal.timeout(12000)
-    });
-    const payload = await response.json().catch(() => null);
+    let response;
+    try {
+      response = await fetch("https://tradernet.am/api/", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: form.toString(),
+        signal: AbortSignal.timeout(12000)
+      });
+    } catch (error) {
+      const timedOut = error instanceof Error &&
+        (error.name === "TimeoutError" || error.name === "AbortError");
+      throw createTradeNetSafeError(
+        timedOut ? "login_request_timeout" : "login_request_network_error",
+        timedOut ? 504 : 502,
+        { phase: "login_request", reason: timedOut ? "timeout" : "network_error" }
+      );
+    }
+    let payload;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      if (response.ok) {
+        throw createTradeNetSafeError("login_response_invalid", 502, {
+          phase: "login_response",
+          reason: error instanceof SyntaxError ? "invalid_json" : "response_body_error"
+        });
+      }
+      payload = null;
+    }
 
     const failed = !response.ok || !payload || payload.success !== true ||
       payload.logged !== true || typeof payload.SID !== "string" ||
@@ -345,6 +367,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
         }
         return new Response(JSON.stringify({
           ok: false,
+          code: typeof error?.code === "string" ? error.code : "upstream_unavailable",
           error: safeError.message,
           diagnostics: safeError.diagnostics || null
         }), { status: safeError.status, headers });

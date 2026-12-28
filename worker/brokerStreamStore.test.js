@@ -890,6 +890,7 @@ describe("BrokerStreamDO malformed and rejected request paths", () => {
     expect(failure.headers.get("Retry-After")).toBe("17");
     await expect(failure.json()).resolves.toMatchObject({
       ok: false,
+      code: "upstream_unavailable",
       diagnostics: { phase: "login_rate_limit_cooldown", retryAfterSeconds: 17 }
     });
 
@@ -925,7 +926,9 @@ describe("BrokerStreamDO malformed and rejected request paths", () => {
     })));
     try {
       await expect(durableObject.requestFreedomTradeNetSession()).rejects.toMatchObject({
-        status: expect.any(Number)
+        code: "login_response_invalid",
+        status: 502,
+        diagnostics: { phase: "login_response", reason: "response_body_error" }
       });
       expect(durableObject.freedomTradeNetSession).toBeNull();
     } finally {
@@ -973,6 +976,31 @@ describe("BrokerStreamDO broker history and ticket edge cases", () => {
     await expect(duplicate.json()).resolves.toMatchObject({
       ok: true, saved: false, observation
     });
+  });
+
+  it("classifies login network and timeout failures without leaking transport details", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    durableObject.env.FREEDOM_LOGIN = "fixture-login";
+    durableObject.env.FREEDOM_PASSWORD = "fixture-password";
+    const originalFetch = globalThis.fetch;
+    try {
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed private-sentinel")));
+      await expect(durableObject.requestFreedomTradeNetSession()).rejects.toMatchObject({
+        code: "login_request_network_error",
+        status: 502,
+        diagnostics: { phase: "login_request", reason: "network_error" }
+      });
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new DOMException("private timeout", "TimeoutError")));
+      const timeout = await durableObject.requestFreedomTradeNetSession().catch(error => error);
+      expect(timeout).toMatchObject({
+        code: "login_request_timeout",
+        status: 504,
+        diagnostics: { phase: "login_request", reason: "timeout" }
+      });
+      expect(JSON.stringify(timeout)).not.toContain("private timeout");
+    } finally {
+      vi.stubGlobal("fetch", originalFetch);
+    }
   });
 
   it("rejects unconfigured TradeNet login and skips storage cleanup without list support", async () => {

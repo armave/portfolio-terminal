@@ -85,7 +85,13 @@ async function ensureFreedomTradeNetSession(env, corsHeaders) {
         if (response.ok && payload?.ok === true && typeof payload.sid === "string" && payload.sid.length >= 10) {
             return null;
         }
-        const safeError = getTradeNetErrorResponse({ status: response.status || 502, diagnostics: payload?.diagnostics });
+        const safeCode = typeof payload?.code === "string" ? payload.code : "upstream_unavailable";
+        const taggedError = createTradeNetSafeError(
+            /** @type {Parameters<typeof createTradeNetSafeError>[0]} */ (safeCode),
+            response.status || 502,
+            payload?.diagnostics
+        );
+        const safeError = getTradeNetErrorResponse(taggedError, response.status || 502);
         const headers = new Headers(corsHeaders);
         const retryAfter = Number(response.headers.get("Retry-After"));
         const retryAfterSeconds = safeError.diagnostics?.retryAfterSeconds ??
@@ -129,12 +135,12 @@ async function createFreedomDiagnosticSession(env, corsHeaders) {
     });
     const payload = await response.json().catch(() => null);
     if (!response.ok || payload?.ok !== true || typeof payload.sid !== "string" || payload.sid.length < 10) {
-        const error = createTradeNetRouteError(
-            typeof payload?.error === "string" ? payload.error : "TradeNet session broker could not provide an authenticated session."
+        const safeCode = typeof payload?.code === "string" ? payload.code : "upstream_unavailable";
+        throw createTradeNetSafeError(
+            /** @type {Parameters<typeof createTradeNetSafeError>[0]} */ (safeCode),
+            response.status || 502,
+            payload?.diagnostics || null
         );
-        error.status = response.status || 502;
-        error.diagnostics = payload?.diagnostics || null;
-        throw error;
     }
     return payload.sid;
 }
