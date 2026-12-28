@@ -1,7 +1,9 @@
 import { normalizeCloudHistoryPayload } from './cloudPayloadValidation';
 import { logSafeDiagnostic } from './safeDiagnostics';
+import { isMarketHistoryArchiveEntryList, mergeMarketHistoryArchiveEntries, type MarketHistoryArchiveEntry } from './marketHistoryArchive';
 
-type CloudHistory = { brokerExecutedTrades: unknown[]; cashflows: unknown[] };
+type CloudHistory = { brokerExecutedTrades: unknown[]; cashflows: unknown[]; marketHistory?: MarketHistoryArchiveEntry[]; marketHistoryOnly?: boolean };
+type CloudHistoryInput = { brokerExecutedTrades?: unknown[]; cashflows?: unknown[]; marketHistory?: readonly MarketHistoryArchiveEntry[]; marketHistoryOnly?: boolean };
 type CloudHistorySnapshot = {
   history: CloudHistory | null;
   serializedHistory?: string;
@@ -62,40 +64,51 @@ export function createCloudHistorySyncRuntime({
   }
 
   function enqueueCloudHistoryWrite(
-    history: { brokerExecutedTrades?: unknown[]; cashflows?: unknown[] },
+    history: CloudHistoryInput,
     secret: string,
     knownRevision: number | undefined,
     force: boolean,
     isCurrentSession: () => boolean,
-    serializedHistory?: string
+    serializedHistory?: string,
+    markMigrationComplete = true
   ): Promise<boolean> {
     const operation = cloudHistoryPushQueue.then(() =>
-      performPushCloudHistory(history, secret, knownRevision, force, isCurrentSession, serializedHistory)
+      performPushCloudHistory(history, secret, knownRevision, force, isCurrentSession, serializedHistory, markMigrationComplete)
     );
     cloudHistoryPushQueue = operation.then(() => undefined, () => undefined);
     return operation;
   }
 
-  function pushCloudHistory(
-    history: { brokerExecutedTrades?: unknown[]; cashflows?: unknown[] },
+  async function pushCloudHistory(
+    history: CloudHistoryInput,
     secret = getActiveGatewaySecret(),
     knownRevision?: number,
     options: CloudHistoryPushOptions = {}
   ): Promise<boolean> {
-    const normalizedHistory = {
+    const isCurrentSession = options.isCurrentSession || (() => true);
+    if (!secret || !isCurrentSession()) return false;
+    let cached = cloudHistorySnapshotCache.get(secret);
+    if (!cached && !isUsableRevision(knownRevision) && Array.isArray(history.marketHistory)) {
+      await pullCloudHistorySnapshot(secret, { isCurrentSession });
+      if (!isCurrentSession()) return false;
+      cached = cloudHistorySnapshotCache.get(secret);
+    }
+    const marketHistory = Array.isArray(history.marketHistory)
+      ? mergeMarketHistoryArchiveEntries(cached?.history?.marketHistory ?? [], history.marketHistory)
+      : cached?.history?.marketHistory;
+    const normalizedHistory: CloudHistory = {
       brokerExecutedTrades: Array.isArray(history.brokerExecutedTrades) ? history.brokerExecutedTrades : [],
-      cashflows: Array.isArray(history.cashflows) ? history.cashflows : []
+      cashflows: Array.isArray(history.cashflows) ? history.cashflows : [],
+      ...(marketHistory !== undefined ? { marketHistory } : {})
     };
-    if (options.isCurrentSession && !options.isCurrentSession()) return Promise.resolve(false);
-    const serializedHistory = secret ? JSON.stringify(normalizedHistory) : undefined;
-    const cached = secret ? cloudHistorySnapshotCache.get(secret) : undefined;
+    const serializedHistory = JSON.stringify(normalizedHistory);
     if (
       !options.force &&
       cached?.history &&
       !cached.requiresEncryptionUpgrade &&
       cached.serializedHistory === serializedHistory
     ) {
-      return Promise.resolve(false);
+      return false;
     }
     const revision = isUsableRevision(knownRevision) ? knownRevision : cached?.revision;
     return enqueueCloudHistoryWrite(
@@ -103,36 +116,111 @@ export function createCloudHistorySyncRuntime({
       secret,
       revision,
       options.force === true,
-      options.isCurrentSession || (() => true),
+      isCurrentSession,
       serializedHistory
     );
   }
 
-  function clearCloudHistory(
+  async function pushMarketHistoryArchive(
+    entries: readonly MarketHistoryArchiveEntry[],
+    secret = getActiveGatewaySecret(),
+    options: CloudHistoryPushOptions = {}
+  ): Promise<boolean> {
+    const isCurrentSession = options.isCurrentSession || (() => true);
+    if (!secret || !isCurrentSession()) return false;
+    if (!isMarketHistoryArchiveEntryList(entries)) {
+      throw new TypeError('Refusing to sync an invalid market history archive.');
+    }
+    const snapshot = await pullCloudHistorySnapshot(secret, { isCurrentSession });
+    if (!isCurrentSession()) return false;
+    // An archive-only record must not be mistaken for a completed Closed
+    // History migration. The explicit marker survives later pulls until the
+    // normal broker-history owner writes its arrays and clears that marker.
+    const existing = snapshot.history ?? { brokerExecutedTrades: [], cashflows: [] };
+    const archiveOnly = snapshot.history === null || snapshot.history.marketHistoryOnly === true;
+    const merged = mergeMarketHistoryArchiveEntries(existing.marketHistory ?? [], entries);
+    if (JSON.stringify(existing.marketHistory ?? []) === JSON.stringify(merged)) return false;
+    return enqueueCloudHistoryWrite(
+      {
+        ...existing,
+        marketHistory: merged,
+        ...(archiveOnly ? { marketHistoryOnly: true } : {})
+      },
+      secret,
+      snapshot.revision,
+      true,
+      isCurrentSession,
+      undefined,
+      !archiveOnly
+    );
+  }
+
+  async function pullMarketHistoryArchive(
+    secret = getActiveGatewaySecret(),
+    options: CloudHistoryPullOptions = {}
+  ): Promise<MarketHistoryArchiveEntry[]> {
+    if (!secret) return [];
+    const snapshot = await pullCloudHistorySnapshot(secret, options);
+    if (options.isCurrentSession && !options.isCurrentSession()) return [];
+    return snapshot.history?.marketHistory ?? [];
+  }
+
+  async function clearCloudHistory(
     secret = getActiveGatewaySecret(),
     options: Pick<CloudHistoryPullOptions, 'isCurrentSession'> = {}
   ): Promise<boolean> {
+    const isCurrentSession = options.isCurrentSession || (() => true);
+    if (!secret || !isCurrentSession()) return false;
+    // Wait for prior writes before taking the revision snapshot. Recheck the
+    // queue after the read because a legacy encryption migration may enqueue
+    // its own write while the snapshot is being prepared.
+    let snapshot: CloudHistorySnapshot;
+    while (true) {
+      const precedingWrites = cloudHistoryPushQueue;
+      await precedingWrites;
+      if (!isCurrentSession()) return false;
+      snapshot = await pullCloudHistorySnapshot(secret, { isCurrentSession });
+      if (!isCurrentSession()) return false;
+      if (cloudHistoryPushQueue === precedingWrites) break;
+    }
+    // Clearing broker history must not erase the separate archived market
+    // series. The validated snapshot and following write now share one
+    // serialized revision boundary with every other history writer.
     return enqueueCloudHistoryWrite(
-      { brokerExecutedTrades: [], cashflows: [] },
+      {
+        brokerExecutedTrades: [],
+        cashflows: [],
+        ...(snapshot.history?.marketHistory !== undefined
+          ? { marketHistory: snapshot.history.marketHistory }
+          : {})
+      },
       secret,
-      undefined,
+      snapshot.revision,
       true,
-      options.isCurrentSession || (() => true)
+      isCurrentSession
     );
   }
 
   async function performPushCloudHistory(
-    history: { brokerExecutedTrades?: unknown[]; cashflows?: unknown[] },
+    history: CloudHistoryInput,
     secret: string,
     knownRevision: number | undefined,
     force: boolean,
     isCurrentSession: () => boolean,
-    serializedHistory?: string
+    serializedHistory?: string,
+    markMigrationComplete = true
   ): Promise<boolean> {
     const brokerExecutedTrades = Array.isArray(history.brokerExecutedTrades) ? history.brokerExecutedTrades : [];
     const cashflows = Array.isArray(history.cashflows) ? history.cashflows : [];
-    if (!isCurrentSession() || !secret || (!force && !brokerExecutedTrades.length && !cashflows.length)) return false;
-    const plaintext = serializedHistory ?? JSON.stringify({ brokerExecutedTrades, cashflows });
+    const marketHistory = Array.isArray(history.marketHistory) ? [...history.marketHistory] : undefined;
+    if (!isCurrentSession() || !secret || (!force && !brokerExecutedTrades.length && !cashflows.length && !marketHistory?.length)) return false;
+    const normalizedHistory: CloudHistory = {
+      brokerExecutedTrades,
+      cashflows,
+      ...(marketHistory !== undefined ? { marketHistory } : {}),
+      ...(history.marketHistoryOnly === true ? { marketHistoryOnly: true } : {})
+    };
+    const plaintext = serializedHistory ?? JSON.stringify(normalizedHistory);
     const fingerprint = JSON.stringify([secret, plaintext]);
     // Compare serialized content, not object identity: callers often rebuild rows
     // during reconciliation even when the accepted cloud history did not change.
@@ -164,12 +252,14 @@ export function createCloudHistorySyncRuntime({
 
     const savedRevision = readCloudRevision(response.headers) ?? revision + 1;
     rememberCloudHistorySnapshot(secret, {
-      history: { brokerExecutedTrades, cashflows },
+      history: normalizedHistory,
       serializedHistory: plaintext,
       revision: savedRevision
     });
     lastSyncedHistoryFingerprint = fingerprint;
-    markClosedHistoryMigrationComplete(secret);
+    if (markMigrationComplete && normalizedHistory.marketHistoryOnly !== true) {
+      markClosedHistoryMigrationComplete(secret);
+    }
     return true;
   }
 
@@ -218,14 +308,14 @@ export function createCloudHistorySyncRuntime({
           throw new Error('Closed history revision check failed (HTTP ' + metadata.status + ').');
         }
         if (cached.revision === metadataRevision) {
-          if (cached.history) markClosedHistoryMigrationComplete(secret);
+          if (cached.history && cached.history.marketHistoryOnly !== true) markClosedHistoryMigrationComplete(secret);
           return cached;
         }
       }
 
       const snapshot = await performPullCloudHistory(secret, isCurrentSession);
       if (!isCurrentSession()) return snapshot;
-      if (snapshot.history && !snapshot.requiresEncryptionUpgrade) {
+      if (snapshot.history && !snapshot.requiresEncryptionUpgrade && snapshot.history.marketHistoryOnly !== true) {
         markClosedHistoryMigrationComplete(secret);
       }
 
@@ -237,7 +327,8 @@ export function createCloudHistorySyncRuntime({
             snapshot.revision,
             true,
             isCurrentSession,
-            snapshot.serializedHistory
+            snapshot.serializedHistory,
+            snapshot.history.marketHistoryOnly !== true
           );
           if (!isCurrentSession()) return snapshot;
           if (!saved) throw new Error('The encrypted Closed History replacement was not confirmed.');
@@ -323,6 +414,8 @@ export function createCloudHistorySyncRuntime({
 
   return {
     pushCloudHistory,
+    pushMarketHistoryArchive,
+    pullMarketHistoryArchive,
     clearCloudHistory,
     pullCloudHistory,
     pullCloudHistorySnapshotForMigration: pullCloudHistorySnapshot,

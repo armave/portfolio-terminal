@@ -5,6 +5,9 @@ import { createGuestPortfolioWorkspaceController, createAuthenticatedStartupCont
 import { createPortfolioBackupController, createCloudSyncController, createAdminClosedHistorySyncController, createBrokerRulesController, createPortfolioDataLoadingController, createPortfolioSyncApplicationController } from '../application/syncController';
 import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController, createAnalystConsensusController, createPortfolioEquitySyncController, createPostSaleFloorPresentationController, createTrackedQuoteRecorder } from '../application/marketDataController';
 import { createBrokerDataEventController } from '../application/brokerDataController';
+import { createMarketHistoryArchiveRuntime } from '../services/marketHistoryArchiveRuntime';
+import { loadMarketHistoryArchive, saveMarketHistoryArchive } from '../services/marketHistoryArchiveStorage';
+import { marketHistoryProviderRegistry } from '../services/marketHistoryProviders';
 import { createNavigationController, createPortfolioViewSelectionController } from '../application/navigationController';
 import type { ApplicationRuntime } from '../application/applicationRuntime';
 import { emitUiEvent } from '../ui/uiEventBus';
@@ -37,6 +40,8 @@ import {
   clearFreedomCashflowCache,
   pullCloudHistory,
   pushCloudHistory,
+  pullMarketHistoryArchive,
+  pushMarketHistoryArchive,
   setSecretGetter,
   prepareSessionStartupBundle,
   validateGatewaySecret,
@@ -175,6 +180,18 @@ import { privacySafeOperationalMetrics } from '../services/privacySafeOperationa
  */
 
 // ==========================================
+const marketHistoryArchiveRuntime = createMarketHistoryArchiveRuntime({
+  getAccountRole: () => currentAccountRole,
+  captureSession: () => currentAccountSessionGuard.capture(),
+  isSessionCurrent: (session) => currentAccountSessionGuard.isCurrent(session),
+  loadLocalArchive: () => loadMarketHistoryArchive(),
+  saveLocalArchive: (entries) => saveMarketHistoryArchive(entries),
+  pullCloudArchive: (options) => pullMarketHistoryArchive(undefined, options),
+  pushCloudArchive: (entries, options) => pushMarketHistoryArchive(entries, undefined, options),
+  fetchDailyHistory: (request) => marketHistoryProviderRegistry.fetchDailyHistory(request),
+  logSafeDiagnostic
+});
+
 const freedomBrokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
 
 // USER-CONFIGURABLE BROKER DEFAULT ASSUMPTIONS
@@ -1045,7 +1062,8 @@ export const applicationRuntime: ApplicationRuntime = {
     status: marketDataStatusStore,
     onNetAssetsPeriodChanged: (change) => brokerNetAssetsHistoryController.onPeriodChanged(change),
     setQuoteRefreshInterval: (intervalMs) => setQuoteRefreshInterval(intervalMs),
-    refreshNow: () => portfolioAutoRefresh.refreshNow()
+    refreshNow: () => portfolioAutoRefresh.refreshNow(),
+    loadMarketHistory: (request) => marketHistoryArchiveRuntime.loadMarketHistory(request)
   }),
   navigation: createNavigationController({
     getAccountRole: () => currentAccountRole,
