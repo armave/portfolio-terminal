@@ -2,6 +2,32 @@
 
 import { createTradeNetSafeError } from "./tradenetErrors.js";
 
+const TRADE_NET_PASSWORD_LOGIN_URL = "https://tradernet.am/api/authByLogin";
+
+/**
+ * Build the documented TradeNet API V3 password-login request.
+ * Keep the broker tenant host, direct JSON body and command endpoint aligned
+ * across the canonical session owner and diagnostic fallback.
+ * @param {string} login
+ * @param {string} password
+ * @returns {{url:string, init:RequestInit}}
+ */
+export function createTradeNetPasswordLoginRequest(login, password) {
+  return {
+    url: TRADE_NET_PASSWORD_LOGIN_URL,
+    init: {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        login,
+        password,
+        rememberMe: 1,
+        getAccounts: false
+      })
+    }
+  };
+}
+
 const VERIFICATION_FLAG_NAMES = Object.freeze([
   "verificationRequired",
   "needVerification",
@@ -84,6 +110,34 @@ function hasVerificationChallengeFlag(payload) {
 }
 
 /**
+ * Return a fixed diagnostic category, never provider-supplied text.
+ * @param {Record<string, unknown> | null} payload
+ * @param {string | null} message
+ * @param {boolean} blocked
+ * @param {boolean} rateLimited
+ * @returns {"login_blocked"|"rate_limited"|"device_verification_required"|"verification_required"|"credentials_rejected"|"account_unavailable"|"provider_rejected"|null}
+ */
+function providerLoginErrorCategory(payload, message, blocked, rateLimited) {
+  if (blocked) return "login_blocked";
+  if (rateLimited) return "rate_limited";
+  if (typeof message !== "string") return null;
+  if (/device.{0,40}(?:verif|approv|authori[sz])|(?:verif|approv|authori[sz]).{0,40}device/i.test(message)) {
+    return "device_verification_required";
+  }
+  if (hasVerificationChallengeFlag(payload) ||
+      /(?:verification|verify|one[- ]time|\botp\b|\bsms\b|captcha|security code)/i.test(message)) {
+    return "verification_required";
+  }
+  if (/(?:invalid|incorrect|wrong).{0,35}(?:login|password|credential)|(?:login|password|credential).{0,35}(?:invalid|incorrect|wrong)/i.test(message)) {
+    return "credentials_rejected";
+  }
+  if (/account.{0,50}(?:inactive|not active|suspended|disabled)|registration.{0,35}(?:incomplete|not completed)/i.test(message)) {
+    return "account_unavailable";
+  }
+  return "provider_rejected";
+}
+
+/**
  * Read Retry-After first, then the provider's bounded duration wording.
  * The returned value is internal cooldown input and is not provider text.
  * @param {Response} response
@@ -120,16 +174,28 @@ export function getTradeNetLoginProviderRetryAfterMilliseconds(response, payload
  */
 export function classifyTradeNetLoginHttpFailure(status, payload) {
   const source = asLoginPayload(payload);
-  const blocked = source?.blocked === true || isTradeNetLoginBlockedMessage(providerLoginMessage(source));
+  const message = providerLoginMessage(source);
+  const errorCode = providerLoginCode(source);
+  const blocked = source?.blocked === true || isTradeNetLoginBlockedMessage(message);
   const code = blocked ? "login_locked"
     : status >= 500 ? "upstream_unavailable" : "authentication_failed";
   const safeStatus = blocked ? 423 : status >= 500 ? 502 : 401;
-  return createTradeNetSafeError(code, safeStatus, {
+  const diagnostics = {
     phase: blocked ? "login_blocked" : "login_http_response",
     loginResponseReceived: true,
     loginHttpStatus: status,
-    payloadReceived: Boolean(payload)
-  });
+    payloadReceived: Boolean(payload),
+    verificationChallengeIndicated: hasVerificationChallengeFlag(source) ||
+      /(?:verification|verify|one[- ]time|\\botp\\b|\\bsms\\b|captcha|security code)/i.test(message || ""),
+    providerErrorFieldPresent: Boolean(source && [
+      "errMsg", "error", "errorCode", "code", "message"
+    ].some((key) => Object.prototype.hasOwnProperty.call(source, key))),
+    ...(errorCode !== null ? { providerErrorCode: errorCode } : {}),
+    ...(providerLoginErrorCategory(source, message, blocked, false)
+      ? { providerErrorCategory: providerLoginErrorCategory(source, message, blocked, false) }
+      : {})
+  };
+  return createTradeNetSafeError(code, safeStatus, diagnostics);
 }
 
 /**
@@ -183,11 +249,15 @@ export function classifyTradeNetLoginPayloadFailure(status, payload, options = {
     logged: source?.logged === true,
     sidPresent: typeof source?.SID === "string" && source.SID.length >= 10,
     productionSession: source?.real === true ? true : source?.real === false ? false : null,
-    verificationChallengeIndicated: hasVerificationChallengeFlag(source),
+    verificationChallengeIndicated: hasVerificationChallengeFlag(source) ||
+      /(?:verification|verify|one[- ]time|\\botp\\b|\\bsms\\b|captcha|security code)/i.test(message || ""),
     providerErrorFieldPresent: Boolean(source && [
       "errMsg", "error", "errorCode", "code", "message"
     ].some((key) => Object.prototype.hasOwnProperty.call(source, key))),
     ...(errorCode !== null ? { providerErrorCode: errorCode } : {}),
+    ...(providerLoginErrorCategory(source, message, blocked, rateLimited)
+      ? { providerErrorCategory: providerLoginErrorCategory(source, message, blocked, rateLimited) }
+      : {}),
     ...(retryAfterMs !== null ? { retryAfterSeconds: Math.ceil(retryAfterMs / 1000) } : {}),
     ...(blocked || rateLimited
       ? { retryWindowSource: retryAfterMs !== null ? "tradenet" : "not_provided" }
