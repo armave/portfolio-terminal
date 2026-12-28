@@ -188,7 +188,7 @@ export function normalizeMarketHistoryArchiveEntry(value: unknown): MarketHistor
       providerSymbols: { ...value.instrument.providerSymbols }
     },
     interval: MARKET_HISTORY_ARCHIVE_INTERVAL,
-    provider: providers.length > 1 ? 'MIXED' : providers[0],
+    provider: providers.length > 1 ? 'MIXED' : (providers[0] ?? value.provider.trim().toUpperCase()),
     providers,
     receivedAt: value.receivedAt,
     quality: value.quality,
@@ -279,7 +279,7 @@ export function mergeMarketHistoryArchiveEntries(
       schemaVersion: MARKET_HISTORY_ARCHIVE_SCHEMA_VERSION,
       instrument: previous.instrument,
       interval: MARKET_HISTORY_ARCHIVE_INTERVAL,
-      provider: providers.length > 1 ? 'MIXED' : providers[0],
+      provider: providers.length > 1 ? 'MIXED' : (providers[0] ?? entry.provider),
       providers,
       receivedAt: Math.max(previous.receivedAt, entry.receivedAt),
       quality: previous.quality === 'complete' && entry.quality === 'complete' && providers.length === 1
