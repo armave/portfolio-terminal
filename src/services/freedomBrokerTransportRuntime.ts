@@ -1,6 +1,7 @@
 import type { BrokerExecutionRequestPriority } from '../types/broker';
 import { isBrokerNetAssetsObservation } from '../domain/brokerNetAssetsHistory';
 import type { BrokerNetAssetsObservation } from '../types/portfolio';
+import { TRADE_NET_QUOTE_SNAPSHOT_TIMEOUT_MS } from './tradeNetTimeouts.js';
 
 function toUnknownRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -56,7 +57,7 @@ export function createFreedomBrokerTransportRuntime(
     clearDeadline?: () => void;
   }
   const streamSnapshotRequests = new Map<string, StreamSnapshotCacheEntry>();
-  const QUOTE_SNAPSHOT_REQUEST_TIMEOUT_MS = 9_000;
+  const QUOTE_SNAPSHOT_REQUEST_TIMEOUT_MS = TRADE_NET_QUOTE_SNAPSHOT_TIMEOUT_MS;
 
   const createAbortError = (reason?: unknown): Error => {
     if (reason && typeof reason === 'object' && (reason as { name?: unknown }).name === 'AbortError') {

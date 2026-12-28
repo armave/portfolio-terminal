@@ -119,7 +119,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: '4.177.0'
+          wranglerVersion: '4.176.0'
           command: deploy --var DEPLOYMENT_SHA:${{ github.sha }} --dry-run
 
       - name: Verify required Worker internal signing secret is configured
@@ -164,7 +164,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: '4.177.0'
+          wranglerVersion: '4.176.0'
           command: deploy --var DEPLOYMENT_SHA:${{ github.sha }}
 
       - name: Verify deployed Worker health and exact commit

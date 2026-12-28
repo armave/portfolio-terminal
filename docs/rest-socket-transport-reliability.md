@@ -96,8 +96,6 @@ TradeNet's documented `authByLogin` `blocked: true` response is authoritative fo
 
 The Worker returns HTTP 423 for a provider account lockout and HTTP 429 for provider rate limiting. It includes `Retry-After` only when TradeNet supplied a usable wait time; otherwise it returns no countdown header. Market-status and portfolio-snapshot diagnostics preserve these statuses instead of disguising them as HTTP 502. Account, quote and Market Depth ticket routes perform a server-side session preflight before minting a one-use browser ticket; while the broker is blocked, no ticket is minted and no browser WebSocket handshake is attempted. The SID and all broker credentials remain server-side.
 
-The canonical `authByLogin` request and signed TradeNet API-key reads use a bounded 30-second upstream deadline. Browser `freedom-*` proxy calls allow 40 seconds for the Worker to return a typed result; the one-shot authenticated q snapshot is bounded at 35 seconds. These deadlines do not alter provider-derived login cooldowns or retry policy. Explicit operation-specific timeouts continue to override the family default.
-
 The browser recovery layer is delivered as a paired client change after this backward-compatible Worker deployment. Until that client change is deployed, the server still prevents repeated provider login attempts and rejects ticket issuance with the cooldown response.
 
 ### TradeNet provider login lockout and REST backup

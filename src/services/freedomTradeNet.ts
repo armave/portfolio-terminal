@@ -1,5 +1,4 @@
 import { createTradeNetSafeError, createTradeNetUpstreamError } from "../../worker/tradenetErrors.js";
-import { TRADE_NET_UPSTREAM_TIMEOUT_MS } from "./tradeNetTimeouts.js";
 
 /**
  * Minimal read-only TradeNet API probe.
@@ -16,7 +15,7 @@ export async function requestTradeNet(
     env: TradeNetWorkerEnv,
     command: TradeNetReadCommand = "getPositionJson",
     paramsOverride?: Record<string, unknown>,
-    timeoutMs = TRADE_NET_UPSTREAM_TIMEOUT_MS
+    timeoutMs = 12_000
 ): Promise<Record<string, unknown>> {
     if (!env.FREEDOM_PUBLIC_KEY || !env.FREEDOM_PRIVATE_KEY) {
         throw createTradeNetSafeError("api_secrets_missing", 503, {

@@ -1,6 +1,5 @@
 // @ts-check
 
-import { TRADE_NET_UPSTREAM_TIMEOUT_MS } from "../src/services/tradeNetTimeouts.js";
 import { PortfolioStateDO } from "../state-store.js";
 import { createFreedomMarketDepthBook } from "../src/services/freedomMarketDepth.js";
 import { fetchFreedomTradeNetWebSocket, hasFreedomMarketDepthSnapshot } from "./freedomMarketDepthTransport.js";
@@ -197,7 +196,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: form.toString(),
-        signal: AbortSignal.timeout(TRADE_NET_UPSTREAM_TIMEOUT_MS)
+        signal: AbortSignal.timeout(12000)
       });
     } catch (error) {
       const timedOut = error instanceof Error &&
