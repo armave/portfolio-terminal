@@ -1,4 +1,5 @@
 import { getAppLanguage, translateText } from '../services/i18n';
+import { getRelativeTimeFormatter } from './intlFormatters';
 
 /** Formats a timestamp as a compact, locale-aware relative age. */
 export function formatRelativeTime(timestamp: number | string | Date, now = Date.now()): string {
@@ -9,7 +10,7 @@ export function formatRelativeTime(timestamp: number | string | Date, now = Date
   const deltaSeconds = (value - now) / 1000;
   const absSeconds = Math.floor(Math.abs(deltaSeconds));
   const locale = getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US';
-  const relativeTime = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'short' });
+  const relativeTime = getRelativeTimeFormatter(locale, { numeric: 'auto', style: 'short' });
 
   if (absSeconds < 45) {
     if (deltaSeconds > 0) return relativeTime.format(Math.max(1, Math.ceil(deltaSeconds)), 'second');
