@@ -168,7 +168,7 @@ export function createCloudHistorySyncRuntime({
   }
 
   async function performPushCloudHistory(
-    history: { brokerExecutedTrades?: unknown[]; cashflows?: unknown[] },
+    history: CloudHistoryInput,
     secret: string,
     knownRevision: number | undefined,
     force: boolean,
@@ -375,6 +375,8 @@ export function createCloudHistorySyncRuntime({
 
   return {
     pushCloudHistory,
+    pushMarketHistoryArchive,
+    pullMarketHistoryArchive,
     clearCloudHistory,
     pullCloudHistory,
     pullCloudHistorySnapshotForMigration: pullCloudHistorySnapshot,
