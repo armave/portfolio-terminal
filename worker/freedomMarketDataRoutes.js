@@ -3,7 +3,7 @@
 import { requestTradeNet } from "../src/services/freedomTradeNet.js";
 import { normalizeTradeNetHistoricalFxResponse } from "../src/services/tradeNetHistoricalFx.js";
 import { formatTradeNetHistoryDate } from "./tradeNetHistory.js";
-import { getTradeNetErrorResponse } from "./tradenetErrors.js";
+import { createTradeNetSafeError, getTradeNetErrorResponse } from "./tradenetErrors.js";
 import { isValidDateOnly, jsonError } from "./httpSecurity.js";
 import { selectFreedomUsMarketStatus } from "./freedomSanitizers.js";
 
@@ -207,10 +207,14 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                 if (!symbol || symbol.includes(",")) {
                     return jsonError("A single valid symbol is required for Freedom market data.", 400, corsHeaders);
                 }
-                if (!env.FREEDOM_PUBLIC_KEY || !env.FREEDOM_PRIVATE_KEY) {
-                    return jsonError("Freedom market-data credentials are not configured in the Worker.", 503, corsHeaders);
-                }
                 const command = action === "freedom-quote" ? "getStockQuotesJson" : action === "freedom-news" ? "getNews" : "getHloc";
+                if (!env.FREEDOM_PUBLIC_KEY || !env.FREEDOM_PRIVATE_KEY) {
+                    return tradeNetFailureResponse(createTradeNetSafeError("api_secrets_missing", 503, {
+                        phase: "api_signing",
+                        reason: "credentials_missing",
+                        requestCommand: command
+                    }), corsHeaders);
+                }
                 // requestTradeNet targets the API-key v2 route: the command is in the URL,
                 // and the signed JSON body contains only these method parameters.
                 let params;

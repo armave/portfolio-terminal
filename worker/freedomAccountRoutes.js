@@ -206,7 +206,11 @@ export function createFreedomAccountRouteHandlers(dependencies, streamRoutes) {
                     return jsonError("Provide one valid report date in YYYY-MM-DD format.", 400, corsHeaders);
                 }
                 if (!env.FREEDOM_PUBLIC_KEY || !env.FREEDOM_PRIVATE_KEY) {
-                    return jsonError("Freedom broker-report credentials are not configured in the Worker.", 503, corsHeaders);
+                    return tradeNetFailureResponse(createTradeNetSafeError("api_secrets_missing", 503, {
+                        phase: "api_signing",
+                        reason: "credentials_missing",
+                        requestCommand: "getBrokerReport"
+                    }), corsHeaders);
                 }
 
                 // Keep every browser backfill result in the same durable v3 history

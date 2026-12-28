@@ -365,9 +365,22 @@ export class BrokerStreamDO extends PortfolioStateDO {
         if (safeError.diagnostics?.retryAfterSeconds) {
           headers.set("Retry-After", String(safeError.diagnostics.retryAfterSeconds));
         }
+        const source = error && typeof error === "object"
+          ? /** @type {Record<string, unknown>} */ (error)
+          : {};
+        const statusCode = safeError.status === 400 ? "upstream_rejected"
+          : safeError.status === 401 ? "authentication_failed"
+            : safeError.status === 403 ? "access_forbidden"
+              : safeError.status === 423 ? "login_locked"
+                : safeError.status === 429 ? "rate_limited"
+                  : safeError.status === 503 ? "upstream_service_unavailable"
+                    : safeError.status === 504 ? "api_request_timeout"
+                      : "upstream_unavailable";
+        const safeCode = error instanceof Error && error.name === "TradeNetSafeError" &&
+          typeof source.code === "string" ? source.code : statusCode;
         return new Response(JSON.stringify({
           ok: false,
-          code: typeof error?.code === "string" ? error.code : "upstream_unavailable",
+          code: safeCode,
           error: safeError.message,
           diagnostics: safeError.diagnostics || null
         }), { status: safeError.status, headers });

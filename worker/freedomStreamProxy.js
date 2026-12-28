@@ -100,6 +100,7 @@ async function ensureFreedomTradeNetSession(env, corsHeaders) {
         return new Response(JSON.stringify({
             ok: false,
             provider: "Freedom TradeNet",
+            code: safeCode,
             error: safeError.message,
             diagnostics: safeError.diagnostics
         }), { status: safeError.status, headers });

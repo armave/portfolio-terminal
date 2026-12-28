@@ -159,7 +159,12 @@ export async function requestTradeNet(
             phase: "broker_report_response",
             reason: "upstream_http_error",
             upstreamHttpStatus: response.status
-        } : undefined);
+        } : {
+            phase: "api_response",
+            reason: "upstream_http_error",
+            requestCommand: command,
+            upstreamHttpStatus: response.status
+        });
     }
     if (errorValue) {
         if (command === "getBrokerReport") {
