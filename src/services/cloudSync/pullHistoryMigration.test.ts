@@ -116,6 +116,60 @@ describe('legacy cloud history migration', () => {
     expect(test.input.state).not.toHaveProperty('brokerExecutedTrades');
   });
 
+  it('does not treat an archive-only record as completed broker-history migration', async () => {
+    const runtime = createHistoryRuntime({
+      pullCloudHistorySnapshotForMigration: vi.fn(async () => ({
+        history: {
+          brokerExecutedTrades: [],
+          cashflows: [],
+          marketHistory: [],
+          marketHistoryOnly: true
+        },
+        revision: 2
+      }))
+    });
+    const test = setup({ brokerExecutedTrades: [{ id: 'trade-archive-migration' }], cashflows: [] }, {
+      historyResponse: new Response(null, { status: 200 }),
+      historyRuntime: runtime
+    });
+
+    const result = await migrateLegacyCloudHistory(test.input);
+
+    expect(result).toEqual({ stale: false, mergedLocalData: true, historyMigrationDeferred: false });
+    expect(runtime.pushCloudHistory).toHaveBeenCalledWith({
+      brokerExecutedTrades: [{ id: 'trade-archive-migration' }],
+      cashflows: []
+    }, 'secret', 2);
+    expect(test.input.markClosedHistoryMigrationComplete).not.toHaveBeenCalled();
+  });
+
+  it('retains embedded broker rows when an archive-only record cannot be promoted', async () => {
+    const runtime = createHistoryRuntime({
+      pullCloudHistorySnapshotForMigration: vi.fn(async () => ({
+        history: {
+          brokerExecutedTrades: [],
+          cashflows: [],
+          marketHistory: [],
+          marketHistoryOnly: true
+        },
+        revision: 2
+      }))
+    });
+    const test = setup({ brokerExecutedTrades: [{ id: 'trade-archive-pending' }], cashflows: [] }, {
+      allowCloudWrites: false,
+      historyResponse: new Response(null, { status: 200 }),
+      historyRuntime: runtime
+    });
+
+    const result = await migrateLegacyCloudHistory(test.input);
+
+    expect(result).toEqual({ stale: false, mergedLocalData: false, historyMigrationDeferred: true });
+    expect(runtime.pushCloudHistory).not.toHaveBeenCalled();
+    expect(test.sharedState.legacyHistoryPreservationPending?.history.brokerExecutedTrades)
+      .toEqual([{ id: 'trade-archive-pending' }]);
+    expect(test.input.markClosedHistoryMigrationComplete).not.toHaveBeenCalled();
+  });
+
   it('stops migration before mutating the payload when the session changes during metadata lookup', async () => {
     const state = { brokerExecutedTrades: [{ id: 'trade-1' }], cashflows: [] };
     const test = setup(state);

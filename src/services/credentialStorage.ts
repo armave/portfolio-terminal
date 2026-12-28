@@ -108,11 +108,7 @@ async function getOrCreateDeviceKey(
       if (settled) return;
       settled = true;
       reject(new Error('Reading the secure device key timed out.'));
-      try {
-        transaction.abort();
-      } catch {
-        // The transaction may already be inactive.
-      }
+      try { transaction.abort(); } catch { /* The transaction may already be inactive. */ }
     }, INDEXED_DB_OPERATION_TIMEOUT_MS);
     const finish = (error?: Error) => {
       if (settled) return;
@@ -121,7 +117,6 @@ async function getOrCreateDeviceKey(
       if (error) reject(error);
       else resolve(key);
     };
-
     request.onsuccess = () => { key = request.result as CryptoKey | undefined; };
     request.onerror = () => finish(request.error || new Error('Could not read the secure device key'));
     transaction.oncomplete = () => finish();
@@ -129,52 +124,61 @@ async function getOrCreateDeviceKey(
     transaction.onabort = () => finish(transaction.error || new Error('Secure device-key read was aborted'));
   });
   if (existing) return existing;
-  // A restore must not mint a replacement key: doing so would guarantee that
-  // existing ciphertext cannot decrypt and could destroy a recoverable device key.
+  // A restore must not mint a replacement key: existing ciphertext is bound
+  // to the original non-extractable key and remains available for recovery.
   if (!createIfMissing) throw new Error('The existing device encryption key is unavailable.');
   if (!globalThis.crypto?.subtle) throw new Error('Web Crypto is unavailable');
 
-  const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(GW_KEY_STORE, 'readwrite');
-    tx.objectStore(GW_KEY_STORE).put(key, keyId);
+  // Generate outside the transaction, then re-check inside one serialized
+  // read/write transaction. Concurrent tabs therefore converge on one key.
+  const candidate = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  return await new Promise<CryptoKey>((resolve, reject) => {
+    const transaction = db.transaction(GW_KEY_STORE, 'readwrite');
+    const store = transaction.objectStore(GW_KEY_STORE);
+    const request = store.get(keyId);
+    let selectedKey: CryptoKey | undefined;
     let settled = false;
     const timeout = setTimeout(() => {
       if (settled) return;
       settled = true;
       reject(new Error('Writing the secure device key timed out.'));
-      try {
-        tx.abort();
-      } catch {
-        // The transaction may already be inactive.
-      }
+      try { transaction.abort(); } catch { /* The transaction may already be inactive. */ }
     }, INDEXED_DB_OPERATION_TIMEOUT_MS);
     const finish = (error?: Error) => {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
       if (error) reject(error);
-      else resolve();
+      else if (selectedKey) resolve(selectedKey);
+      else reject(new Error('Secure device-key transaction completed without a key.'));
     };
-    tx.oncomplete = () => finish();
-    tx.onerror = () => finish(tx.error || new Error('Secure key storage transaction failed'));
-    tx.onabort = () => finish(tx.error || new Error('Secure key storage transaction aborted'));
+    request.onsuccess = () => {
+      const current = request.result as CryptoKey | undefined;
+      if (current) selectedKey = current;
+      else {
+        store.put(candidate, keyId);
+        selectedKey = candidate;
+      }
+    };
+    request.onerror = () => finish(request.error || new Error('Could not inspect secure device-key storage.'));
+    transaction.oncomplete = () => finish();
+    transaction.onerror = () => finish(transaction.error || new Error('Secure device-key write failed'));
+    transaction.onabort = () => finish(transaction.error || new Error('Secure device-key write was aborted'));
   });
-  return key;
 }
 
-
-function localPayloadAdditionalData(context: string): Uint8Array {
+function localPayloadAdditionalData(context: string): ArrayBuffer {
   if (typeof context !== 'string' || !context.trim() || context.length > 512) {
     throw new TypeError('A bounded local encryption context is required.');
   }
-  return new TextEncoder().encode('portfolio-device-local-v1:' + context);
+  const bytes = new TextEncoder().encode('portfolio-device-local-v1:' + context);
+  return bytes.slice().buffer as ArrayBuffer;
 }
 
 /**
- * Encrypts account-scoped local cache data with a dedicated non-extractable
- * device key. AAD binds ciphertext to its owner and record purpose; this key
- * is never derived from a Gateway Secret or cloud/bootstrap credential.
+ * Encrypts account-scoped cache data with a dedicated non-extractable device
+ * key. AES-GCM additional authenticated data binds ciphertext to its owner and
+ * purpose; the key is never derived from a Gateway or bootstrap credential.
  */
 export async function encryptDeviceLocalPayload(
   plaintext: string,
@@ -205,12 +209,12 @@ export async function encryptDeviceLocalPayload(
   }
 }
 
-/** Decrypts only when the expected account/record context matches its AES-GCM AAD. */
+/** Decrypts only when the expected account/record context authenticates. */
 export async function decryptDeviceLocalPayload(
   envelope: string,
   context: string
 ): Promise<string> {
-  if (typeof envelope !== 'string' || envelope.length > MAX_DEVICE_LOCAL_PAYLOAD_CHARS * 2) {
+  if (typeof envelope !== 'string' || envelope.length > MAX_DEVICE_LOCAL_PAYLOAD_CHARS * 4) {
     throw new TypeError('Encrypted local payload is malformed or oversized.');
   }
   let value: unknown;

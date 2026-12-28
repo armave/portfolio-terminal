@@ -2066,9 +2066,9 @@ describe('closed-history cloud write serialization', () => {
 
     const historyCalls = fetchMock.mock.calls.filter((call) => String(call[0]).includes('/api/history'));
     expect(historyCalls.map((call) => (call[1] as RequestInit).method)).toEqual([
-      'GET', 'POST', 'HEAD', 'GET', 'POST', 'HEAD'
+      'GET', 'POST', 'HEAD', 'HEAD', 'GET', 'POST', 'HEAD'
     ]);
-    expect((historyCalls[4][1] as RequestInit).headers).toMatchObject({ 'If-Match': `"${revision - 1}"` });
+    expect((historyCalls[5][1] as RequestInit).headers).toMatchObject({ 'If-Match': `"${revision - 1}"` });
   });
 
   it('retries an ambiguous broker-history cloud write with its original idempotency key', async () => {

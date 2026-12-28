@@ -8,7 +8,7 @@ Reduce repeated external provider requests while preserving live quote behavior,
 
 These are maximum automatic revalidation intervals, not polling schedules. A resource is requested only when an owning page or section needs it.
 
-| Resource family | Fresh window | Shared Worker KV | Notes |
+| Resource family | Fresh window | Shared cache / persistence | Notes |
 |---|---:|---:|---|
 | Yahoo analyst targets, consensus and grades | 6 hours | Yes | Shared across Board, Market Insights and guest Cash Cushion |
 | Yahoo bundled quoteSummary payload | 6 hours | Yes | One upstream response contains analyst, valuation, financial health, earnings-date, profile and supplemental price fields |
@@ -19,6 +19,7 @@ These are maximum automatic revalidation intervals, not polling schedules. A res
 | Completed daily/weekly/monthly history | 24 hours | Yes | Only periods beyond their completion guard |
 | Current or incomplete daily/weekly/monthly history | 5 minutes | No | Avoid freezing the still-forming candle |
 | Intraday history | 5 minutes | No | Preserve interval responsiveness |
+| In-app selected-instrument daily archive | On demand; 3-day overlap | AES-GCM encrypted /api/history for administrators | Separate encrypted account-scoped device IndexedDB; selected Market Insights position only; bounded 366-day provider requests |
 | Complete date-scoped historical FX | 24 hours | Existing date-scoped DO cache | Exact request identity and currency set |
 | Partial/unavailable historical FX | 1 minute / 3 minutes | Existing date-scoped DO cache | Short retry windows retained |
 | Live quotes | Existing policy | Existing provider cache | User-selected 15/30/60-second cadence; Worker Yahoo quote cache remains 8 seconds |
@@ -35,6 +36,7 @@ The Yahoo quoteSummary endpoint returns a combined payload. The application cach
 - `worker/marketProxyRoutes.js` owns public news, sentiment, historical data and calendar request validation and normalization.
 - `state-store.js` retains the existing date-scoped historical FX cache and its completeness/failure semantics.
 - `src/services/pageDataLoadingCoordinator.ts` continues to decide when page-owned resources are demanded. This policy does not add polling or background page subscriptions.
+- `src/services/marketHistoryArchiveRuntime.ts` owns on-demand daily archive gap filling and provider refresh; `marketHistoryArchiveStorage.ts` owns AES-GCM device-local, account-scoped IndexedDB persistence. The administrator archive shares only the optional market-history field of the existing encrypted/revision-checked cloud-history record; guests remain local-only. It adds no timer or quote/broker refresh cadence.
 
 ## Yahoo analyst data and stale behavior
 

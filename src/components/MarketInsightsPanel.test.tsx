@@ -249,7 +249,9 @@ describe('earnings and daily history request wiring', () => {
   it('uses a bounded market-event date range and a source-aware daily history fallback', () => {
     const source = readMarketInsightsSource();
     expect(source).toContain('createMarketEventDateRange(new Date())');
-    expect(source).toContain("marketHistoryProviderRegistry.fetchDailyHistory({");
+    expect(source).toContain('applicationRuntime.marketData.loadMarketHistory({');
+    expect(source).toContain('resolveMarketHistoryInceptionAt(position?.tranches, position?.startDate, state.startDate)');
+    expect(source).not.toContain('marketHistoryProviderRegistry.fetchDailyHistory({');
     expect(source).toContain("marketEventLabel(currentHistory ? 'Refresh history' : 'Load daily history')");
     expect(source).toContain('{currentHistory.provider || \'Provider\'}');
     expect(source).toContain('getNextUpcomingEarningsDate(');
