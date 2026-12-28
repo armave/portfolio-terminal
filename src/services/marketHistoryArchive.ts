@@ -159,9 +159,11 @@ export function isMarketHistoryArchiveEntryList(value: unknown): value is Market
 
 export function createMarketHistoryArchiveEntry(
   result: MarketHistoryResult,
-  coverage: MarketHistoryCoverageRange
+  coverage: MarketHistoryCoverageRange,
+  instrument: InstrumentIdentity = result.instrument as InstrumentIdentity
 ): MarketHistoryArchiveEntry {
-  if (!result.instrument || !result.provider || !result.receivedAt ||
+  if (!result.instrument || !instrument || !result.provider || !result.receivedAt ||
+      !['D', '1D'].includes(String(result.interval || '').trim().toUpperCase()) ||
       !Array.isArray(result.points) || result.points.length === 0 ||
       result.quality === 'unavailable' ||
       !Number.isSafeInteger(coverage.startAt) || !Number.isSafeInteger(coverage.endAt) ||
@@ -171,7 +173,7 @@ export function createMarketHistoryArchiveEntry(
   }
   const candidate = normalizeMarketHistoryArchiveEntry({
     schemaVersion: MARKET_HISTORY_ARCHIVE_SCHEMA_VERSION,
-    instrument: result.instrument,
+    instrument,
     interval: MARKET_HISTORY_ARCHIVE_INTERVAL,
     provider: result.provider,
     receivedAt: result.receivedAt,
@@ -213,7 +215,9 @@ export function mergeMarketHistoryArchiveEntries(
     const pointsByTimestamp = new Map(previous.points.map(point => [point.timestamp, point]));
     for (const point of entry.points) pointsByTimestamp.set(point.timestamp, point);
     const points = [...pointsByTimestamp.values()].sort((a, b) => a.timestamp - b.timestamp);
-    if (points.length > MAX_POINTS_PER_SERIES) points.splice(0, points.length - MAX_POINTS_PER_SERIES);
+    if (points.length > MAX_POINTS_PER_SERIES) {
+      throw new RangeError('Daily market history series capacity was reached; the previous series was retained.');
+    }
     byKey.set(key, {
       schemaVersion: MARKET_HISTORY_ARCHIVE_SCHEMA_VERSION,
       instrument: previous.instrument,
