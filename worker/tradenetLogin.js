@@ -186,7 +186,7 @@ export function classifyTradeNetLoginHttpFailure(status, payload) {
     loginHttpStatus: status,
     payloadReceived: Boolean(payload),
     verificationChallengeIndicated: hasVerificationChallengeFlag(source) ||
-      /(?:verification|verify|one[- ]time|\\botp\\b|\\bsms\\b|captcha|security code)/i.test(message || ""),
+      /(?:verification|verify|one[- ]time|\botp\b|\bsms\b|captcha|security code)/i.test(message || ""),
     providerErrorFieldPresent: Boolean(source && [
       "errMsg", "error", "errorCode", "code", "message"
     ].some((key) => Object.prototype.hasOwnProperty.call(source, key))),
@@ -250,7 +250,7 @@ export function classifyTradeNetLoginPayloadFailure(status, payload, options = {
     sidPresent: typeof source?.SID === "string" && source.SID.length >= 10,
     productionSession: source?.real === true ? true : source?.real === false ? false : null,
     verificationChallengeIndicated: hasVerificationChallengeFlag(source) ||
-      /(?:verification|verify|one[- ]time|\\botp\\b|\\bsms\\b|captcha|security code)/i.test(message || ""),
+      /(?:verification|verify|one[- ]time|\botp\b|\bsms\b|captcha|security code)/i.test(message || ""),
     providerErrorFieldPresent: Boolean(source && [
       "errMsg", "error", "errorCode", "code", "message"
     ].some((key) => Object.prototype.hasOwnProperty.call(source, key))),
