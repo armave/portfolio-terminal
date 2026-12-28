@@ -39,6 +39,7 @@ describe("Freedom provider payload sanitizers", () => {
     const observation = sanitizeFreedomBrokerReportNetAssets({ result: { data: { report: {
       plainAccountInfoData: { base_currency: "USD" },
       account: {
+        net_assets_currency: "",
         net_assets: "12345.67",
         positions_from_ts: { ps: { acc: [], pos: [] } }
       }
