@@ -87,7 +87,7 @@ export function createCloudHistorySyncRuntime({
     const isCurrentSession = options.isCurrentSession || (() => true);
     if (!secret || !isCurrentSession()) return false;
     let cached = cloudHistorySnapshotCache.get(secret);
-    if (!cached) {
+    if (!cached && !isUsableRevision(knownRevision)) {
       await pullCloudHistorySnapshot(secret, { isCurrentSession });
       if (!isCurrentSession()) return false;
       cached = cloudHistorySnapshotCache.get(secret);
