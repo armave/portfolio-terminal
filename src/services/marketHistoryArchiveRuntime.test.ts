@@ -125,15 +125,16 @@ describe('market history archive runtime', () => {
   });
 
   it('keeps last-known-good local candles when the provider and encrypted cloud are unavailable', async () => {
+    const existing = savedEntry();
     const h = harness({
-      local: [savedEntry()],
+      local: [existing],
       pullError: true,
       fetch: async () => { throw new Error('provider unavailable'); }
     });
     const loaded = await h.runtime.loadMarketHistory(request);
 
     expect(loaded.freshness).toBe('stale');
-    expect(loaded.points).toHaveLength(1);
+    expect(loaded.points).toEqual(existing.points);
     expect(loaded.issues).toContain('Refresh failed; showing the last successfully saved daily history.');
     expect(h.saveLocalArchive).not.toHaveBeenCalled();
     expect(h.logSafeDiagnostic).toHaveBeenCalled();
