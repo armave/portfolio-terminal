@@ -171,11 +171,21 @@ export function createCloudHistorySyncRuntime({
   ): Promise<boolean> {
     const isCurrentSession = options.isCurrentSession || (() => true);
     if (!secret || !isCurrentSession()) return false;
+    // Wait for prior writes before taking the revision snapshot. Recheck the
+    // queue after the read because a legacy encryption migration may enqueue
+    // its own write while the snapshot is being prepared.
+    let snapshot: CloudHistorySnapshot;
+    while (true) {
+      const precedingWrites = cloudHistoryPushQueue;
+      await precedingWrites;
+      if (!isCurrentSession()) return false;
+      snapshot = await pullCloudHistorySnapshot(secret, { isCurrentSession });
+      if (!isCurrentSession()) return false;
+      if (cloudHistoryPushQueue === precedingWrites) break;
+    }
     // Clearing broker history must not erase the separate archived market
-    // series. Revalidate the cloud revision first so a reset cannot overwrite
-    // a newer device's archive with a stale in-memory copy.
-    const snapshot = await pullCloudHistorySnapshot(secret, { isCurrentSession });
-    if (!isCurrentSession()) return false;
+    // series. The validated snapshot and following write now share one
+    // serialized revision boundary with every other history writer.
     return enqueueCloudHistoryWrite(
       {
         brokerExecutedTrades: [],
