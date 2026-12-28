@@ -35,4 +35,28 @@ describe('account-scoped encrypted market history storage', () => {
     await expect(loadMarketHistoryArchive(scopeA)).resolves.toEqual(archive);
     await expect(loadMarketHistoryArchive(scopeB)).resolves.toEqual([]);
   });
+
+  it.skipIf(!secureStorageAvailable)('merges concurrent stale snapshots instead of losing another instrument series', async () => {
+    const scope = 'market-history-storage-test-concurrent';
+    const otherInstrument: MarketHistoryArchiveEntry = {
+      ...archive[0],
+      instrument: {
+        ...archive[0].instrument,
+        id: 'EQUITY:US:MSFT',
+        symbol: 'MSFT'
+      },
+      points: [{ timestamp: 1_800_000_000_000, price: 200, open: 199, high: 202, low: 198 }]
+    };
+
+    await Promise.all([
+      saveMarketHistoryArchive(archive, scope),
+      saveMarketHistoryArchive([otherInstrument], scope)
+    ]);
+
+    const saved = await loadMarketHistoryArchive(scope);
+    expect(saved.map(entry => entry.instrument.id)).toEqual([
+      'EQUITY:US:AAPL',
+      'EQUITY:US:MSFT'
+    ]);
+  });
 });
