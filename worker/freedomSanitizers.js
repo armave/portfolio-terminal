@@ -306,7 +306,14 @@ export function sanitizeFreedomBrokerReportNetAssets(response, reportDate, recei
         invalidReport("incomplete_account_snapshot");
     }
     const accountRows = /** @type {unknown[]} */ (snapshot.acc);
-    const currencyValue = account.net_assets_currency ?? account.currency ?? account.curr;
+    // TradeNet places the account base currency in plainAccountInfoData.
+    // Prefer a net-assets-specific currency when supplied, then the documented
+    // account base currency, before legacy account-level currency aliases.
+    const plainAccountInfoData = asRecord(report.plainAccountInfoData);
+    const currencyValue = account.net_assets_currency ??
+        plainAccountInfoData.base_currency ??
+        account.currency ??
+        account.curr;
     const explicitCurrency = typeof currencyValue === "string" ? currencyValue.trim().toUpperCase() : "";
     const balanceCurrencies = [...new Set(accountRows
         .map(row => {
