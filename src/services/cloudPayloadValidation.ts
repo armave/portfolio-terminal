@@ -1,5 +1,4 @@
 import { isPortfolioTransactionEventList } from '../domain/portfolioTransactionJournal';
-import { isMarketHistoryArchiveEntryList, type MarketHistoryArchiveEntry } from './marketHistoryArchive';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -105,7 +104,7 @@ export function assertValidCloudPortfolioPayload(value: unknown): asserts value 
 export function normalizeCloudHistoryPayload(value: unknown): {
   brokerExecutedTrades: unknown[];
   cashflows: unknown[];
-  marketHistory?: MarketHistoryArchiveEntry[];
+  /** Read-only compatibility marker for old archive-first records. */
   marketHistoryOnly?: boolean;
 } {
   if (!isRecord(value)) {
@@ -119,16 +118,13 @@ export function normalizeCloudHistoryPayload(value: unknown): {
       !Array.isArray(value.cashflows)) {
     throw new Error('Invalid cloud history: cashflows must be an array.');
   }
-  if (Object.prototype.hasOwnProperty.call(value, 'marketHistoryOnly') && typeof value.marketHistoryOnly !== 'boolean') {
-    throw new Error('Invalid cloud history: market-history-only marker must be boolean.');
-  }
-  if (Object.prototype.hasOwnProperty.call(value, 'marketHistory') && !isMarketHistoryArchiveEntryList(value.marketHistory)) {
-    throw new Error('Invalid cloud history: market history archive is malformed.');
+  if (Object.prototype.hasOwnProperty.call(value, 'marketHistoryOnly') &&
+      typeof value.marketHistoryOnly !== 'boolean') {
+    throw new Error('Invalid cloud history: legacy archive marker must be boolean.');
   }
   return {
     brokerExecutedTrades: Array.isArray(value.brokerExecutedTrades) ? value.brokerExecutedTrades : [],
     cashflows: Array.isArray(value.cashflows) ? value.cashflows : [],
-    ...(Object.prototype.hasOwnProperty.call(value, 'marketHistory') ? { marketHistory: value.marketHistory as MarketHistoryArchiveEntry[] } : {}),
-    ...(Object.prototype.hasOwnProperty.call(value, 'marketHistoryOnly') ? { marketHistoryOnly: value.marketHistoryOnly as boolean } : {})
+    ...(value.marketHistoryOnly === true ? { marketHistoryOnly: true } : {})
   };
 }

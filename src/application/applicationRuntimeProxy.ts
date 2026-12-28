@@ -63,8 +63,7 @@ export function createLazyApplicationRuntime(load: () => Promise<ApplicationRunt
       },
       onNetAssetsPeriodChanged: (change) => { void resolve().then((value) => value.marketData.onNetAssetsPeriodChanged(change)).catch(() => undefined); },
       setQuoteRefreshInterval: (intervalMs) => resolve().then((value) => value.marketData.setQuoteRefreshInterval(intervalMs)),
-      refreshNow: () => resolve().then((value) => value.marketData.refreshNow()),
-      loadMarketHistory: (request) => resolve().then((value) => value.marketData.loadMarketHistory(request))
+      refreshNow: () => resolve().then((value) => value.marketData.refreshNow())
     },
     navigation: {
       navigate: (view) => resolve().then((value) => value.navigation.navigate(view)),

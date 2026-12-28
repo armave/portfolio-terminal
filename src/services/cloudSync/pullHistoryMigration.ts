@@ -100,9 +100,8 @@ export async function migrateLegacyCloudHistory(input: {
           historyMigrationDeferred = true;
         }
       } else if (historySnapshot.history?.marketHistoryOnly === true) {
-        // An archive-only record is not a migrated broker execution/cashflow
-        // checkpoint. Preserve and migrate the embedded rows through the normal
-        // revision-checked history writer before advancing this marker.
+        // Old archive-only cloud records do not prove broker execution/cashflow
+        // migration. Promote embedded broker rows through the normal history writer.
         if (handlers.allowCloudWrites !== false) {
           const migrated = await historyRuntime.pushCloudHistory(legacyHistory, secret, historySnapshot.revision);
           if (!isCurrentSession()) return { stale: true, mergedLocalData: false, historyMigrationDeferred };

@@ -7,7 +7,6 @@ import { formatUSD } from '../utils/formatters';
 import { createPortfolioEquitySyncRuntime } from '../services/portfolioEquitySyncRuntime';
 import { calculatePortfolioValuation } from '../domain/portfolioValuation';
 import type { SessionIdentityToken } from '../utils/sessionIdentityGuard';
-import type { MarketHistoryRequest, MarketHistoryResult } from '../services/marketDataContracts';
 
 
 import { fetchYahooDeepStockData } from '../services/api';
@@ -82,7 +81,6 @@ export interface MarketDataControllerDependencies {
   onNetAssetsPeriodChanged(change: NetAssetsPeriodChange): void;
   setQuoteRefreshInterval(intervalMs: string): number;
   refreshNow(): Promise<unknown>;
-  loadMarketHistory?: (request: MarketHistoryRequest) => Promise<MarketHistoryResult>;
 }
 
 export interface MarketDataController {
@@ -94,7 +92,6 @@ export interface MarketDataController {
   onNetAssetsPeriodChanged(change: NetAssetsPeriodChange): void;
   setQuoteRefreshInterval(intervalMs: string): Promise<number>;
   refreshNow(): Promise<unknown>;
-  loadMarketHistory(request: MarketHistoryRequest): Promise<MarketHistoryResult>;
 }
 
 export function createMarketDataController(
@@ -108,10 +105,7 @@ export function createMarketDataController(
     subscribeNetAssetsBackfillStatus: (listener) => dependencies.status.subscribe(listener),
     onNetAssetsPeriodChanged: (change) => dependencies.onNetAssetsPeriodChanged(change),
     setQuoteRefreshInterval: async (intervalMs) => dependencies.setQuoteRefreshInterval(intervalMs),
-    refreshNow: () => dependencies.refreshNow(),
-    loadMarketHistory: (request) => dependencies.loadMarketHistory
-      ? dependencies.loadMarketHistory(request)
-      : Promise.reject(new Error('Daily market history archive is unavailable.'))
+    refreshNow: () => dependencies.refreshNow()
   };
 }
 

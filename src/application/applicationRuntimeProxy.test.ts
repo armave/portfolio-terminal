@@ -41,12 +41,7 @@ function createRuntime(): ApplicationRuntime {
       subscribeNetAssetsBackfillStatus: vi.fn(() => () => undefined),
       onNetAssetsPeriodChanged: vi.fn(),
       setQuoteRefreshInterval: vi.fn(async () => 30000),
-      refreshNow: vi.fn(async () => undefined),
-      loadMarketHistory: vi.fn(async () => ({
-        points: [], observedAt: null, freshness: 'unknown' as const,
-        session: 'UNKNOWN' as const, delayClass: 'unknown' as const,
-        quality: 'unavailable' as const, issues: []
-      }))
+      refreshNow: vi.fn(async () => undefined)
     },
     navigation: {
       navigate: vi.fn(async (view: string) => view),

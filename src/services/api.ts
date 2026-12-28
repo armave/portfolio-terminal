@@ -182,8 +182,6 @@ export const syncCloudState = (
 export const pushCloudHistory = cloudStateSyncRuntime.pushCloudHistory;
 export const clearCloudHistory = cloudStateSyncRuntime.clearCloudHistory;
 export const pullCloudHistory = cloudStateSyncRuntime.pullCloudHistory;
-export const pullMarketHistoryArchive = cloudStateSyncRuntime.pullMarketHistoryArchive;
-export const pushMarketHistoryArchive = cloudStateSyncRuntime.pushMarketHistoryArchive;
 
 const authTransportRuntime = createAuthTransportRuntime({
   apiUrl: WORKER_PROXY_URL,
