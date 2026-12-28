@@ -65,7 +65,9 @@ describe('broker data event controller', () => {
     emitBrokerEvent('broker:account-info', { loaded: true, balances: [], positions: [] });
     emitBrokerEvent('broker:account-info-error');
     expect(showToast).toHaveBeenCalledTimes(2);
-    expect(logAppMessage).toHaveBeenCalledTimes(2);
+    expect(logAppMessage.mock.calls.filter(([message]) =>
+      message === '[Freedom Warning] Account refresh failed; retained local data and marked the last broker snapshot stale.'
+    )).toHaveLength(2);
     dispose();
   });
 

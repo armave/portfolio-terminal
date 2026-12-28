@@ -74,7 +74,7 @@ describe('app notification store', () => {
 
     vi.advanceTimersByTime(180);
     expect(snapshots.at(-1)?.[0].isClosing).toBe(false);
-    vi.advanceTimersByTime(4_500);
+    vi.advanceTimersByTime(4_320);
     expect(snapshots.at(-1)?.[0].isClosing).toBe(true);
     vi.advanceTimersByTime(180);
     expect(snapshots.at(-1)).toEqual([]);
