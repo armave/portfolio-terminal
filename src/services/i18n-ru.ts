@@ -2047,5 +2047,8 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'Review what current portfolio figures mean, which inputs they use, and where important limitations apply.': 'Узнайте, что означают текущие показатели портфеля, какие данные используются и какие ограничения важно учитывать.',
   "The model uses your saved shares, cost basis, commission settings, account balance and estimated margin interest. Future prices are assumptions; nothing is changed and no broker order is submitted.": "Модель использует сохранённое количество акций, себестоимость, настройки комиссий, баланс счёта и расчётные проценты по марже. Будущие цены являются предположениями; данные не изменяются, заявки брокеру не отправляются.",
   "Use the latest available quote and show its freshness and observation time; only use average entry when tracked lots are complete": "Использовать последнюю доступную котировку с указанием её актуальности и времени наблюдения; среднюю цену входа использовать только при полноте данных по всем учтённым лотам",
+  'Configured stop-out threshold and allocated cash are used as assumptions for this estimate; actual broker requirements may differ.': 'В этой оценке в качестве допущений используются заданный порог стоп-аута и выделенные денежные средства; фактические требования брокера могут отличаться.',
+  'Allocated equity ratio': 'Доля собственного капитала выделенной позиции',
+  'Allocated equity': 'Собственный капитал выделенной позиции',
   'View risk details': 'Просмотреть сведения о риске',
 };
