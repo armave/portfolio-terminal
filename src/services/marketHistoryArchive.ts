@@ -23,6 +23,8 @@ export interface MarketHistoryArchiveEntry {
   instrument: InstrumentIdentity;
   interval: typeof MARKET_HISTORY_ARCHIVE_INTERVAL;
   provider: string;
+  /** All distinct providers represented by the merged daily series. */
+  providers?: string[];
   receivedAt: number;
   quality: 'complete' | 'partial';
   coverageRanges: MarketHistoryCoverageRange[];
@@ -150,6 +152,8 @@ export function normalizeMarketHistoryArchiveEntry(value: unknown): MarketHistor
       !isInstrumentIdentity(value.instrument) ||
       value.interval !== MARKET_HISTORY_ARCHIVE_INTERVAL ||
       typeof value.provider !== 'string' || !value.provider.trim() || value.provider.length > 64 ||
+      (value.providers !== undefined && (!Array.isArray(value.providers) || value.providers.length === 0 || value.providers.length > 8 ||
+        !value.providers.every(provider => typeof provider === 'string' && provider.trim().length > 0 && provider.length <= 64))) ||
       !isPositiveSafeInteger(value.receivedAt) ||
       (value.quality !== 'complete' && value.quality !== 'partial') ||
       !Array.isArray(value.points) || value.points.length === 0 || value.points.length > MAX_POINTS_PER_SERIES ||
@@ -168,6 +172,8 @@ export function normalizeMarketHistoryArchiveEntry(value: unknown): MarketHistor
   const coverageRanges = normalizeCoverageRanges(value.coverageRanges);
   if (!coverageRanges || coverageRanges.length === 0) return null;
 
+  const providers = [...new Set((Array.isArray(value.providers) ? value.providers : [value.provider])
+    .map(provider => provider.trim().toUpperCase()))].sort();
   return {
     schemaVersion: MARKET_HISTORY_ARCHIVE_SCHEMA_VERSION,
     instrument: {
@@ -180,7 +186,8 @@ export function normalizeMarketHistoryArchiveEntry(value: unknown): MarketHistor
       providerSymbols: { ...value.instrument.providerSymbols }
     },
     interval: MARKET_HISTORY_ARCHIVE_INTERVAL,
-    provider: value.provider.trim().toUpperCase(),
+    provider: providers.length > 1 ? 'MIXED' : providers[0],
+    providers,
     receivedAt: value.receivedAt,
     quality: value.quality,
     coverageRanges,
@@ -215,6 +222,7 @@ export function createMarketHistoryArchiveEntry(
     instrument,
     interval: MARKET_HISTORY_ARCHIVE_INTERVAL,
     provider: result.provider,
+    providers: [result.provider],
     receivedAt: result.receivedAt,
     quality: result.quality,
     coverageRanges: [coverage],
@@ -257,16 +265,27 @@ export function mergeMarketHistoryArchiveEntries(
     if (points.length > MAX_POINTS_PER_SERIES) {
       throw new RangeError('Daily market history series capacity was reached; the previous series was retained.');
     }
+    const providers = [...new Set([
+      ...(previous.providers ?? [previous.provider]),
+      ...(entry.providers ?? [entry.provider])
+    ])].sort();
+    const issues = [...new Set([...previous.issues, ...entry.issues])].slice(0, 100);
+    if (providers.length > 1) {
+      issues.push('Daily history contains observations from multiple providers.');
+    }
     byKey.set(key, {
       schemaVersion: MARKET_HISTORY_ARCHIVE_SCHEMA_VERSION,
       instrument: previous.instrument,
       interval: MARKET_HISTORY_ARCHIVE_INTERVAL,
-      provider: entry.receivedAt >= previous.receivedAt ? entry.provider : previous.provider,
+      provider: providers.length > 1 ? 'MIXED' : providers[0],
+      providers,
       receivedAt: Math.max(previous.receivedAt, entry.receivedAt),
-      quality: entry.receivedAt >= previous.receivedAt ? entry.quality : previous.quality,
+      quality: previous.quality === 'complete' && entry.quality === 'complete' && providers.length === 1
+        ? 'complete'
+        : 'partial',
       coverageRanges: mergeCoverageRanges([...previous.coverageRanges, ...entry.coverageRanges]),
       points,
-      issues: entry.receivedAt >= previous.receivedAt ? [...entry.issues] : [...previous.issues]
+      issues: [...new Set(issues)].slice(0, 100)
     });
   }
   const result = [...byKey.values()].sort((a, b) => archiveKey(a).localeCompare(archiveKey(b)));
