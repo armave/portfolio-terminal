@@ -172,7 +172,9 @@ export function normalizeMarketHistoryArchiveEntry(value: unknown): MarketHistor
   const coverageRanges = normalizeCoverageRanges(value.coverageRanges);
   if (!coverageRanges || coverageRanges.length === 0) return null;
 
-  const providers = [...new Set((Array.isArray(value.providers) ? value.providers : [value.provider])
+  const providerValues: unknown[] = Array.isArray(value.providers) ? value.providers : [value.provider];
+  const providers = [...new Set(providerValues
+    .filter((provider): provider is string => typeof provider === 'string')
     .map(provider => provider.trim().toUpperCase()))].sort();
   return {
     schemaVersion: MARKET_HISTORY_ARCHIVE_SCHEMA_VERSION,
