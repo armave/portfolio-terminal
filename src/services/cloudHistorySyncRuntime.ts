@@ -69,10 +69,11 @@ export function createCloudHistorySyncRuntime({
     knownRevision: number | undefined,
     force: boolean,
     isCurrentSession: () => boolean,
-    serializedHistory?: string
+    serializedHistory?: string,
+    markMigrationComplete = true
   ): Promise<boolean> {
     const operation = cloudHistoryPushQueue.then(() =>
-      performPushCloudHistory(history, secret, knownRevision, force, isCurrentSession, serializedHistory)
+      performPushCloudHistory(history, secret, knownRevision, force, isCurrentSession, serializedHistory, markMigrationComplete)
     );
     cloudHistoryPushQueue = operation.then(() => undefined, () => undefined);
     return operation;
@@ -140,7 +141,9 @@ export function createCloudHistorySyncRuntime({
       secret,
       snapshot.revision,
       true,
-      isCurrentSession
+      isCurrentSession,
+      undefined,
+      false
     );
   }
 
@@ -173,7 +176,8 @@ export function createCloudHistorySyncRuntime({
     knownRevision: number | undefined,
     force: boolean,
     isCurrentSession: () => boolean,
-    serializedHistory?: string
+    serializedHistory?: string,
+    markMigrationComplete = true
   ): Promise<boolean> {
     const brokerExecutedTrades = Array.isArray(history.brokerExecutedTrades) ? history.brokerExecutedTrades : [];
     const cashflows = Array.isArray(history.cashflows) ? history.cashflows : [];
@@ -221,7 +225,7 @@ export function createCloudHistorySyncRuntime({
       revision: savedRevision
     });
     lastSyncedHistoryFingerprint = fingerprint;
-    markClosedHistoryMigrationComplete(secret);
+    if (markMigrationComplete) markClosedHistoryMigrationComplete(secret);
     return true;
   }
 
