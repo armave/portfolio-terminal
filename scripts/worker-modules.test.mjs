@@ -376,7 +376,7 @@ describe('TradeNet client error allowlist', () => {
     ['login_request_timeout', 504, 'TradeNet login request timed out. Retry after the broker is reachable.'],
     ['login_request_network_error', 502, 'The Worker could not reach the TradeNet login service.'],
     ['login_response_invalid', 502, 'TradeNet returned an invalid login response.'],
-    ['upstream_service_unavailable', 503, 'TradeNet service is temporarily unavailable.'],
+    ['upstream_service_unavailable', 503, 'TradeNet is temporarily unavailable.'],
     ['unsupported_command', 400, 'Unsupported TradeNet command.'],
     ['authentication_failed', 401, 'TradeNet login failed or requested additional verification.'],
     ['portfolio_snapshot_incomplete', 502, 'TradeNet portfolio WebSocket snapshot is not fully loaded.'],

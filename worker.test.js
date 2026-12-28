@@ -1621,7 +1621,16 @@ describe('TradeNet error response sanitization', () => {
 
     expect(response.status).toBe(400);
     const payload = await response.json();
-    expect(payload).toEqual({ error: 'Freedom TradeNet quote is temporarily unavailable.' });
+    expect(payload).toMatchObject({
+      ok: false,
+      error: 'TradeNet rejected the request.',
+      diagnostics: {
+        phase: 'api_response',
+        reason: 'upstream_http_error',
+        requestCommand: 'getStockQuotesJson',
+        upstreamHttpStatus: 400
+      }
+    });
     const serialized = JSON.stringify(payload);
     for (const secret of [sentinel, 'tradenet-public-sentinel', 'tradenet-private-sentinel', 'upstream-private-sentinel']) {
       expect(serialized).not.toContain(secret);

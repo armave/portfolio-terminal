@@ -890,7 +890,7 @@ describe("BrokerStreamDO malformed and rejected request paths", () => {
     expect(failure.headers.get("Retry-After")).toBe("17");
     await expect(failure.json()).resolves.toMatchObject({
       ok: false,
-      code: "upstream_unavailable",
+      code: "rate_limited",
       diagnostics: { phase: "login_rate_limit_cooldown", retryAfterSeconds: 17 }
     });
 

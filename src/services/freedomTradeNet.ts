@@ -109,6 +109,10 @@ export async function requestTradeNet(
                     { phase: "broker_report_request", reason: timedOut ? "timeout" : "network_error" }
                 );
             }
+        } else if (!response.ok) {
+            // Preserve upstream HTTP status even when the error page is not JSON.
+            // Some supported provider fallbacks (for example, news HTTP 404) depend on it.
+            data = null;
         } else if (error instanceof SyntaxError) {
             throw createTradeNetSafeError("invalid_response", 502, {
                 phase: "api_response", reason: "invalid_json", requestCommand: command

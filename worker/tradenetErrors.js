@@ -10,7 +10,7 @@ const TRADE_NET_ERROR_CODES = Object.freeze({
   login_request_timeout: { status: 504, message: "TradeNet login request timed out. Retry after the broker is reachable." },
   login_request_network_error: { status: 502, message: "The Worker could not reach the TradeNet login service." },
   login_response_invalid: { status: 502, message: "TradeNet returned an invalid login response." },
-  upstream_service_unavailable: { status: 503, message: "TradeNet service is temporarily unavailable." },
+  upstream_service_unavailable: { status: 503, message: "TradeNet is temporarily unavailable." },
   unsupported_command: { status: 400, message: "Unsupported TradeNet command." },
   upstream_rejected: { status: 400, message: "TradeNet rejected the request." },
   authentication_failed: { status: 401, message: "TradeNet login failed or requested additional verification." },
@@ -48,7 +48,7 @@ const TRADE_NET_STATUS_MESSAGES = Object.freeze({
   423: "TradeNet login is blocked. Contact broker support before retrying.",
   429: "TradeNet is rate limited. Retry after the indicated interval.",
   502: "TradeNet is temporarily unavailable.",
-  503: "TradeNet service is temporarily unavailable.",
+  503: "TradeNet is temporarily unavailable.",
   504: "TradeNet request timed out."
 });
 
