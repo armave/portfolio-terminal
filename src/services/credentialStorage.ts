@@ -167,11 +167,12 @@ async function getOrCreateDeviceKey(
   });
 }
 
-function localPayloadAdditionalData(context: string): Uint8Array {
+function localPayloadAdditionalData(context: string): ArrayBuffer {
   if (typeof context !== 'string' || !context.trim() || context.length > 512) {
     throw new TypeError('A bounded local encryption context is required.');
   }
-  return new TextEncoder().encode('portfolio-device-local-v1:' + context);
+  const bytes = new TextEncoder().encode('portfolio-device-local-v1:' + context);
+  return bytes.slice().buffer as ArrayBuffer;
 }
 
 /**
