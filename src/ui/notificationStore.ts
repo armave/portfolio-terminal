@@ -46,10 +46,23 @@ export function dismissToast(id: string): void {
 export function addToast(message: string, variant: ToastVariant = 'info'): void {
   const normalized = String(message ?? '').trim();
   if (!normalized) return;
+  const safeMessage = normalized.slice(0, 180);
+  const existing = toasts.find((toast) => toast.message === safeMessage && toast.variant === variant);
+  if (existing) {
+    const pendingTimer = timers.get(existing.id);
+    if (pendingTimer !== undefined) clearTimeout(pendingTimer);
+    toasts = toasts.map((toast) => toast.id === existing.id
+      ? { ...toast, isClosing: false }
+      : toast);
+    publishToasts();
+    timers.set(existing.id, setTimeout(() => dismissToast(existing.id), TOAST_DURATION_MS));
+    return;
+  }
+
   const id = `app-toast-${++sequence}`;
   const nextToasts = [...toasts, {
     id,
-    message: normalized.slice(0, 180),
+    message: safeMessage,
     variant,
     isClosing: false
   }];

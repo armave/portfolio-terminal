@@ -23,6 +23,13 @@ describe('cache-first Balance synchronization state', () => {
     });
   });
 
+  it('clears the refreshing state after a failed refresh while retaining the cache', () => {
+    const refreshing = createBalanceSyncState(true, true);
+    const settled = balanceSyncReducer(refreshing, { type: 'failure' });
+    expect(settled).toEqual({ hasSnapshot: true, status: 'stale' });
+    expect(settled.status).not.toBe('refreshing');
+  });
+
   it('marks a successful full snapshot ready, including an empty account', () => {
     expect(balanceSyncReducer(
       createBalanceSyncState(false, true),
