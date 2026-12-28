@@ -21,6 +21,60 @@ afterEach(() => {
 });
 
 describe("TradeNet request timeout policy", () => {
+  it("classifies ordinary REST transport failures without leaking provider text", async () => {
+    stubCrypto();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => new AbortController().signal);
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed token=private-sentinel")));
+
+    const error = await requestTradeNet(env, "getTradesHistory", { sort: 0 }).catch(value => value);
+    expect(error).toMatchObject({
+      code: "api_request_network_error",
+      status: 502,
+      diagnostics: {
+        phase: "api_request",
+        reason: "network_error",
+        requestCommand: "getTradesHistory"
+      }
+    });
+    expect(JSON.stringify(error)).not.toContain("private-sentinel");
+  });
+
+  it("returns 504 for an ordinary API request timeout", async () => {
+    stubCrypto();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => new AbortController().signal);
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new DOMException("private timeout", "TimeoutError")));
+
+    await expect(requestTradeNet(env, "getPositionJson"))
+      .rejects.toMatchObject({
+        code: "api_request_timeout",
+        status: 504,
+        diagnostics: { phase: "api_request", reason: "timeout", requestCommand: "getPositionJson" }
+      });
+  });
+
+  it("reports missing API secrets as a configuration failure, not an upstream 502", async () => {
+    await expect(requestTradeNet({}, "getPositionJson"))
+      .rejects.toMatchObject({
+        code: "api_secrets_missing",
+        status: 503,
+        diagnostics: { phase: "api_signing", reason: "credentials_missing", requestCommand: "getPositionJson" }
+      });
+  });
+
+  it("classifies signing failures without exposing cryptographic implementation errors", async () => {
+    vi.stubGlobal("crypto", {
+      subtle: { importKey: vi.fn().mockRejectedValue(new Error("private crypto implementation detail")) }
+    } as unknown as Crypto);
+
+    await expect(requestTradeNet(env, "getPositionJson"))
+      .rejects.toMatchObject({
+        code: "api_signing_failed",
+        status: 502,
+        diagnostics: { phase: "api_signing", reason: "signing_failed", requestCommand: "getPositionJson" }
+      });
+  });
+
+
   it("uses the longer caller-provided timeout for broker reports", async () => {
     stubCrypto();
     const timeoutSpy = vi.spyOn(AbortSignal, "timeout")

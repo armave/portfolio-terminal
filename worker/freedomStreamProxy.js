@@ -85,7 +85,22 @@ async function ensureFreedomTradeNetSession(env, corsHeaders) {
         if (response.ok && payload?.ok === true && typeof payload.sid === "string" && payload.sid.length >= 10) {
             return null;
         }
-        const safeError = getTradeNetErrorResponse({ status: response.status || 502, diagnostics: payload?.diagnostics });
+        const fallbackStatus = response.status || 502;
+        const safeCode = typeof payload?.code === "string" ? payload.code
+            : fallbackStatus === 423 ? "login_locked"
+                : fallbackStatus === 429 ? "rate_limited"
+                    : fallbackStatus === 503 ? "upstream_service_unavailable"
+                        : fallbackStatus === 504 ? "api_request_timeout"
+                            : fallbackStatus === 401 ? "authentication_failed"
+                                : fallbackStatus === 403 ? "access_forbidden"
+                                    : fallbackStatus === 400 ? "upstream_rejected"
+                                        : "upstream_unavailable";
+        const taggedError = createTradeNetSafeError(
+            /** @type {Parameters<typeof createTradeNetSafeError>[0]} */ (safeCode),
+            response.status || 502,
+            payload?.diagnostics
+        );
+        const safeError = getTradeNetErrorResponse(taggedError, response.status || 502);
         const headers = new Headers(corsHeaders);
         const retryAfter = Number(response.headers.get("Retry-After"));
         const retryAfterSeconds = safeError.diagnostics?.retryAfterSeconds ??
@@ -94,6 +109,7 @@ async function ensureFreedomTradeNetSession(env, corsHeaders) {
         return new Response(JSON.stringify({
             ok: false,
             provider: "Freedom TradeNet",
+            code: safeCode,
             error: safeError.message,
             diagnostics: safeError.diagnostics
         }), { status: safeError.status, headers });
@@ -129,12 +145,21 @@ async function createFreedomDiagnosticSession(env, corsHeaders) {
     });
     const payload = await response.json().catch(() => null);
     if (!response.ok || payload?.ok !== true || typeof payload.sid !== "string" || payload.sid.length < 10) {
-        const error = createTradeNetRouteError(
-            typeof payload?.error === "string" ? payload.error : "TradeNet session broker could not provide an authenticated session."
+        const fallbackStatus = response.status || 502;
+        const safeCode = typeof payload?.code === "string" ? payload.code
+            : fallbackStatus === 423 ? "login_locked"
+                : fallbackStatus === 429 ? "rate_limited"
+                    : fallbackStatus === 503 ? "upstream_service_unavailable"
+                        : fallbackStatus === 504 ? "api_request_timeout"
+                            : fallbackStatus === 401 ? "authentication_failed"
+                                : fallbackStatus === 403 ? "access_forbidden"
+                                    : fallbackStatus === 400 ? "upstream_rejected"
+                                        : "upstream_unavailable";
+        throw createTradeNetSafeError(
+            /** @type {Parameters<typeof createTradeNetSafeError>[0]} */ (safeCode),
+            response.status || 502,
+            payload?.diagnostics || null
         );
-        error.status = response.status || 502;
-        error.diagnostics = payload?.diagnostics || null;
-        throw error;
     }
     return payload.sid;
 }

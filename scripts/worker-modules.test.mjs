@@ -323,6 +323,31 @@ describe('TradeNet WebSocket shared upgrade helper', () => {
 });
 
 describe('TradeNet client error allowlist', () => {
+  it('retains only approved request stage, command and reason diagnostics', () => {
+    expect(sanitizeTradeNetDiagnostics({
+      phase: "api_request",
+      reason: "network_error",
+      requestCommand: "getTradesHistory",
+      privateMessage: "must-not-escape",
+      accountId: "private-account"
+    })).toEqual({
+      phase: "api_request",
+      reason: "network_error",
+      requestCommand: "getTradesHistory"
+    });
+    expect(sanitizeTradeNetDiagnostics({
+      phase: "api_request",
+      reason: "network_error",
+      requestCommand: "deleteAccount"
+    })).toEqual({ phase: "api_request", reason: "network_error" });
+  });
+
+  it('preserves upstream service and timeout statuses', () => {
+    expect(createTradeNetUpstreamError(503)).toMatchObject({ code: "upstream_service_unavailable", status: 503 });
+    expect(createTradeNetUpstreamError(504)).toMatchObject({ code: "api_request_timeout", status: 504 });
+  });
+
+
   it('maps explicitly tagged error classes to fixed client-safe messages', () => {
     const sentinel = 'provider-private-error FREEDOM_PRIVATE_KEY=private-secret';
     const error = createTradeNetSafeError('rate_limited', 429, {
@@ -344,6 +369,14 @@ describe('TradeNet client error allowlist', () => {
   it.each([
     ['missing_secrets', 503, 'FREEDOM_LOGIN and FREEDOM_PASSWORD must be configured as Worker secrets.'],
     ['api_secrets_missing', 503, 'Freedom API secrets are missing from this Worker environment.'],
+    ['api_signing_failed', 502, 'The TradeNet API request could not be signed in this Worker.'],
+    ['api_request_timeout', 504, 'TradeNet API request timed out. Retry the request later.'],
+    ['api_request_network_error', 502, 'The TradeNet API request could not reach the provider.'],
+    ['api_response_failed', 502, 'The TradeNet API response could not be read.'],
+    ['login_request_timeout', 504, 'TradeNet login request timed out. Retry after the broker is reachable.'],
+    ['login_request_network_error', 502, 'The Worker could not reach the TradeNet login service.'],
+    ['login_response_invalid', 502, 'TradeNet returned an invalid login response.'],
+    ['upstream_service_unavailable', 503, 'TradeNet is temporarily unavailable.'],
     ['unsupported_command', 400, 'Unsupported TradeNet command.'],
     ['authentication_failed', 401, 'TradeNet login failed or requested additional verification.'],
     ['portfolio_snapshot_incomplete', 502, 'TradeNet portfolio WebSocket snapshot is not fully loaded.'],

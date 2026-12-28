@@ -190,13 +190,35 @@ export class BrokerStreamDO extends PortfolioStateDO {
       }
     };
     const form = new URLSearchParams({ q: JSON.stringify(authRequest) });
-    const response = await fetch("https://tradernet.am/api/", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: form.toString(),
-      signal: AbortSignal.timeout(12000)
-    });
-    const payload = await response.json().catch(() => null);
+    let response;
+    try {
+      response = await fetch("https://tradernet.am/api/", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: form.toString(),
+        signal: AbortSignal.timeout(12000)
+      });
+    } catch (error) {
+      const timedOut = error instanceof Error &&
+        (error.name === "TimeoutError" || error.name === "AbortError");
+      throw createTradeNetSafeError(
+        timedOut ? "login_request_timeout" : "login_request_network_error",
+        timedOut ? 504 : 502,
+        { phase: "login_request", reason: timedOut ? "timeout" : "network_error" }
+      );
+    }
+    let payload;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      if (response.ok) {
+        throw createTradeNetSafeError("login_response_invalid", 502, {
+          phase: "login_response",
+          reason: error instanceof SyntaxError ? "invalid_json" : "response_body_error"
+        });
+      }
+      payload = null;
+    }
 
     const failed = !response.ok || !payload || payload.success !== true ||
       payload.logged !== true || typeof payload.SID !== "string" ||
@@ -343,8 +365,22 @@ export class BrokerStreamDO extends PortfolioStateDO {
         if (safeError.diagnostics?.retryAfterSeconds) {
           headers.set("Retry-After", String(safeError.diagnostics.retryAfterSeconds));
         }
+        const source = error && typeof error === "object"
+          ? /** @type {Record<string, unknown>} */ (error)
+          : {};
+        const statusCode = safeError.status === 400 ? "upstream_rejected"
+          : safeError.status === 401 ? "authentication_failed"
+            : safeError.status === 403 ? "access_forbidden"
+              : safeError.status === 423 ? "login_locked"
+                : safeError.status === 429 ? "rate_limited"
+                  : safeError.status === 503 ? "upstream_service_unavailable"
+                    : safeError.status === 504 ? "api_request_timeout"
+                      : "upstream_unavailable";
+        const safeCode = error instanceof Error && error.name === "TradeNetSafeError" &&
+          typeof source.code === "string" ? source.code : statusCode;
         return new Response(JSON.stringify({
           ok: false,
+          code: safeCode,
           error: safeError.message,
           diagnostics: safeError.diagnostics || null
         }), { status: safeError.status, headers });

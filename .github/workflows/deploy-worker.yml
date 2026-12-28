@@ -136,12 +136,20 @@ jobs:
           response="$(curl --fail --silent --show-error --max-time 20 \
             --header "Authorization: Bearer ${CF_API_TOKEN}" \
             "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/workers/scripts/trading-proxy/secrets")"
-          if ! jq -e '.success == true and any(.result[]?; .name == "TENANT_INTERNAL_AUTH_SECRET" and .type == "secret_text")' <<< "$response" > /dev/null; then
-            echo "::error::TENANT_INTERNAL_AUTH_SECRET is not configured as a Worker secret. No secret value was accessed."
+          required_secrets='["TENANT_INTERNAL_AUTH_SECRET","GATEWAY_SECRET","FREEDOM_PUBLIC_KEY","FREEDOM_PRIVATE_KEY","FREEDOM_LOGIN","FREEDOM_PASSWORD"]'
+          missing="$(jq -r --argjson required "$required_secrets" '
+            if .success != true then error("Cloudflare secret metadata query failed")
+            else
+              ($required - [.result[]? | select(.type == "secret_text") | .name])[]
+            end
+          ' <<< "$response")"
+          if [[ -n "$missing" ]]; then
+            echo "::error::Required Worker secret bindings are missing: $(tr '\n' ', ' <<< "$missing")"
+            unset response CF_API_TOKEN
             exit 1
           fi
           unset response CF_API_TOKEN
-          echo "TENANT_INTERNAL_AUTH_SECRET binding is present; its value was not read."
+          echo "All required Worker secret bindings are present; no secret values were read."
 
       - name: Require successful security validation for this exact main commit
         id: require_security_success
