@@ -133,7 +133,12 @@ export function createCloudHistorySyncRuntime({
     }
     const snapshot = await pullCloudHistorySnapshot(secret, { isCurrentSession });
     if (!isCurrentSession()) return false;
-    const existing = snapshot.history ?? { brokerExecutedTrades: [], cashflows: [] };
+    // Do not create an archive-only /api/history record: its presence is also
+    // the existing Closed History migration signal on later pulls. Keep the
+    // archive local until the normal broker-history owner has established the
+    // encrypted record, then share it as an optional field alongside that data.
+    const existing = snapshot.history;
+    if (!existing) return false;
     const merged = mergeMarketHistoryArchiveEntries(existing.marketHistory ?? [], entries);
     if (JSON.stringify(existing.marketHistory ?? []) === JSON.stringify(merged)) return false;
     return enqueueCloudHistoryWrite(
