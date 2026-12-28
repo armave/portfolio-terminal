@@ -3,6 +3,14 @@
 const TRADE_NET_ERROR_CODES = Object.freeze({
   missing_secrets: { status: 503, message: "FREEDOM_LOGIN and FREEDOM_PASSWORD must be configured as Worker secrets." },
   api_secrets_missing: { status: 503, message: "Freedom API secrets are missing from this Worker environment." },
+  api_signing_failed: { status: 502, message: "The TradeNet API request could not be signed in this Worker." },
+  api_request_timeout: { status: 504, message: "TradeNet API request timed out. Retry the request later." },
+  api_request_network_error: { status: 502, message: "The TradeNet API request could not reach the provider." },
+  api_response_failed: { status: 502, message: "The TradeNet API response could not be read." },
+  login_request_timeout: { status: 504, message: "TradeNet login request timed out. Retry after the broker is reachable." },
+  login_request_network_error: { status: 502, message: "The Worker could not reach the TradeNet login service." },
+  login_response_invalid: { status: 502, message: "TradeNet returned an invalid login response." },
+  upstream_service_unavailable: { status: 503, message: "TradeNet is temporarily unavailable." },
   unsupported_command: { status: 400, message: "Unsupported TradeNet command." },
   upstream_rejected: { status: 400, message: "TradeNet rejected the request." },
   authentication_failed: { status: 401, message: "TradeNet login failed or requested additional verification." },
@@ -40,8 +48,8 @@ const TRADE_NET_STATUS_MESSAGES = Object.freeze({
   423: "TradeNet login is blocked. Contact broker support before retrying.",
   429: "TradeNet is rate limited. Retry after the indicated interval.",
   502: "TradeNet is temporarily unavailable.",
-  503: "TradeNet service is temporarily unavailable.",
-  504: "TradeNet broker report request timed out."
+  503: "TradeNet is temporarily unavailable.",
+  504: "TradeNet request timed out."
 });
 
 const SAFE_HTTP_STATUSES = new Set([400, 401, 403, 423, 429, 502, 503, 504]);
@@ -52,6 +60,11 @@ const SAFE_DIAGNOSTIC_PHASES = new Set([
   "login_http_response",
   "login_blocked_cooldown",
   "login_rate_limit_cooldown",
+  "login_request",
+  "login_response",
+  "api_signing",
+  "api_request",
+  "api_response",
   "broker_report_request",
   "broker_report_response",
   "broker_report_validation"
@@ -69,8 +82,14 @@ const SAFE_FAILED_CHECKS = new Set([
 const SAFE_RETRY_WINDOW_SOURCES = new Set(["tradenet", "not_provided"]);
 const SAFE_BROKER_REPORT_REASONS = new Set([
   "timeout", "network_error", "provider_rejected", "upstream_http_error",
-  "invalid_payload", "missing_net_assets", "invalid_net_assets",
+  "invalid_payload", "invalid_json", "response_body_error", "credentials_missing",
+  "signing_failed", "missing_net_assets", "invalid_net_assets",
   "incomplete_account_snapshot", "currency_unavailable", "non_usd_currency"
+]);
+const SAFE_REQUEST_COMMANDS = new Set([
+  "getPositionJson", "getOPQ", "getTradingLimits", "getTradesHistory",
+  "getStockQuotesJson", "getNews", "getHloc", "getUserCashFlows",
+  "getNotifyOrderJson", "getCrossRatesForDate", "getBrokerReport"
 ]);
 const MAX_RETRY_AFTER_SECONDS = 7 * 24 * 60 * 60;
 
@@ -88,6 +107,7 @@ const MAX_RETRY_AFTER_SECONDS = 7 * 24 * 60 * 60;
  * @property {boolean=} providerErrorFieldPresent
  * @property {number|string=} providerErrorCode
  * @property {string=} reason
+ * @property {string=} requestCommand
  * @property {number=} upstreamHttpStatus
  * @property {string=} retryWindowSource
  * @property {string[]=} failedChecks
@@ -137,7 +157,9 @@ export function createTradeNetUpstreamError(status, diagnostics) {
       : status === 403 ? "access_forbidden"
         : status === 423 ? "login_locked"
           : status === 429 ? "rate_limited"
-            : "upstream_unavailable";
+            : status === 503 ? "upstream_service_unavailable"
+              : status === 504 ? "api_request_timeout"
+                : "upstream_unavailable";
   return new TradeNetSafeError(code, status, diagnostics);
 }
 
@@ -190,6 +212,9 @@ export function sanitizeTradeNetDiagnostics(value) {
   }
   if (typeof source.reason === "string" && SAFE_BROKER_REPORT_REASONS.has(source.reason)) {
     safe.reason = source.reason;
+  }
+  if (typeof source.requestCommand === "string" && SAFE_REQUEST_COMMANDS.has(source.requestCommand)) {
+    safe.requestCommand = source.requestCommand;
   }
   const upstreamHttpStatus = Number(source.upstreamHttpStatus);
   if (Number.isInteger(upstreamHttpStatus) && upstreamHttpStatus >= 100 && upstreamHttpStatus <= 599) {

@@ -21,6 +21,19 @@ import {
  */
 export function createFreedomAccountRouteHandlers(dependencies, streamRoutes) {
   const { getBrokerStreamStub } = dependencies;
+  const tradeNetFailureResponse = (error, corsHeaders) => {
+    const safeError = getTradeNetErrorResponse(error, 502);
+    const headers = new Headers(corsHeaders);
+    headers.set("Cache-Control", "no-store");
+    const retryAfterSeconds = safeError.diagnostics?.retryAfterSeconds;
+    if (retryAfterSeconds) headers.set("Retry-After", String(retryAfterSeconds));
+    return new Response(JSON.stringify({
+      ok: false,
+      error: safeError.message,
+      ...(safeError.diagnostics ? { diagnostics: safeError.diagnostics } : {})
+    }), { status: safeError.status, headers });
+  };
+
   const { ensureFreedomTradeNetSession, diagnoseFreedomEventStream, invalidateFreedomDiagnosticSession, createTradeNetRouteError } = streamRoutes;
 
   /**
@@ -39,13 +52,17 @@ export function createFreedomAccountRouteHandlers(dependencies, streamRoutes) {
                 if (request.method !== "GET") {
                     return jsonError("Freedom test only supports GET.", 405, corsHeaders);
                 }
-                await requestTradeNet(env);
-                // Never expose account positions or balances in a connectivity probe.
-                return new Response(JSON.stringify({
-                    ok: true,
-                    provider: "Freedom TradeNet",
-                    message: "Authenticated read-only request succeeded."
-                }), { headers: corsHeaders });
+                try {
+                    await requestTradeNet(env);
+                    // Never expose account positions or balances in a connectivity probe.
+                    return new Response(JSON.stringify({
+                        ok: true,
+                        provider: "Freedom TradeNet",
+                        message: "Authenticated read-only request succeeded."
+                    }), { headers: corsHeaders });
+                } catch (error) {
+                    return tradeNetFailureResponse(error, corsHeaders);
+                }
             }
 
             // Authenticated read-only TradeNet WebSocket orders snapshot.
@@ -97,7 +114,7 @@ export function createFreedomAccountRouteHandlers(dependencies, streamRoutes) {
                         await invalidateFreedomDiagnosticSession(env, routeError.freedomDiagnosticSid);
                     }
                     const upstreamStatus = Number(routeError.status);
-                    const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
+                    const status = [400, 401, 403, 423, 429, 502, 503, 504].includes(upstreamStatus) ? upstreamStatus : 502;
                     const headers = new Headers(corsHeaders);
                     headers.set("Cache-Control", "no-store");
                     const safeError = getTradeNetErrorResponse(routeError, status);
@@ -117,20 +134,19 @@ export function createFreedomAccountRouteHandlers(dependencies, streamRoutes) {
                 if (request.method !== "GET") {
                     return jsonError("Freedom positions only supports GET.", 405, corsHeaders);
                 }
-                const rawData = await requestTradeNet(env, "getPositionJson");
-                let data;
                 try {
-                    data = sanitizeFreedomPositions(rawData);
+                    const rawData = await requestTradeNet(env, "getPositionJson");
+                    const data = sanitizeFreedomPositions(rawData);
+                    // Keep the gateway envelope shallow: the frontend normalizer expects
+                    // data.result.ps, not data.data.result.ps.
+                    return new Response(JSON.stringify({
+                        ok: true,
+                        provider: "Freedom TradeNet",
+                        data: data.data
+                    }), { headers: corsHeaders });
                 } catch (error) {
-                    return jsonError(getTradeNetErrorResponse(error).message, 502, corsHeaders);
+                    return tradeNetFailureResponse(error, corsHeaders);
                 }
-                // Keep the gateway envelope shallow: the frontend normalizer expects
-                // data.result.ps, not data.data.result.ps.
-                return new Response(JSON.stringify({
-                    ok: true,
-                    provider: "Freedom TradeNet",
-                    data: data.data
-                }), { headers: corsHeaders });
             }
 
             // Stored broker-reported Net Assets history is available only to administrators.
@@ -190,7 +206,11 @@ export function createFreedomAccountRouteHandlers(dependencies, streamRoutes) {
                     return jsonError("Provide one valid report date in YYYY-MM-DD format.", 400, corsHeaders);
                 }
                 if (!env.FREEDOM_PUBLIC_KEY || !env.FREEDOM_PRIVATE_KEY) {
-                    return jsonError("Freedom broker-report credentials are not configured in the Worker.", 503, corsHeaders);
+                    return tradeNetFailureResponse(createTradeNetSafeError("api_secrets_missing", 503, {
+                        phase: "api_signing",
+                        reason: "credentials_missing",
+                        requestCommand: "getBrokerReport"
+                    }), corsHeaders);
                 }
 
                 // Keep every browser backfill result in the same durable v3 history
@@ -281,12 +301,16 @@ export function createFreedomAccountRouteHandlers(dependencies, streamRoutes) {
                         sort: 0
                     }
                     : { sort: 0 };
-                const data = await requestTradeNet(env, "getTradesHistory", params);
-                return new Response(JSON.stringify({
-                    ok: true,
-                    provider: "Freedom TradeNet",
-                    data
-                }), { headers: corsHeaders });
+                try {
+                    const data = await requestTradeNet(env, "getTradesHistory", params);
+                    return new Response(JSON.stringify({
+                        ok: true,
+                        provider: "Freedom TradeNet",
+                        data
+                    }), { headers: corsHeaders });
+                } catch (error) {
+                    return tradeNetFailureResponse(error, corsHeaders);
+                }
             }
 
             // Read-only current active orders. The command and active_only filter are fixed
@@ -296,18 +320,17 @@ export function createFreedomAccountRouteHandlers(dependencies, streamRoutes) {
                 if (request.method !== "GET") {
                     return jsonError("Freedom orders only supports GET.", 405, corsHeaders);
                 }
-                const rawData = await requestTradeNet(env, "getNotifyOrderJson", { active_only: 1 });
-                let data;
                 try {
-                    data = sanitizeFreedomActiveOrders(rawData);
+                    const rawData = await requestTradeNet(env, "getNotifyOrderJson", { active_only: 1 });
+                    const data = sanitizeFreedomActiveOrders(rawData);
+                    return new Response(JSON.stringify({
+                        ok: true,
+                        provider: "Freedom TradeNet",
+                        data
+                    }), { headers: corsHeaders });
                 } catch (error) {
-                    return jsonError(getTradeNetErrorResponse(error).message, 502, corsHeaders);
+                    return tradeNetFailureResponse(error, corsHeaders);
                 }
-                return new Response(JSON.stringify({
-                    ok: true,
-                    provider: "Freedom TradeNet",
-                    data
-                }), { headers: corsHeaders });
             }
 
             // Read-only Freedom cashflow history. The command and date filter shape
@@ -331,7 +354,7 @@ export function createFreedomAccountRouteHandlers(dependencies, streamRoutes) {
                         data
                     }), { headers: corsHeaders });
                 } catch (error) {
-                    return jsonError(getTradeNetErrorResponse(error).message, 502, corsHeaders);
+                    return tradeNetFailureResponse(error, corsHeaders);
                 }
             }
 
