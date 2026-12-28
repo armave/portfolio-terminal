@@ -157,6 +157,16 @@ describe('shared TradeNet login classification', () => {
       providerErrorCategory: 'verification_required',
       verificationChallengeIndicated: true
     });
+
+    const otp = classifyTradeNetLoginPayloadFailure(200, {
+      success: false,
+      logged: false,
+      error: 'OTP code required'
+    });
+    expect(otp.diagnostics).toMatchObject({
+      providerErrorCategory: 'verification_required',
+      verificationChallengeIndicated: true
+    });
   });
 
   it('classifies invalid credentials while keeping the provider message private', () => {
