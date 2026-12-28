@@ -103,6 +103,71 @@ describe("Freedom stream upstream proxy", () => {
     });
   });
 
+
+  it("maps legacy broker-session HTTP statuses to their safe error codes", async () => {
+    const cases = [
+      [400, "upstream_rejected"],
+      [401, "authentication_failed"],
+      [403, "access_forbidden"],
+      [423, "login_locked"],
+      [429, "rate_limited"],
+      [503, "upstream_service_unavailable"],
+      [504, "api_request_timeout"],
+      [502, "upstream_unavailable"]
+    ];
+    for (const [status, code] of cases) {
+      const stub = {
+        fetch: vi.fn(async () => new Response(JSON.stringify({
+          ok: false,
+          error: "provider-private-sentinel",
+          diagnostics: { phase: "login_blocked_cooldown", retryAfterSeconds: 17 }
+        }), { status }))
+      };
+      const proxy = createFreedomStreamProxy({
+        getBrokerStreamStub: vi.fn(() => stub),
+        ensureBrokerStreamCooldownMigrated: vi.fn(async () => null),
+        fetchWithTimeout: vi.fn(),
+        logServerDiagnostic: vi.fn()
+      });
+      const response = await proxy.ensureFreedomTradeNetSession(productionEnv, {});
+      expect(response?.status).toBe(status);
+      const payload = await response?.json();
+      expect(payload).toMatchObject({ ok: false, code });
+      expect(JSON.stringify(payload)).not.toContain("provider-private-sentinel");
+    }
+  });
+
+  it("maps legacy one-shot session failures to their safe error codes", async () => {
+    const cases = [
+      [400, "upstream_rejected"],
+      [401, "authentication_failed"],
+      [403, "access_forbidden"],
+      [423, "login_locked"],
+      [429, "rate_limited"],
+      [503, "upstream_service_unavailable"],
+      [504, "api_request_timeout"],
+      [502, "upstream_unavailable"]
+    ];
+    for (const [status, code] of cases) {
+      const stub = {
+        fetch: vi.fn(async () => new Response(JSON.stringify({
+          ok: false,
+          error: "provider-private-sentinel",
+          diagnostics: { phase: "login_blocked_cooldown", retryAfterSeconds: 17 }
+        }), { status }))
+      };
+      const proxy = createFreedomStreamProxy({
+        getBrokerStreamStub: vi.fn(() => stub),
+        ensureBrokerStreamCooldownMigrated: vi.fn(async () => null),
+        fetchWithTimeout: vi.fn(),
+        logServerDiagnostic: vi.fn()
+      });
+      await expect(proxy.diagnoseFreedomEventStream(
+        productionEnv, "portfolio", false, undefined, undefined, 0, {}
+      )).rejects.toMatchObject({ status, code });
+    }
+  });
+
   it("collects a confirmed authenticated portfolio event and closes the socket", async () => {
     const h = createHarness({ onSend: (_packet, socket) => {
       queueMicrotask(() => socket.emit("message", { data: JSON.stringify(userData) }));
