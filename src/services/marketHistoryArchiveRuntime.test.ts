@@ -42,7 +42,6 @@ function marketResult(range: { startAt: number; endAt: number }, receivedAt = Da
 }
 
 function savedEntry(): MarketHistoryArchiveEntry {
-  const observationAt = endAt - 60_000;
   return createMarketHistoryArchiveEntry(marketResult({
     startAt,
     endAt
@@ -59,11 +58,14 @@ function harness(options: {
 } = {}) {
   const loadLocalArchive = vi.fn(async () => options.local ?? []);
   const saveLocalArchive = vi.fn(async (_entries: readonly MarketHistoryArchiveEntry[]) => true);
-  const pullCloudArchive = vi.fn(async () => {
+  const pullCloudArchive = vi.fn(async (_options: { isCurrentSession: () => boolean }) => {
     if (options.pullError) throw new Error('cloud unavailable');
     return options.cloud ?? [];
   });
-  const pushCloudArchive = vi.fn(async () => true);
+  const pushCloudArchive = vi.fn(async (
+    _entries: readonly MarketHistoryArchiveEntry[],
+    _options: { isCurrentSession: () => boolean }
+  ) => true);
   const fetchDailyHistory = vi.fn((next: MarketHistoryRequest) =>
     options.fetch ? options.fetch(next) : Promise.resolve(marketResult(next))
   );
