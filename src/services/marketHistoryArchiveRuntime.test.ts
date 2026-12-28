@@ -98,7 +98,7 @@ describe('market history archive runtime', () => {
     }
     expect(h.saveLocalArchive).toHaveBeenCalledTimes(1);
     expect(h.pushCloudArchive).toHaveBeenCalledTimes(1);
-    expect(h.pushCloudArchive.mock.calls[0][0][0].coverageRanges[0].startAt).toBe(startAt);
+    expect(h.pushCloudArchive.mock.calls[0]?.[0]?.[0]?.coverageRanges[0]?.startAt).toBe(startAt);
     expect(loaded).toMatchObject({ provider: 'FINNHUB', quality: 'complete', interval: '1D' });
   });
 
