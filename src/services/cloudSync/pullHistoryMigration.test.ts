@@ -101,4 +101,29 @@ describe('legacy cloud history migration', () => {
     expect(runtime.pullCloudHistorySnapshotForMigration).toHaveBeenCalledWith('secret');
     expect(runtime.pushCloudHistory).toHaveBeenCalled();
   });
+
+it('defers embedded history when a dedicated cloud history record already exists', async () => {
+    const test = setup({ brokerExecutedTrades: [{ id: 'trade-1' }], cashflows: [] }, {
+      historyResponse: new Response(null, { status: 200, headers: { ETag: '"8"' } })
+    });
+    const result = await migrateLegacyCloudHistory(test.input);
+    expect(result).toEqual({ stale: false, mergedLocalData: false, historyMigrationDeferred: true });
+    expect(test.sharedState.legacyHistoryPreservationPending).toEqual({
+      secret: 'secret',
+      history: { brokerExecutedTrades: [{ id: 'trade-1' }], cashflows: [] }
+    });
+    expect(test.historyRuntime.pushCloudHistory).not.toHaveBeenCalled();
+    expect(test.input.state).not.toHaveProperty('brokerExecutedTrades');
+  });
+
+  it('stops migration before mutating the payload when the session changes during metadata lookup', async () => {
+    const state = { brokerExecutedTrades: [{ id: 'trade-1' }], cashflows: [] };
+    const test = setup(state);
+    test.input.isCurrentSession = () => false;
+    const result = await migrateLegacyCloudHistory(test.input);
+    expect(result).toEqual({ stale: true, mergedLocalData: false, historyMigrationDeferred: false });
+    expect(state).toHaveProperty('brokerExecutedTrades');
+    expect(state).toHaveProperty('cashflows');
+    expect(test.historyRuntime.pushCloudHistory).not.toHaveBeenCalled();
+  });
 });

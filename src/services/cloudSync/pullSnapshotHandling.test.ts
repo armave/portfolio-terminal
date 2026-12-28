@@ -93,4 +93,45 @@ describe('cloud pull snapshot routing', () => {
     expect(sharedState.cloudStateConflictSecret).toBe('secret');
     expect(reportResult).toHaveBeenCalledWith(false);
   });
+
+it('accepts a cached snapshot after both its revision and local fingerprint match', async () => {
+    const sharedState = createCloudWorkspaceSyncState();
+    const recordPulledRevision = vi.fn();
+    const notifySnapshotApplied = vi.fn();
+    const reportResult = vi.fn();
+    const status = vi.fn();
+    const digestCloudSnapshot = vi.fn(async () => 'fingerprint');
+    const result = await tryUnchangedStartupSnapshot({
+      handlers: {
+        state: { balance: 10 }, skipUnchangedSnapshotOnStartup: true,
+        cloudAuthoritative: true, onStatusChange: status
+      },
+      currentSecret: 'secret', sharedState,
+      snapshotCache: {
+        readAcceptedCloudSnapshotCache: async () => ({
+          version: 1, revision: 7, fingerprint: 'fingerprint', credentialFingerprint: 'credential'
+        }),
+        digestCloudSnapshot
+      },
+      transport: {
+        fetchWithSnapshotProbeTimeout: async () => new Response(null, {
+          status: 200, headers: { ETag: '"7"' }
+        }),
+        apiUrl: (path) => 'https://example.test' + path,
+        authHeaders: () => ({}),
+        readCloudRevision: (headers) => Number(headers?.get('ETag')?.replaceAll('"', ''))
+      },
+      revisionCoordinator: { recordPulledRevision },
+      prepareCloudStateSnapshotForSync: (value) => value && typeof value === 'object' ? { ...value } : {},
+      isCurrentSession: () => true, notifySnapshotApplied, reportResult
+    });
+    expect(result).toEqual({ status: 'accepted', state: { balance: 10 } });
+    expect(digestCloudSnapshot).toHaveBeenCalledTimes(2);
+    expect(recordPulledRevision).toHaveBeenCalledWith(7);
+    expect(sharedState.cloudStateBaseSnapshots.get('secret')).toEqual({ balance: 10 });
+    expect(sharedState.cloudStatePushFingerprints.has('secret')).toBe(true);
+    expect(status).toHaveBeenCalledWith('synced');
+    expect(notifySnapshotApplied).toHaveBeenCalledTimes(1);
+    expect(reportResult).toHaveBeenCalledWith(true);
+  });
 });

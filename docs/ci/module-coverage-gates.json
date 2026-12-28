@@ -1157,6 +1157,104 @@
         "workflowRunId": 52114969055,
         "capturedAt": "2026-12-27T13:24:03Z"
       }
+    },
+    "src/services/cloudSync/pullCommitFinalization.ts": {
+      "baseline": {
+        "lines": 0,
+        "statements": 0,
+        "functions": 0,
+        "branches": 0
+      },
+      "minimum": {
+        "lines": 0,
+        "statements": 0,
+        "functions": 0,
+        "branches": 0
+      }
+    },
+    "src/services/cloudSync/pullFailureHandling.ts": {
+      "baseline": {
+        "lines": 0,
+        "statements": 0,
+        "functions": 0,
+        "branches": 0
+      },
+      "minimum": {
+        "lines": 0,
+        "statements": 0,
+        "functions": 0,
+        "branches": 0
+      }
+    },
+    "src/services/cloudSync/pullHistoryMigration.ts": {
+      "baseline": {
+        "lines": 0,
+        "statements": 0,
+        "functions": 0,
+        "branches": 0
+      },
+      "minimum": {
+        "lines": 0,
+        "statements": 0,
+        "functions": 0,
+        "branches": 0
+      }
+    },
+    "src/services/cloudSync/pullPayloadHydration.ts": {
+      "baseline": {
+        "lines": 0,
+        "statements": 0,
+        "functions": 0,
+        "branches": 0
+      },
+      "minimum": {
+        "lines": 0,
+        "statements": 0,
+        "functions": 0,
+        "branches": 0
+      }
+    },
+    "src/services/cloudSync/pullReconciliation.ts": {
+      "baseline": {
+        "lines": 0,
+        "statements": 0,
+        "functions": 0,
+        "branches": 0
+      },
+      "minimum": {
+        "lines": 0,
+        "statements": 0,
+        "functions": 0,
+        "branches": 0
+      }
+    },
+    "src/services/cloudSync/pullSnapshotHandling.ts": {
+      "baseline": {
+        "lines": 0,
+        "statements": 0,
+        "functions": 0,
+        "branches": 0
+      },
+      "minimum": {
+        "lines": 0,
+        "statements": 0,
+        "functions": 0,
+        "branches": 0
+      }
+    },
+    "src/services/cloudSync/sharedState.ts": {
+      "baseline": {
+        "lines": 0,
+        "statements": 0,
+        "functions": 0,
+        "branches": 0
+      },
+      "minimum": {
+        "lines": 0,
+        "statements": 0,
+        "functions": 0,
+        "branches": 0
+      }
     }
   }
 }
