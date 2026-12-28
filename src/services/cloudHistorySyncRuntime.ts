@@ -1,7 +1,9 @@
 import { normalizeCloudHistoryPayload } from './cloudPayloadValidation';
 import { logSafeDiagnostic } from './safeDiagnostics';
+import { isMarketHistoryArchiveEntryList, mergeMarketHistoryArchiveEntries, type MarketHistoryArchiveEntry } from './marketHistoryArchive';
 
-type CloudHistory = { brokerExecutedTrades: unknown[]; cashflows: unknown[] };
+type CloudHistory = { brokerExecutedTrades: unknown[]; cashflows: unknown[]; marketHistory?: MarketHistoryArchiveEntry[] };
+type CloudHistoryInput = { brokerExecutedTrades?: unknown[]; cashflows?: unknown[]; marketHistory?: readonly MarketHistoryArchiveEntry[] };
 type CloudHistorySnapshot = {
   history: CloudHistory | null;
   serializedHistory?: string;
@@ -62,7 +64,7 @@ export function createCloudHistorySyncRuntime({
   }
 
   function enqueueCloudHistoryWrite(
-    history: { brokerExecutedTrades?: unknown[]; cashflows?: unknown[] },
+    history: CloudHistoryInput,
     secret: string,
     knownRevision: number | undefined,
     force: boolean,
@@ -76,26 +78,36 @@ export function createCloudHistorySyncRuntime({
     return operation;
   }
 
-  function pushCloudHistory(
-    history: { brokerExecutedTrades?: unknown[]; cashflows?: unknown[] },
+  async function pushCloudHistory(
+    history: CloudHistoryInput,
     secret = getActiveGatewaySecret(),
     knownRevision?: number,
     options: CloudHistoryPushOptions = {}
   ): Promise<boolean> {
-    const normalizedHistory = {
+    const isCurrentSession = options.isCurrentSession || (() => true);
+    if (!secret || !isCurrentSession()) return false;
+    let cached = cloudHistorySnapshotCache.get(secret);
+    if (!cached) {
+      await pullCloudHistorySnapshot(secret, { isCurrentSession });
+      if (!isCurrentSession()) return false;
+      cached = cloudHistorySnapshotCache.get(secret);
+    }
+    const marketHistory = Array.isArray(history.marketHistory)
+      ? mergeMarketHistoryArchiveEntries(cached?.history?.marketHistory ?? [], history.marketHistory)
+      : cached?.history?.marketHistory;
+    const normalizedHistory: CloudHistory = {
       brokerExecutedTrades: Array.isArray(history.brokerExecutedTrades) ? history.brokerExecutedTrades : [],
-      cashflows: Array.isArray(history.cashflows) ? history.cashflows : []
+      cashflows: Array.isArray(history.cashflows) ? history.cashflows : [],
+      ...(marketHistory !== undefined ? { marketHistory } : {})
     };
-    if (options.isCurrentSession && !options.isCurrentSession()) return Promise.resolve(false);
-    const serializedHistory = secret ? JSON.stringify(normalizedHistory) : undefined;
-    const cached = secret ? cloudHistorySnapshotCache.get(secret) : undefined;
+    const serializedHistory = JSON.stringify(normalizedHistory);
     if (
       !options.force &&
       cached?.history &&
       !cached.requiresEncryptionUpgrade &&
       cached.serializedHistory === serializedHistory
     ) {
-      return Promise.resolve(false);
+      return false;
     }
     const revision = isUsableRevision(knownRevision) ? knownRevision : cached?.revision;
     return enqueueCloudHistoryWrite(
@@ -103,9 +115,43 @@ export function createCloudHistorySyncRuntime({
       secret,
       revision,
       options.force === true,
-      options.isCurrentSession || (() => true),
+      isCurrentSession,
       serializedHistory
     );
+  }
+
+  async function pushMarketHistoryArchive(
+    entries: readonly MarketHistoryArchiveEntry[],
+    secret = getActiveGatewaySecret(),
+    options: CloudHistoryPushOptions = {}
+  ): Promise<boolean> {
+    const isCurrentSession = options.isCurrentSession || (() => true);
+    if (!secret || !isCurrentSession()) return false;
+    if (!isMarketHistoryArchiveEntryList(entries)) {
+      throw new TypeError('Refusing to sync an invalid market history archive.');
+    }
+    const snapshot = await pullCloudHistorySnapshot(secret, { isCurrentSession });
+    if (!isCurrentSession()) return false;
+    const existing = snapshot.history ?? { brokerExecutedTrades: [], cashflows: [] };
+    const merged = mergeMarketHistoryArchiveEntries(existing.marketHistory ?? [], entries);
+    if (JSON.stringify(existing.marketHistory ?? []) === JSON.stringify(merged)) return false;
+    return enqueueCloudHistoryWrite(
+      { ...existing, marketHistory: merged },
+      secret,
+      snapshot.revision,
+      true,
+      isCurrentSession
+    );
+  }
+
+  async function pullMarketHistoryArchive(
+    secret = getActiveGatewaySecret(),
+    options: CloudHistoryPullOptions = {}
+  ): Promise<MarketHistoryArchiveEntry[]> {
+    if (!secret) return [];
+    const snapshot = await pullCloudHistorySnapshot(secret, options);
+    if (options.isCurrentSession && !options.isCurrentSession()) return [];
+    return snapshot.history?.marketHistory ?? [];
   }
 
   function clearCloudHistory(
@@ -113,7 +159,7 @@ export function createCloudHistorySyncRuntime({
     options: Pick<CloudHistoryPullOptions, 'isCurrentSession'> = {}
   ): Promise<boolean> {
     return enqueueCloudHistoryWrite(
-      { brokerExecutedTrades: [], cashflows: [] },
+      { brokerExecutedTrades: [], cashflows: [], marketHistory: [] },
       secret,
       undefined,
       true,
@@ -131,8 +177,14 @@ export function createCloudHistorySyncRuntime({
   ): Promise<boolean> {
     const brokerExecutedTrades = Array.isArray(history.brokerExecutedTrades) ? history.brokerExecutedTrades : [];
     const cashflows = Array.isArray(history.cashflows) ? history.cashflows : [];
-    if (!isCurrentSession() || !secret || (!force && !brokerExecutedTrades.length && !cashflows.length)) return false;
-    const plaintext = serializedHistory ?? JSON.stringify({ brokerExecutedTrades, cashflows });
+    const marketHistory = Array.isArray(history.marketHistory) ? [...history.marketHistory] : undefined;
+    if (!isCurrentSession() || !secret || (!force && !brokerExecutedTrades.length && !cashflows.length && !marketHistory?.length)) return false;
+    const normalizedHistory: CloudHistory = {
+      brokerExecutedTrades,
+      cashflows,
+      ...(marketHistory !== undefined ? { marketHistory } : {})
+    };
+    const plaintext = serializedHistory ?? JSON.stringify(normalizedHistory);
     const fingerprint = JSON.stringify([secret, plaintext]);
     // Compare serialized content, not object identity: callers often rebuild rows
     // during reconciliation even when the accepted cloud history did not change.
@@ -164,7 +216,7 @@ export function createCloudHistorySyncRuntime({
 
     const savedRevision = readCloudRevision(response.headers) ?? revision + 1;
     rememberCloudHistorySnapshot(secret, {
-      history: { brokerExecutedTrades, cashflows },
+      history: normalizedHistory,
       serializedHistory: plaintext,
       revision: savedRevision
     });
