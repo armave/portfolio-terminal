@@ -88,7 +88,7 @@ export function createCloudHistorySyncRuntime({
     const isCurrentSession = options.isCurrentSession || (() => true);
     if (!secret || !isCurrentSession()) return false;
     let cached = cloudHistorySnapshotCache.get(secret);
-    if (!cached && !isUsableRevision(knownRevision)) {
+    if (!cached && !isUsableRevision(knownRevision) && Array.isArray(history.marketHistory)) {
       await pullCloudHistorySnapshot(secret, { isCurrentSession });
       if (!isCurrentSession()) return false;
       cached = cloudHistorySnapshotCache.get(secret);
@@ -165,16 +165,29 @@ export function createCloudHistorySyncRuntime({
     return snapshot.history?.marketHistory ?? [];
   }
 
-  function clearCloudHistory(
+  async function clearCloudHistory(
     secret = getActiveGatewaySecret(),
     options: Pick<CloudHistoryPullOptions, 'isCurrentSession'> = {}
   ): Promise<boolean> {
+    const isCurrentSession = options.isCurrentSession || (() => true);
+    if (!secret || !isCurrentSession()) return false;
+    // Clearing broker history must not erase the separate archived market
+    // series. Revalidate the cloud revision first so a reset cannot overwrite
+    // a newer device's archive with a stale in-memory copy.
+    const snapshot = await pullCloudHistorySnapshot(secret, { isCurrentSession });
+    if (!isCurrentSession()) return false;
     return enqueueCloudHistoryWrite(
-      { brokerExecutedTrades: [], cashflows: [], marketHistory: [] },
+      {
+        brokerExecutedTrades: [],
+        cashflows: [],
+        ...(snapshot.history?.marketHistory !== undefined
+          ? { marketHistory: snapshot.history.marketHistory }
+          : {})
+      },
       secret,
-      undefined,
+      snapshot.revision,
       true,
-      options.isCurrentSession || (() => true)
+      isCurrentSession
     );
   }
 
