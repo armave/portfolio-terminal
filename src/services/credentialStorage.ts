@@ -4,6 +4,8 @@ const STORAGE_KEY_GW_AUTH_ENCRYPTED = 'gateway_secret_encrypted_v1';
 const GW_KEY_DB = 'portfolio-terminal-secure-storage';
 const GW_KEY_STORE = 'keys';
 const GW_KEY_ID = 'gateway-secret-aes-key';
+const MARKET_HISTORY_ARCHIVE_KEY_ID = 'market-history-archive-aes-key';
+const MAX_DEVICE_LOCAL_PAYLOAD_CHARS = 20 * 1024 * 1024;
 const INDEXED_DB_OPERATION_TIMEOUT_MS = 2_000;
 
 let pendingSecretPersistence: Promise<boolean> = Promise.resolve(true);
@@ -92,10 +94,14 @@ function openSecureKeyDatabase(): Promise<IDBDatabase> {
   });
 }
 
-async function getOrCreateDeviceKey(db: IDBDatabase, createIfMissing = true): Promise<CryptoKey> {
+async function getOrCreateDeviceKey(
+  db: IDBDatabase,
+  createIfMissing = true,
+  keyId = GW_KEY_ID
+): Promise<CryptoKey> {
   const existing = await new Promise<CryptoKey | undefined>((resolve, reject) => {
     const transaction = db.transaction(GW_KEY_STORE, 'readonly');
-    const request = transaction.objectStore(GW_KEY_STORE).get(GW_KEY_ID);
+    const request = transaction.objectStore(GW_KEY_STORE).get(keyId);
     let key: CryptoKey | undefined;
     let settled = false;
     const timeout = setTimeout(() => {
@@ -131,7 +137,7 @@ async function getOrCreateDeviceKey(db: IDBDatabase, createIfMissing = true): Pr
   const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(GW_KEY_STORE, 'readwrite');
-    tx.objectStore(GW_KEY_STORE).put(key, GW_KEY_ID);
+    tx.objectStore(GW_KEY_STORE).put(key, keyId);
     let settled = false;
     const timeout = setTimeout(() => {
       if (settled) return;
@@ -155,6 +161,100 @@ async function getOrCreateDeviceKey(db: IDBDatabase, createIfMissing = true): Pr
     tx.onabort = () => finish(tx.error || new Error('Secure key storage transaction aborted'));
   });
   return key;
+}
+
+
+function localPayloadAdditionalData(context: string): Uint8Array {
+  if (typeof context !== 'string' || !context.trim() || context.length > 512) {
+    throw new TypeError('A bounded local encryption context is required.');
+  }
+  return new TextEncoder().encode('portfolio-device-local-v1:' + context);
+}
+
+/**
+ * Encrypts account-scoped cache data with a dedicated non-extractable device
+ * key. AES-GCM additional authenticated data binds ciphertext to its owner and
+ * purpose; the key is never derived from a Gateway or bootstrap credential.
+ */
+export async function encryptDeviceLocalPayload(
+  plaintext: string,
+  context: string
+): Promise<string> {
+  if (typeof plaintext !== 'string' || plaintext.length > MAX_DEVICE_LOCAL_PAYLOAD_CHARS) {
+    throw new RangeError('Local encrypted payload exceeds its size limit.');
+  }
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) throw new Error('Secure local encryption is unavailable in this browser.');
+  const additionalData = localPayloadAdditionalData(context);
+  const db = await openSecureKeyDatabase();
+  try {
+    const key = await getOrCreateDeviceKey(db, true, MARKET_HISTORY_ARCHIVE_KEY_ID);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ciphertext = await subtle.encrypt(
+      { name: 'AES-GCM', iv, additionalData, tagLength: 128 },
+      key,
+      new TextEncoder().encode(plaintext)
+    );
+    return JSON.stringify({
+      version: 1,
+      iv: Array.from(iv),
+      data: Array.from(new Uint8Array(ciphertext))
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** Decrypts only when the expected account/record context authenticates. */
+export async function decryptDeviceLocalPayload(
+  envelope: string,
+  context: string
+): Promise<string> {
+  if (typeof envelope !== 'string' || envelope.length > MAX_DEVICE_LOCAL_PAYLOAD_CHARS * 4) {
+    throw new TypeError('Encrypted local payload is malformed or oversized.');
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(envelope);
+  } catch {
+    throw new Error('Encrypted local payload envelope is malformed.');
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Encrypted local payload envelope is malformed.');
+  }
+  const record = value as Record<string, unknown>;
+  const isByteArray = (candidate: unknown, expectedLength?: number): candidate is number[] =>
+    Array.isArray(candidate) &&
+    (expectedLength === undefined || candidate.length === expectedLength) &&
+    candidate.every(byte => Number.isInteger(byte) && byte >= 0 && byte <= 255);
+  if (record.version !== 1 || !isByteArray(record.iv, 12) ||
+      !isByteArray(record.data) || record.data.length < 16) {
+    throw new Error('Encrypted local payload envelope is invalid.');
+  }
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) throw new Error('Secure local decryption is unavailable in this browser.');
+  const additionalData = localPayloadAdditionalData(context);
+  const db = await openSecureKeyDatabase();
+  try {
+    const key = await getOrCreateDeviceKey(db, false, MARKET_HISTORY_ARCHIVE_KEY_ID);
+    try {
+      const plaintext = await subtle.decrypt(
+        {
+          name: 'AES-GCM',
+          iv: new Uint8Array(record.iv),
+          additionalData,
+          tagLength: 128
+        },
+        key,
+        new Uint8Array(record.data)
+      );
+      return new TextDecoder('utf-8', { fatal: true }).decode(plaintext);
+    } catch {
+      throw new Error('Encrypted local payload could not be authenticated for this device and account.');
+    }
+  } finally {
+    db.close();
+  }
 }
 
 async function persistEncryptedGatewaySecret(secret: string): Promise<void> {
