@@ -87,7 +87,7 @@ export function createCloudHistorySyncRuntime({
   }
 
   function pushCloudHistory(
-    history: { brokerExecutedTrades?: unknown[]; cashflows?: unknown[] },
+    history: CloudHistoryInput,
     secret = getActiveGatewaySecret(),
     knownRevision?: number,
     options: CloudHistoryPushOptions = {}
