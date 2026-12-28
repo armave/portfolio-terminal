@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { createFreedomStreamProxy } from "./freedomStreamProxy.js";
+import { TRADE_NET_UPSTREAM_TIMEOUT_MS } from "../src/services/tradeNetTimeouts.js";
 
 vi.mock("./tradenetWs.js", () => ({
   createTradeNetWebSocketHandshakeError: status => Object.assign(new Error("handshake rejected"), { status }),
@@ -312,6 +313,7 @@ describe("Freedom stream upstream proxy", () => {
     expect(dependencies.fetchWithTimeout).toHaveBeenCalledOnce();
     expect(dependencies.fetchWithTimeout.mock.calls[0][0]).toBe("https://tradernet.am/api/");
     expect(dependencies.fetchWithTimeout.mock.calls[0][1].method).toBe("POST");
+    expect(dependencies.fetchWithTimeout.mock.calls[0][2]).toBe(TRADE_NET_UPSTREAM_TIMEOUT_MS);
   });
 
   it("rejects direct login without test credentials and classifies malformed login responses", async () => {
