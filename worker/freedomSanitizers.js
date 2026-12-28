@@ -310,11 +310,15 @@ export function sanitizeFreedomBrokerReportNetAssets(response, reportDate, recei
     // Prefer a net-assets-specific currency when supplied, then the documented
     // account base currency, before legacy account-level currency aliases.
     const plainAccountInfoData = asRecord(report.plainAccountInfoData);
-    const currencyValue = account.net_assets_currency ??
-        plainAccountInfoData.base_currency ??
-        account.currency ??
-        account.curr;
-    const explicitCurrency = typeof currencyValue === "string" ? currencyValue.trim().toUpperCase() : "";
+    const explicitCurrencyValue = [
+        account.net_assets_currency,
+        plainAccountInfoData.base_currency,
+        account.currency,
+        account.curr
+    ].find(value => typeof value === "string" && value.trim() !== "");
+    const explicitCurrency = typeof explicitCurrencyValue === "string"
+        ? explicitCurrencyValue.trim().toUpperCase()
+        : "";
     const balanceCurrencies = [...new Set(accountRows
         .map(row => {
             if (row === null || typeof row !== "object" || Array.isArray(row)) return "";
