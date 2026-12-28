@@ -1,7 +1,17 @@
 import { normalizeCloudHistoryPayload } from './cloudPayloadValidation';
 import { logSafeDiagnostic } from './safeDiagnostics';
 
-type CloudHistory = { brokerExecutedTrades: unknown[]; cashflows: unknown[] };
+type CloudHistory = {
+  brokerExecutedTrades: unknown[];
+  cashflows: unknown[];
+  /** Read-only compatibility marker; new writes never create archive-only records. */
+  marketHistoryOnly?: boolean;
+};
+type CloudHistoryInput = {
+  brokerExecutedTrades?: unknown[];
+  cashflows?: unknown[];
+  marketHistoryOnly?: boolean;
+};
 type CloudHistorySnapshot = {
   history: CloudHistory | null;
   serializedHistory?: string;
@@ -62,7 +72,7 @@ export function createCloudHistorySyncRuntime({
   }
 
   function enqueueCloudHistoryWrite(
-    history: { brokerExecutedTrades?: unknown[]; cashflows?: unknown[] },
+    history: CloudHistoryInput,
     secret: string,
     knownRevision: number | undefined,
     force: boolean,
@@ -82,9 +92,10 @@ export function createCloudHistorySyncRuntime({
     knownRevision?: number,
     options: CloudHistoryPushOptions = {}
   ): Promise<boolean> {
-    const normalizedHistory = {
+    const normalizedHistory: CloudHistory = {
       brokerExecutedTrades: Array.isArray(history.brokerExecutedTrades) ? history.brokerExecutedTrades : [],
-      cashflows: Array.isArray(history.cashflows) ? history.cashflows : []
+      cashflows: Array.isArray(history.cashflows) ? history.cashflows : [],
+      ...(history.marketHistoryOnly === true ? { marketHistoryOnly: true } : {})
     };
     if (options.isCurrentSession && !options.isCurrentSession()) return Promise.resolve(false);
     const serializedHistory = secret ? JSON.stringify(normalizedHistory) : undefined;
@@ -131,8 +142,13 @@ export function createCloudHistorySyncRuntime({
   ): Promise<boolean> {
     const brokerExecutedTrades = Array.isArray(history.brokerExecutedTrades) ? history.brokerExecutedTrades : [];
     const cashflows = Array.isArray(history.cashflows) ? history.cashflows : [];
+    const normalizedHistory: CloudHistory = {
+      brokerExecutedTrades,
+      cashflows,
+      ...(history.marketHistoryOnly === true ? { marketHistoryOnly: true } : {})
+    };
     if (!isCurrentSession() || !secret || (!force && !brokerExecutedTrades.length && !cashflows.length)) return false;
-    const plaintext = serializedHistory ?? JSON.stringify({ brokerExecutedTrades, cashflows });
+    const plaintext = serializedHistory ?? JSON.stringify(normalizedHistory);
     const fingerprint = JSON.stringify([secret, plaintext]);
     // Compare serialized content, not object identity: callers often rebuild rows
     // during reconciliation even when the accepted cloud history did not change.
@@ -164,12 +180,12 @@ export function createCloudHistorySyncRuntime({
 
     const savedRevision = readCloudRevision(response.headers) ?? revision + 1;
     rememberCloudHistorySnapshot(secret, {
-      history: { brokerExecutedTrades, cashflows },
+      history: normalizedHistory,
       serializedHistory: plaintext,
       revision: savedRevision
     });
     lastSyncedHistoryFingerprint = fingerprint;
-    markClosedHistoryMigrationComplete(secret);
+    if (normalizedHistory.marketHistoryOnly !== true) markClosedHistoryMigrationComplete(secret);
     return true;
   }
 
@@ -218,14 +234,14 @@ export function createCloudHistorySyncRuntime({
           throw new Error('Closed history revision check failed (HTTP ' + metadata.status + ').');
         }
         if (cached.revision === metadataRevision) {
-          if (cached.history) markClosedHistoryMigrationComplete(secret);
+          if (cached.history && cached.history.marketHistoryOnly !== true) markClosedHistoryMigrationComplete(secret);
           return cached;
         }
       }
 
       const snapshot = await performPullCloudHistory(secret, isCurrentSession);
       if (!isCurrentSession()) return snapshot;
-      if (snapshot.history && !snapshot.requiresEncryptionUpgrade) {
+      if (snapshot.history && !snapshot.requiresEncryptionUpgrade && snapshot.history.marketHistoryOnly !== true) {
         markClosedHistoryMigrationComplete(secret);
       }
 

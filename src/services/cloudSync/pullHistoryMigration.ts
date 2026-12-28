@@ -99,6 +99,20 @@ export async function migrateLegacyCloudHistory(input: {
           sharedState.legacyHistoryPreservationPending = { secret, history: embeddedLegacyHistory };
           historyMigrationDeferred = true;
         }
+      } else if (historySnapshot.history?.marketHistoryOnly === true) {
+        // Old archive-only cloud records do not prove broker execution/cashflow
+        // migration. Promote embedded broker rows through the normal history writer.
+        if (handlers.allowCloudWrites !== false) {
+          const migrated = await historyRuntime.pushCloudHistory(legacyHistory, secret, historySnapshot.revision);
+          if (!isCurrentSession()) return { stale: true, mergedLocalData: false, historyMigrationDeferred };
+          if (!migrated) {
+            sharedState.legacyHistoryPreservationPending = { secret, history: embeddedLegacyHistory };
+            historyMigrationDeferred = true;
+          }
+        } else {
+          sharedState.legacyHistoryPreservationPending = { secret, history: embeddedLegacyHistory };
+          historyMigrationDeferred = true;
+        }
       } else if (historySnapshot.history) {
         markClosedHistoryMigrationComplete(secret);
       }

@@ -76,11 +76,25 @@ describe('closed history payload validation', () => {
     });
   });
 
+  it('retains the legacy archive-only marker but does not adopt archived candles as broker history', () => {
+    expect(normalizeCloudHistoryPayload({
+      brokerExecutedTrades: [],
+      cashflows: [],
+      marketHistory: [{ symbol: 'AAPL', points: [{ timestamp: 1, price: 100 }] }],
+      marketHistoryOnly: true
+    })).toEqual({
+      brokerExecutedTrades: [],
+      cashflows: [],
+      marketHistoryOnly: true
+    });
+  });
+
   it.each([
     null,
     [],
     { brokerExecutedTrades: {} },
-    { cashflows: null }
+    { cashflows: null },
+    { marketHistoryOnly: 'true' }
   ])('rejects malformed history payloads: %j', (payload) => {
     expect(() => normalizeCloudHistoryPayload(payload)).toThrow('Invalid cloud history');
   });

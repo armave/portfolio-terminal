@@ -104,6 +104,8 @@ export function assertValidCloudPortfolioPayload(value: unknown): asserts value 
 export function normalizeCloudHistoryPayload(value: unknown): {
   brokerExecutedTrades: unknown[];
   cashflows: unknown[];
+  /** Read-only compatibility marker for old archive-first records. */
+  marketHistoryOnly?: boolean;
 } {
   if (!isRecord(value)) {
     throw new Error('Invalid cloud history: the snapshot must be an object.');
@@ -116,8 +118,13 @@ export function normalizeCloudHistoryPayload(value: unknown): {
       !Array.isArray(value.cashflows)) {
     throw new Error('Invalid cloud history: cashflows must be an array.');
   }
+  if (Object.prototype.hasOwnProperty.call(value, 'marketHistoryOnly') &&
+      typeof value.marketHistoryOnly !== 'boolean') {
+    throw new Error('Invalid cloud history: legacy archive marker must be boolean.');
+  }
   return {
     brokerExecutedTrades: Array.isArray(value.brokerExecutedTrades) ? value.brokerExecutedTrades : [],
-    cashflows: Array.isArray(value.cashflows) ? value.cashflows : []
+    cashflows: Array.isArray(value.cashflows) ? value.cashflows : [],
+    ...(value.marketHistoryOnly === true ? { marketHistoryOnly: true } : {})
   };
 }
