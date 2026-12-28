@@ -3,6 +3,7 @@ import { getActivePortfolioStorageScope } from './portfolioStorageContext';
 import { decryptDeviceLocalPayload, encryptDeviceLocalPayload } from './credentialStorage';
 import {
   isMarketHistoryArchiveEntryList,
+  mergeMarketHistoryArchiveEntries,
   type MarketHistoryArchiveEntry
 } from './marketHistoryArchive';
 
@@ -11,6 +12,20 @@ const DATABASE_VERSION = 1;
 const OBJECT_STORE = 'series';
 const RECORD_KEY = 'daily-series-v1';
 const OPERATION_TIMEOUT_MS = 20_000;
+const ARCHIVE_WRITE_LOCK_NAME = 'portfolio-terminal-market-history-write';
+
+let localArchiveWriteQueue: Promise<void> = Promise.resolve();
+
+function withArchiveWriteLock<T>(operation: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  if (locks && typeof locks.request === 'function') {
+    return locks.request(ARCHIVE_WRITE_LOCK_NAME, { mode: 'exclusive' }, operation);
+  }
+
+  const queued = localArchiveWriteQueue.then(operation, operation);
+  localArchiveWriteQueue = queued.then(() => undefined, () => undefined);
+  return queued;
+}
 
 function encryptionContext(scope: string): string {
   return 'market-history-archive-v1:' + scope;
@@ -118,39 +133,42 @@ export async function saveMarketHistoryArchive(
   if (!isMarketHistoryArchiveEntryList(entries)) {
     throw new TypeError('Refusing to persist an invalid market history archive.');
   }
-  // Authenticate the currently saved row before replacing it. A missing or
-  // damaged device key must not turn an unreadable last-known-good archive into
-  // an empty/new-key save that silently destroys the only local recovery copy.
-  await loadMarketHistoryArchive(scope);
-  const encrypted = await encryptDeviceLocalPayload(JSON.stringify(entries), encryptionContext(scope));
-  const db = await openDatabase(scope);
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction(OBJECT_STORE, 'readwrite');
-      const store = transaction.objectStore(OBJECT_STORE);
-      const timeout = setTimeout(() => {
-        try { transaction.abort(); } catch { /* The transaction may already be inactive. */ }
-        reject(new Error('Writing market history archive timed out.'));
-      }, OPERATION_TIMEOUT_MS);
-      transaction.oncomplete = () => {
-        clearTimeout(timeout);
-        resolve();
-      };
-      transaction.onerror = () => {
-        clearTimeout(timeout);
-        reject(transaction.error || new Error('Market history archive write failed.'));
-      };
-      transaction.onabort = () => {
-        clearTimeout(timeout);
-        reject(transaction.error || new Error('Market history archive write was aborted.'));
-      };
-      store.put(encrypted, RECORD_KEY);
-    });
-    return true;
-  } catch (error) {
-    logSafeDiagnostic('warn', 'browser-storage', error);
-    throw error;
-  } finally {
-    db.close();
-  }
+  return withArchiveWriteLock(async () => {
+    // Merge against the latest authenticated snapshot while holding an
+    // origin-wide lock. A second tab saving another ticker must not replace
+    // series that were added while its request was in flight.
+    const current = await loadMarketHistoryArchive(scope);
+    const merged = mergeMarketHistoryArchiveEntries(current, entries);
+    const encrypted = await encryptDeviceLocalPayload(JSON.stringify(merged), encryptionContext(scope));
+    const db = await openDatabase(scope);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(OBJECT_STORE, 'readwrite');
+        const store = transaction.objectStore(OBJECT_STORE);
+        const timeout = setTimeout(() => {
+          try { transaction.abort(); } catch { /* The transaction may already be inactive. */ }
+          reject(new Error('Writing market history archive timed out.'));
+        }, OPERATION_TIMEOUT_MS);
+        transaction.oncomplete = () => {
+          clearTimeout(timeout);
+          resolve();
+        };
+        transaction.onerror = () => {
+          clearTimeout(timeout);
+          reject(transaction.error || new Error('Market history archive write failed.'));
+        };
+        transaction.onabort = () => {
+          clearTimeout(timeout);
+          reject(transaction.error || new Error('Market history archive write was aborted.'));
+        };
+        store.put(encrypted, RECORD_KEY);
+      });
+      return true;
+    } catch (error) {
+      logSafeDiagnostic('warn', 'browser-storage', error);
+      throw error;
+    } finally {
+      db.close();
+    }
+  });
 }
