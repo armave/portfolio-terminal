@@ -79,6 +79,15 @@ const SAFE_FAILED_CHECKS = new Set([
   "login_blocked_cooldown",
   "login_rate_limit_cooldown"
 ]);
+const SAFE_PROVIDER_ERROR_CATEGORIES = new Set([
+  "login_blocked",
+  "rate_limited",
+  "device_verification_required",
+  "verification_required",
+  "credentials_rejected",
+  "account_unavailable",
+  "provider_rejected"
+]);
 const SAFE_RETRY_WINDOW_SOURCES = new Set(["tradenet", "not_provided"]);
 const SAFE_BROKER_REPORT_REASONS = new Set([
   "timeout", "network_error", "provider_rejected", "upstream_http_error",
@@ -106,6 +115,7 @@ const MAX_RETRY_AFTER_SECONDS = 7 * 24 * 60 * 60;
  * @property {boolean|null=} productionSession
  * @property {boolean=} providerErrorFieldPresent
  * @property {number|string=} providerErrorCode
+ * @property {"login_blocked"|"rate_limited"|"device_verification_required"|"verification_required"|"credentials_rejected"|"account_unavailable"|"provider_rejected"=} providerErrorCategory
  * @property {string=} reason
  * @property {string=} requestCommand
  * @property {number=} upstreamHttpStatus
@@ -206,6 +216,10 @@ export function sanitizeTradeNetDiagnostics(value) {
     safe.providerErrorCode = source.providerErrorCode;
   } else if (typeof source.providerErrorCode === "string" && /^[A-Za-z0-9_.-]{1,32}$/.test(source.providerErrorCode)) {
     safe.providerErrorCode = source.providerErrorCode;
+  }
+  if (typeof source.providerErrorCategory === "string" &&
+      SAFE_PROVIDER_ERROR_CATEGORIES.has(source.providerErrorCategory)) {
+    safe.providerErrorCategory = /** @type {TradeNetSafeDiagnostics["providerErrorCategory"]} */ (source.providerErrorCategory);
   }
   if (typeof source.retryWindowSource === "string" && SAFE_RETRY_WINDOW_SOURCES.has(source.retryWindowSource)) {
     safe.retryWindowSource = source.retryWindowSource;
