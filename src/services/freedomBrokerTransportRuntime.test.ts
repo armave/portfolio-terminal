@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createFreedomBrokerTransportRuntime } from './freedomBrokerTransportRuntime';
 import { normalizeFreedomPortfolio } from './freedomAccountContracts';
+import { TRADE_NET_QUOTE_SNAPSHOT_TIMEOUT_MS } from './tradeNetTimeouts.js';
 
 function createRuntime(options: { token?: string; now?: () => number; resolve?: (action: string, params: unknown, init: unknown) => unknown } = {}) {
   const proxyFetch = vi.fn((action?: string, params?: unknown, init?: unknown) =>
@@ -446,7 +447,7 @@ describe('Freedom broker transport runtime', () => {
         name: 'TimeoutError',
         message: 'TradeNet WebSocket quote request timed out.'
       });
-      await vi.advanceTimersByTimeAsync(9_000);
+      await vi.advanceTimersByTimeAsync(TRADE_NET_QUOTE_SNAPSHOT_TIMEOUT_MS);
       await timeoutAssertion;
       expect(proxyFetch).toHaveBeenCalledTimes(1);
 
@@ -474,7 +475,7 @@ describe('Freedom broker transport runtime', () => {
       });
 
       const pending = runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL');
-      await vi.advanceTimersByTimeAsync(9_000);
+      await vi.advanceTimersByTimeAsync(TRADE_NET_QUOTE_SNAPSHOT_TIMEOUT_MS);
       resolveFirst(response);
 
       await expect(pending).rejects.toMatchObject({
@@ -508,7 +509,7 @@ describe('Freedom broker transport runtime', () => {
       });
 
       const pending = runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL');
-      await vi.advanceTimersByTimeAsync(9_000);
+      await vi.advanceTimersByTimeAsync(TRADE_NET_QUOTE_SNAPSHOT_TIMEOUT_MS);
       secret = 'token-B';
       resolveFirst({ version: 1 });
 
