@@ -311,9 +311,17 @@ describe("Freedom stream upstream proxy", () => {
     }, "portfolio", true, undefined, undefined, 0, {});
     expect(result.eventReceived).toBe(true);
     expect(dependencies.fetchWithTimeout).toHaveBeenCalledOnce();
-    expect(dependencies.fetchWithTimeout.mock.calls[0][0]).toBe("https://tradernet.am/api/");
-    expect(dependencies.fetchWithTimeout.mock.calls[0][1].method).toBe("POST");
-    expect(dependencies.fetchWithTimeout.mock.calls[0][2]).toBe(TRADE_NET_UPSTREAM_TIMEOUT_MS);
+    const [loginUrl, loginInit, timeoutMs] = dependencies.fetchWithTimeout.mock.calls[0];
+    expect(loginUrl).toBe("https://tradernet.am/api/authByLogin");
+    expect(loginInit.method).toBe("POST");
+    expect(new Headers(loginInit.headers).get("Content-Type")).toBe("application/json");
+    expect(JSON.parse(loginInit.body)).toEqual({
+      login: "test-login",
+      password: "test-password",
+      rememberMe: 1,
+      getAccounts: false
+    });
+    expect(timeoutMs).toBe(TRADE_NET_UPSTREAM_TIMEOUT_MS);
   });
 
   it("rejects direct login without test credentials and classifies malformed login responses", async () => {

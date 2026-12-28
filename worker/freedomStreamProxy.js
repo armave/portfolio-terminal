@@ -4,7 +4,11 @@ import { TRADE_NET_UPSTREAM_TIMEOUT_MS } from "../src/services/tradeNetTimeouts.
 import { sanitizeFreedomActiveOrders } from "./freedomSanitizers.js";
 import { createTradeNetSafeError, getTradeNetErrorResponse } from "./tradenetErrors.js";
 import { jsonError } from "./httpSecurity.js";
-import { classifyTradeNetLoginHttpFailure, classifyTradeNetLoginPayloadFailure } from "./tradenetLogin.js";
+import {
+  classifyTradeNetLoginHttpFailure,
+  classifyTradeNetLoginPayloadFailure,
+  createTradeNetPasswordLoginRequest
+} from "./tradenetLogin.js";
 import {
   createTradeNetWebSocketHandshakeError,
   getTradeNetWebSocketHandshakeStatus,
@@ -45,21 +49,15 @@ async function createFreedomDiagnosticSessionDirect(env) {
     if (!env.FREEDOM_LOGIN || !env.FREEDOM_PASSWORD) {
         throw createTradeNetSafeError("missing_secrets");
     }
-    const authRequest = {
-        cmd: "authByLogin",
-        params: {
-            login: env.FREEDOM_LOGIN,
-            password: env.FREEDOM_PASSWORD,
-            rememberMe: 1,
-            getAccounts: false
-        }
-    };
-    const form = new URLSearchParams({ q: JSON.stringify(authRequest) });
-    const response = await fetchWithTimeout("https://tradernet.am/api/", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: form.toString()
-    }, TRADE_NET_UPSTREAM_TIMEOUT_MS);
+    const loginRequest = createTradeNetPasswordLoginRequest(
+        env.FREEDOM_LOGIN,
+        env.FREEDOM_PASSWORD
+    );
+    const response = await fetchWithTimeout(
+        loginRequest.url,
+        loginRequest.init,
+        TRADE_NET_UPSTREAM_TIMEOUT_MS
+    );
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
         throw classifyTradeNetLoginHttpFailure(response.status, payload);
