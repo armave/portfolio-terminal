@@ -32,8 +32,6 @@ function createAbortError(): Error {
 }
 
 export function createMarketHistoryArchiveRuntime(dependencies: MarketHistoryArchiveRuntimeDependencies) {
-  const now = dependencies.now ?? Date.now;
-
   async function loadMarketHistory(
     request: MarketHistoryRequest
   ): Promise<MarketHistoryResult> {
