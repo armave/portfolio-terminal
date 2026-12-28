@@ -134,4 +134,26 @@ describe('cloud pull snapshot routing', () => {
     expect(notifySnapshotApplied).toHaveBeenCalledTimes(1);
     expect(reportResult).toHaveBeenCalledWith(true);
   });
+
+it('logs accepted-cache persistence failures without discarding the local baseline', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => { });
+    const cacheError = new Error('cache unavailable');
+    try {
+      const result = handleMissingCloudStateResponse({
+        currentSecret: 'secret', state: { balance: 50 }, pulledRevision: 0, handlers: {},
+        sharedState: createCloudWorkspaceSyncState(),
+        revisionCoordinator: { recordPulledRevision: vi.fn(), getRevision: () => 0 },
+        persistAcceptedCloudSnapshotCache: async () => { throw cacheError; },
+        isCurrentSession: () => true, loadSavedState: (fallback) => fallback,
+        notifySnapshotApplied: vi.fn(), showToast: vi.fn(), logAppMessage: vi.fn()
+      });
+      expect(result).toEqual({ balance: 50 });
+      await vi.waitFor(() => expect(warning).toHaveBeenCalledTimes(1));
+      expect(JSON.parse(warning.mock.calls[0][0] as string)).toMatchObject({
+        category: 'cloud-sync', errorClass: 'generic-error'
+      });
+    } finally {
+      warning.mockRestore();
+    }
+  });
 });
