@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { requestTradeNet } from "./freedomTradeNet";
+import { TRADE_NET_UPSTREAM_TIMEOUT_MS } from "./tradeNetTimeouts.js";
 
 const env = {
   FREEDOM_PUBLIC_KEY: "public-key",
@@ -88,7 +89,7 @@ describe("TradeNet request timeout policy", () => {
     expect(timeoutSpy).toHaveBeenCalledWith(30_000);
   });
 
-  it("keeps the existing 12-second timeout for other TradeNet commands", async () => {
+  it("uses the shared upstream timeout for ordinary TradeNet commands", async () => {
     stubCrypto();
     const timeoutSpy = vi.spyOn(AbortSignal, "timeout")
       .mockImplementation(() => new AbortController().signal);
@@ -98,7 +99,7 @@ describe("TradeNet request timeout policy", () => {
 
     await requestTradeNet(env, "getPositionJson");
 
-    expect(timeoutSpy).toHaveBeenCalledWith(12_000);
+    expect(timeoutSpy).toHaveBeenCalledWith(TRADE_NET_UPSTREAM_TIMEOUT_MS);
   });
 
   it("treats response-body timeouts as retryable transport failures", async () => {

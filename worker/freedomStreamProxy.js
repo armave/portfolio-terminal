@@ -1,5 +1,6 @@
 // @ts-check
 
+import { TRADE_NET_UPSTREAM_TIMEOUT_MS } from "../src/services/tradeNetTimeouts.js";
 import { sanitizeFreedomActiveOrders } from "./freedomSanitizers.js";
 import { createTradeNetSafeError, getTradeNetErrorResponse } from "./tradenetErrors.js";
 import { jsonError } from "./httpSecurity.js";
@@ -58,7 +59,7 @@ async function createFreedomDiagnosticSessionDirect(env) {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: form.toString()
-    }, 12000);
+    }, TRADE_NET_UPSTREAM_TIMEOUT_MS);
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
         throw classifyTradeNetLoginHttpFailure(response.status, payload);
