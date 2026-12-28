@@ -60,12 +60,6 @@ The first administrator activation imports the unscoped legacy active/recovery s
 
 After the scope marker is set, a page reload starts in `offline`; it never automatically reads unscoped legacy data. An authenticated administrator activation selects `owner`, while a guest activation selects only that guest's namespace.
 
-## Encrypted daily market-history archive
-
-Market Insights keeps its on-demand daily price archive in a separate portfolio-terminal-market-history IndexedDB database. Database names are partitioned by the active authenticated storage scope; the stored value is AES-GCM ciphertext, not a plaintext candle array. A dedicated non-extractable device key is stored in the secure device-key database, separate from the Gateway-secret key. The archive record uses authenticated additional data containing its purpose and storage scope, so ciphertext cannot be moved between account partitions and still decrypt. Losing the original device key makes that local ciphertext unavailable; the administrator's encrypted cloud-history copy remains the separate recovery path.
-
-The administrator copy is an optional marketHistory field inside the existing encrypted, revision-checked /api/history record. It does not alter the closed-history local sidecar, portfolio snapshot, execution/cashflow records, or accounting logic. Guests never read or write the administrator cloud-history record; their market-history archive remains in their own local scope.
-
 ## Slow or unavailable IndexedDB
 
 Startup resolves the account identity before initializing the history cache for the selected namespace. Authenticated workspace activation hydrates that account's history; only unauthenticated startup initializes the offline namespace. The application no longer performs an unrelated pre-authentication history-database read and then repeats it after `/me` selects the owner or guest scope.
