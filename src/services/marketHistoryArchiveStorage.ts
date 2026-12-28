@@ -118,6 +118,10 @@ export async function saveMarketHistoryArchive(
   if (!isMarketHistoryArchiveEntryList(entries)) {
     throw new TypeError('Refusing to persist an invalid market history archive.');
   }
+  // Authenticate the currently saved row before replacing it. A missing or
+  // damaged device key must not turn an unreadable last-known-good archive into
+  // an empty/new-key save that silently destroys the only local recovery copy.
+  await loadMarketHistoryArchive(scope);
   const encrypted = await encryptDeviceLocalPayload(JSON.stringify(entries), encryptionContext(scope));
   const db = await openDatabase(scope);
   try {
