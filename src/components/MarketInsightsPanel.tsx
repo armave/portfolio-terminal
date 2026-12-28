@@ -6,11 +6,11 @@ import { useState, useEffect, useRef } from 'preact/hooks';
 import { fetchMarketNews, fetchStocktwitsStream, fetchYahooDeepStockData, type MarketNewsFeed, type MarketNewsItem, type StocktwitsStream, type YahooDeepStockData } from '../services/api';
 import { normalizeYahooDeepStockData } from '../services/yahooDeepDataContracts';
 import { portfolioStore, usePortfolioSelector } from '../store/portfolioStore';
-import { getMarketInsightsTicker } from '../domain/portfolioSelectors';
+import { getMarketInsightsTicker, resolvePositionEntryDate } from '../domain/portfolioSelectors';
+import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
 import type { BoardState } from '../types/portfolio';
 import { getMarketInsightsRequestPlan, type MarketInsightsSection } from '../features/quotes/marketInsightsRequestPolicy';
 import { fetchFinnhubMarketEvents } from '../services/finnhubMarketData';
-import { marketHistoryProviderRegistry } from '../services/marketHistoryProviders';
 import { normalizeInstrumentIdentity } from '../services/marketDataContracts';
 import { createMarketEventDateRange, getNextUpcomingEarningsDate, type MarketEventsResult } from '../services/marketEvents';
 import type { MarketHistoryResult, MarketPricePoint } from '../services/marketDataContracts';
@@ -58,7 +58,12 @@ const INSIGHT_TABS: Array<{ id: InsightSection; domId: string; label: string }> 
 ];
 
 function MarketInsightsPanelView() {
+  const applicationRuntime = useApplicationRuntime();
   const ticker = usePortfolioSelector(selectMarketInsightsTicker);
+  const historyInceptionDate = usePortfolioSelector(state => {
+    const position = state.positions?.[ticker];
+    return resolvePositionEntryDate(position?.tranches, position?.startDate || state.startDate);
+  });
   const activeView = usePortfolioSelector(state => state.activeView);
   const tickerOptionsKey = usePortfolioSelector(selectMarketInsightsTickerOptions);
   const tickerOptions = tickerOptionsKey ? tickerOptionsKey.split('\u001f') : [];
@@ -312,14 +317,19 @@ function MarketInsightsPanelView() {
       return;
     }
     const endAt = Date.now();
-    const startAt = endAt - 90 * 24 * 60 * 60 * 1000;
+    const inceptionAt = historyInceptionDate
+      ? Date.parse(historyInceptionDate + 'T00:00:00.000Z')
+      : Number.NaN;
+    const startAt = Number.isFinite(inceptionAt) && inceptionAt > 0
+      ? Math.min(inceptionAt, endAt - 24 * 60 * 60 * 1000)
+      : endAt - 90 * 24 * 60 * 60 * 1000;
     setMarketHistoryState(current => ({
       ticker,
       data: current.ticker === ticker ? current.data : null,
       loading: true,
       error: null
     }));
-    void marketHistoryProviderRegistry.fetchDailyHistory({
+    void applicationRuntime.marketData.loadMarketHistory({
       instrument: identity,
       startAt,
       endAt,
@@ -341,7 +351,7 @@ function MarketInsightsPanelView() {
       controller.abort();
       marketHistoryRequestIdRef.current += 1;
     };
-  }, [ticker, activeSection, marketHistoryRequest]);
+  }, [ticker, activeSection, marketHistoryRequest, historyInceptionDate, applicationRuntime]);
 
   useEffect(() => {
     const tabList = tabListRef.current;
