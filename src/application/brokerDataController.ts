@@ -60,6 +60,7 @@ export function createBrokerDataEventController(
 
   let activeLimitSellTargets: Record<string, number> = {};
   let activeOrdersRefreshWarned = false;
+  let accountRefreshWarned = false;
 
   const bind = (): (() => void) => {
     const disposers: Array<() => void> = [];
@@ -75,6 +76,7 @@ export function createBrokerDataEventController(
 bindEvent('broker:account-info', (snapshot) => {
   if (getAccountRole() !== 'admin') return;
   if (!snapshot || snapshot.loaded !== true || !Array.isArray(snapshot.positions) || !Array.isArray(snapshot.balances)) return;
+  accountRefreshWarned = false;
   const current = portfolioStore.getState();
   const executedTrades = Array.isArray(current.brokerExecutedTrades) ? current.brokerExecutedTrades : undefined;
   const classified = classifyFreedomPortfolio(
@@ -369,6 +371,8 @@ bindEvent('broker:active-orders-error', () => {
 });
 
 bindEvent('broker:account-info-error', (issue) => {
+  const shouldNotify = !accountRefreshWarned;
+  accountRefreshWarned = true;
   const current = portfolioStore.getState();
   const previousAccountInfo = current.brokerAccountInfo;
   portfolioStore.setState({
@@ -383,6 +387,7 @@ bindEvent('broker:account-info-error', (issue) => {
       lastRefreshIssue: issue
     }
   });
+  if (!shouldNotify) return;
   showToast('Freedom account data unavailable — saved portfolio data is being retained.', 'warning');
   if (issue?.quality === 'partial' && issue.warnings.length > 0) {
     logSafeDiagnostic('warn', 'broker-data', issue);
