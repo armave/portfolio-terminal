@@ -91,10 +91,10 @@ export interface CloudStateSyncRuntime {
   ) => Promise<CloudStateRecord>;
   pushCloudState: (state?: CloudStateInput, options?: SyncOptions) => Promise<boolean>;
   syncCloudState: (mode?: string, options?: SyncOptions) => Promise<boolean>;
-  pushCloudHistory: (history: { brokerExecutedTrades?: unknown[]; cashflows?: unknown[] }, secret?: string, knownRevision?: number, options?: CloudHistoryPushOptions) => Promise<boolean>;
+  pushCloudHistory: (history: { brokerExecutedTrades?: unknown[]; cashflows?: unknown[]; marketHistory?: readonly MarketHistoryArchiveEntry[] }, secret?: string, knownRevision?: number, options?: CloudHistoryPushOptions) => Promise<boolean>;
   clearCloudHistory: (secret?: string, options?: Pick<SyncOptions, 'isCurrentSession'>) => Promise<boolean>;
   pullCloudHistory: (secret?: string, options?: Pick<SyncOptions, 'isCurrentSession' | 'onEncryptionMigrationFailure'>) => Promise<{ brokerExecutedTrades: unknown[]; cashflows: unknown[]; marketHistory?: MarketHistoryArchiveEntry[] } | null>;
-  pushMarketHistoryArchive: (entries: readonly MarketHistoryArchiveEntry[], secret?: string, options?: Pick<SyncOptions, 'isCurrentSession' | 'force'>) => Promise<boolean>;
+  pushMarketHistoryArchive: (entries: readonly MarketHistoryArchiveEntry[], secret?: string, options?: CloudHistoryPushOptions) => Promise<boolean>;
   pullMarketHistoryArchive: (secret?: string, options?: Pick<SyncOptions, 'isCurrentSession' | 'onEncryptionMigrationFailure'>) => Promise<MarketHistoryArchiveEntry[]>;
   clearRequestCache: () => void;
 }
