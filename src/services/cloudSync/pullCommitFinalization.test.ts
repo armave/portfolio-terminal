@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createCloudWorkspaceSyncState } from './sharedState';
+import type { SyncOptions } from '../cloudWorkspaceSyncRuntime';
 import { finalizeSuccessfulCloudPull } from './pullCommitFinalization';
 
 describe('cloud pull commit finalization', () => {
@@ -51,7 +52,10 @@ describe('cloud pull commit finalization', () => {
   });
 
   it('keeps the pull accepted but reports an unconfirmed encryption upgrade', async () => {
-    const pushCloudState = vi.fn(async () => false);
+    const pushCloudState = vi.fn(async (_state?: unknown, options?: SyncOptions) => {
+      options?.showToast?.('suppressed push notification', 'info');
+      return false;
+    });
     const verifyEncryptedCloudRecord = vi.fn(async () => true);
     const showToast = vi.fn();
     const logAppMessage = vi.fn();
@@ -74,7 +78,10 @@ describe('cloud pull commit finalization', () => {
   });
 
   it('pushes a changed snapshot after a successful pull when cloud writes are enabled', async () => {
-    const pushCloudState = vi.fn(async () => true);
+    const pushCloudState = vi.fn(async (_state?: unknown, options?: SyncOptions) => {
+      options?.showToast?.('suppressed push notification', 'info');
+      return true;
+    });
     await finalizeSuccessfulCloudPull({
       currentSecret: 'secret', stateToPersist: { balance: 30 }, remoteSnapshot: { balance: 25 },
       fetchedRemoteSnapshot: { balance: 25 }, pulledRevision: null, diagnosticHttpStatus: 200,
@@ -87,5 +94,61 @@ describe('cloud pull commit finalization', () => {
       showToast: vi.fn(), logAppMessage: vi.fn()
     });
     expect(pushCloudState).toHaveBeenCalledTimes(1);
+  });
+
+it('logs accepted-snapshot cache failures without failing the cloud pull', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => { });
+    const cacheError = new Error('cache unavailable');
+    try {
+      const result = await finalizeSuccessfulCloudPull({
+        currentSecret: 'secret', stateToPersist: { balance: 25 }, remoteSnapshot: { balance: 25 },
+        fetchedRemoteSnapshot: { balance: 25 }, pulledRevision: 4, diagnosticHttpStatus: 200,
+        requiresEncryptionUpgrade: false, mergedLocalData: false, historyMigrationDeferred: false,
+        wasUpdated: false, preservedLocalChanges: false, handlers: {},
+        sharedState: createCloudWorkspaceSyncState(),
+        revisionCoordinator: { recordPulledRevision: vi.fn() },
+        persistAcceptedCloudSnapshotCache: async () => { throw cacheError; },
+        isCurrentSession: () => true, notifySnapshotApplied: vi.fn(),
+        pushCloudState: async () => true, verifyEncryptedCloudRecord: async () => true,
+        showToast: vi.fn(), logAppMessage: vi.fn()
+      });
+      expect(result).toBe(true);
+      await vi.waitFor(() => expect(warning).toHaveBeenCalledTimes(1));
+      expect(JSON.parse(warning.mock.calls[0][0] as string)).toMatchObject({
+        category: 'cloud-sync', errorClass: 'generic-error'
+      });
+    } finally {
+      warning.mockRestore();
+    }
+  });
+
+  it('logs rejected follow-up pushes while keeping the accepted pull successful', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => { });
+    const pushError = new Error('push unavailable');
+    try {
+      const result = await finalizeSuccessfulCloudPull({
+        currentSecret: 'secret', stateToPersist: { balance: 30 }, remoteSnapshot: { balance: 25 },
+        fetchedRemoteSnapshot: { balance: 25 }, pulledRevision: null, diagnosticHttpStatus: 200,
+        requiresEncryptionUpgrade: false, mergedLocalData: false, historyMigrationDeferred: false,
+        wasUpdated: true, preservedLocalChanges: false, handlers: {},
+        sharedState: createCloudWorkspaceSyncState(),
+        revisionCoordinator: { recordPulledRevision: vi.fn() },
+        persistAcceptedCloudSnapshotCache: async () => { },
+        isCurrentSession: () => true, notifySnapshotApplied: vi.fn(),
+        pushCloudState: async (_state, options) => {
+          options?.showToast?.('suppressed push notification', 'info');
+          throw pushError;
+        },
+        verifyEncryptedCloudRecord: async () => true,
+        showToast: vi.fn(), logAppMessage: vi.fn()
+      });
+      expect(result).toBe(true);
+      await vi.waitFor(() => expect(warning).toHaveBeenCalledTimes(1));
+      expect(JSON.parse(warning.mock.calls[0][0] as string)).toMatchObject({
+        category: 'cloud-sync', errorClass: 'generic-error'
+      });
+    } finally {
+      warning.mockRestore();
+    }
   });
 });
