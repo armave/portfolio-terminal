@@ -1157,6 +1157,139 @@
         "workflowRunId": 52114969055,
         "capturedAt": "2026-12-27T13:24:03Z"
       }
+    },
+    "src/services/cloudSync/pullCommitFinalization.ts": {
+      "baseline": {
+        "lines": 100,
+        "statements": 86.11,
+        "functions": 100,
+        "branches": 86.11
+      },
+      "minimum": {
+        "lines": 97.5,
+        "statements": 83.61,
+        "functions": 97.5,
+        "branches": 83.61
+      },
+      "baselineSource": {
+        "commit": "55218b5065d457ad291f972e2573f584209f3870",
+        "workflowRunId": 52211087586,
+        "capturedAt": "2026-12-28T02:41:58Z"
+      }
+    },
+    "src/services/cloudSync/pullFailureHandling.ts": {
+      "baseline": {
+        "lines": 100,
+        "statements": 100,
+        "functions": 100,
+        "branches": 100
+      },
+      "minimum": {
+        "lines": 97.5,
+        "statements": 97.5,
+        "functions": 97.5,
+        "branches": 97.5
+      },
+      "baselineSource": {
+        "commit": "55218b5065d457ad291f972e2573f584209f3870",
+        "workflowRunId": 52211087586,
+        "capturedAt": "2026-12-28T02:41:58Z"
+      }
+    },
+    "src/services/cloudSync/pullHistoryMigration.ts": {
+      "baseline": {
+        "lines": 85.48,
+        "statements": 82.6,
+        "functions": 100,
+        "branches": 72.72
+      },
+      "minimum": {
+        "lines": 82.98,
+        "statements": 80.1,
+        "functions": 97.5,
+        "branches": 70.22
+      },
+      "baselineSource": {
+        "commit": "55218b5065d457ad291f972e2573f584209f3870",
+        "workflowRunId": 52211087586,
+        "capturedAt": "2026-12-28T02:41:58Z"
+      }
+    },
+    "src/services/cloudSync/pullPayloadHydration.ts": {
+      "baseline": {
+        "lines": 94.64,
+        "statements": 86.56,
+        "functions": 100,
+        "branches": 77.55
+      },
+      "minimum": {
+        "lines": 92.14,
+        "statements": 84.06,
+        "functions": 97.5,
+        "branches": 75.05
+      },
+      "baselineSource": {
+        "commit": "55218b5065d457ad291f972e2573f584209f3870",
+        "workflowRunId": 52211087586,
+        "capturedAt": "2026-12-28T02:41:58Z"
+      }
+    },
+    "src/services/cloudSync/pullReconciliation.ts": {
+      "baseline": {
+        "lines": 100,
+        "statements": 100,
+        "functions": 100,
+        "branches": 100
+      },
+      "minimum": {
+        "lines": 97.5,
+        "statements": 97.5,
+        "functions": 97.5,
+        "branches": 97.5
+      },
+      "baselineSource": {
+        "commit": "55218b5065d457ad291f972e2573f584209f3870",
+        "workflowRunId": 52211087586,
+        "capturedAt": "2026-12-28T02:41:58Z"
+      }
+    },
+    "src/services/cloudSync/pullSnapshotHandling.ts": {
+      "baseline": {
+        "lines": 98.41,
+        "statements": 94.11,
+        "functions": 100,
+        "branches": 86.95
+      },
+      "minimum": {
+        "lines": 95.91,
+        "statements": 91.61,
+        "functions": 97.5,
+        "branches": 84.45
+      },
+      "baselineSource": {
+        "commit": "55218b5065d457ad291f972e2573f584209f3870",
+        "workflowRunId": 52211087586,
+        "capturedAt": "2026-12-28T02:41:58Z"
+      }
+    },
+    "src/services/cloudSync/sharedState.ts": {
+      "baseline": {
+        "lines": 100,
+        "statements": 100,
+        "functions": 100,
+        "branches": 90.9
+      },
+      "minimum": {
+        "lines": 97.5,
+        "statements": 97.5,
+        "functions": 97.5,
+        "branches": 88.4
+      },
+      "baselineSource": {
+        "commit": "55218b5065d457ad291f972e2573f584209f3870",
+        "workflowRunId": 52211087586,
+        "capturedAt": "2026-12-28T02:41:58Z"
+      }
     }
   }
 }
