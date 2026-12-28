@@ -7,7 +7,11 @@ import { fetchFreedomTradeNetWebSocket, hasFreedomMarketDepthSnapshot } from "./
 import { logServerDiagnostic } from "../safeServerDiagnostics.js";
 import { digestHex, toHex } from "./cloudRecordChunking.js";
 import { createTradeNetSafeError, getTradeNetErrorResponse } from "./tradenetErrors.js";
-import { classifyTradeNetLoginPayloadFailure, getTradeNetLoginProviderRetryAfterMilliseconds } from "./tradenetLogin.js";
+import {
+  classifyTradeNetLoginPayloadFailure,
+  createTradeNetPasswordLoginRequest,
+  getTradeNetLoginProviderRetryAfterMilliseconds
+} from "./tradenetLogin.js";
 import {
   clearFreedomSocketData as clearFreedomSocketDataImpl,
   scheduleFreedomSocketFlush as scheduleFreedomSocketFlushImpl,
@@ -181,22 +185,14 @@ export class BrokerStreamDO extends PortfolioStateDO {
       throw createTradeNetSafeError("missing_secrets");
     }
 
-    const authRequest = {
-      cmd: "authByLogin",
-      params: {
-        login: this.env.FREEDOM_LOGIN,
-        password: this.env.FREEDOM_PASSWORD,
-        rememberMe: 1,
-        getAccounts: false
-      }
-    };
-    const form = new URLSearchParams({ q: JSON.stringify(authRequest) });
+    const loginRequest = createTradeNetPasswordLoginRequest(
+      this.env.FREEDOM_LOGIN,
+      this.env.FREEDOM_PASSWORD
+    );
     let response;
     try {
-      response = await fetch("https://tradernet.am/api/", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: form.toString(),
+      response = await fetch(loginRequest.url, {
+        ...loginRequest.init,
         signal: AbortSignal.timeout(TRADE_NET_UPSTREAM_TIMEOUT_MS)
       });
     } catch (error) {

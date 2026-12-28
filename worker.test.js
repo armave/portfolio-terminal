@@ -807,6 +807,15 @@ describe('Freedom authenticated portfolio and market WebSocket event diagnostics
     expect(serialized).not.toContain('broker-login');
     expect(serialized).not.toContain('broker-password');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [loginUrl, loginInit] = fetchMock.mock.calls[0];
+    expect(String(loginUrl)).toBe('https://tradernet.am/api/authByLogin');
+    expect(new Headers(loginInit.headers).get('Content-Type')).toBe('application/json');
+    expect(JSON.parse(String(loginInit.body))).toEqual({
+      login: 'broker-login',
+      password: 'broker-password',
+      rememberMe: 1,
+      getAccounts: false
+    });
   });
 
   it('surfaces TradeNet documented errMsg/code login failures in sanitized diagnostics', async () => {
@@ -833,6 +842,7 @@ describe('Freedom authenticated portfolio and market WebSocket event diagnostics
         phase: 'login_response_validation',
         providerErrorFieldPresent: true,
         providerErrorCode: 2,
+        providerErrorCategory: 'provider_rejected',
         failedChecks: [
           'success_not_true',
           'logged_not_true',

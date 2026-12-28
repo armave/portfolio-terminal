@@ -1808,11 +1808,14 @@ describe("Durable Object TradeNet SID broker", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("https://tradernet.am/api/");
-    const params = JSON.parse(new URLSearchParams(init.body).get("q"));
-    expect(params).toMatchObject({
-      cmd: "authByLogin",
-      params: { login: "broker-login", password: "broker-password", rememberMe: 1, getAccounts: false }
+    expect(url).toBe("https://tradernet.am/api/authByLogin");
+    expect(init.method).toBe("POST");
+    expect(new Headers(init.headers).get("Content-Type")).toBe("application/json");
+    expect(JSON.parse(init.body)).toEqual({
+      login: "broker-login",
+      password: "broker-password",
+      rememberMe: 1,
+      getAccounts: false
     });
     expect(JSON.stringify([...storage.values.entries()])).not.toContain(sid);
   });
