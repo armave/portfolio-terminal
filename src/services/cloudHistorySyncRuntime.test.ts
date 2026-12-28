@@ -297,6 +297,38 @@ describe('encrypted market-history archive sharing', () => {
     expect(methods).toEqual(['GET', 'POST', 'GET', 'POST']);
   });
 
+  it('preserves archived market candles when Closed History broker reports are explicitly cleared', async () => {
+    const original = {
+      brokerExecutedTrades: [{ id: 'broker-trade-to-clear' }],
+      cashflows: [{ id: 'cashflow-to-clear' }],
+      marketHistory: [sharedArchiveEntry]
+    };
+    const methods: string[] = [];
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(init?.method || 'GET').toUpperCase();
+      methods.push(method);
+      if (method === 'GET') return response(200, { encryptedPayload: JSON.stringify(original) }, 7);
+      if (method === 'HEAD') return new Response(null, { status: 200, headers: { ETag: '"7"' } });
+      if (method === 'POST') return response(200, { success: true, revision: 8 }, 8);
+      throw new Error('Unexpected request method: ' + method);
+    }) as unknown as typeof fetch;
+    const { runtime, writeCalls } = createHistoryRuntime(fetchImpl, async payload => ({
+      plaintext: payload,
+      legacy: false
+    }));
+
+    await expect(runtime.pullCloudHistory('test-secret')).resolves.toEqual(original);
+    await expect(runtime.clearCloudHistory('test-secret')).resolves.toBe(true);
+
+    const write = JSON.parse(String(writeCalls[0].init.body || '{}')) as { encryptedPayload: string };
+    expect(JSON.parse(write.encryptedPayload)).toEqual({
+      brokerExecutedTrades: [],
+      cashflows: [],
+      marketHistory: [sharedArchiveEntry]
+    });
+    expect(methods).toEqual(['GET', 'HEAD', 'POST']);
+  });
+
   it('preserves broker execution/cashflow reports when archiving and later updating daily candles', async () => {
     let revision = 7;
     let storedPlaintext = JSON.stringify({
