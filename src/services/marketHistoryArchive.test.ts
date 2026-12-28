@@ -102,6 +102,28 @@ describe('daily market history archive', () => {
     }]);
   });
 
+  it('marks a series mixed and partial when provider provenance changes across range fetches', () => {
+    const first = createMarketHistoryArchiveEntry(result(1_799_999_000_000), {
+      startAt: 1_799_000_000_000,
+      endAt: 1_799_999_000_000
+    });
+    const secondResult = {
+      ...result(1_800_000_000_000, 1_800_000_100_000),
+      provider: 'FREEDOM TRADENET'
+    };
+    const second = createMarketHistoryArchiveEntry(secondResult, {
+      startAt: 1_799_999_000_000,
+      endAt: 1_800_100_000_000
+    });
+
+    const merged = mergeMarketHistoryArchiveEntries([first], [second])[0];
+
+    expect(merged.provider).toBe('MIXED');
+    expect(merged.providers).toEqual(['FINNHUB', 'FREEDOM TRADENET']);
+    expect(merged.quality).toBe('partial');
+    expect(merged.issues).toContain('Daily history contains observations from multiple providers.');
+  });
+
   it('rejects malformed points and does not turn unsupported hourly data into daily records', () => {
     const entry = createMarketHistoryArchiveEntry(result(1_800_000_000_000), {
       startAt: 1_799_000_000_000,
