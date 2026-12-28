@@ -19,12 +19,12 @@ describe('cloud pull failure handling', () => {
     expect(report).toHaveBeenCalledWith(false);
   });
 
-it('returns the saved local fallback without surfacing an obsolete-session failure', () => {
+  it('returns the saved local fallback without surfacing an obsolete-session failure', () => {
     const toast = vi.fn();
     const log = vi.fn();
     const report = vi.fn();
     const state = { balance: 25 };
-    const loadSavedState = vi.fn((fallback) => fallback);
+    const loadSavedState = vi.fn(() => state);
     const result = handleFailedCloudPull({
       error: new Error('late request failure'), currentSecret: 'old-secret', state,
       handlers: {}, sharedState: createCloudWorkspaceSyncState(),

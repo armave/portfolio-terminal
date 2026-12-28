@@ -102,7 +102,7 @@ describe('legacy cloud history migration', () => {
     expect(runtime.pushCloudHistory).toHaveBeenCalled();
   });
 
-it('defers embedded history when a dedicated cloud history record already exists', async () => {
+  it('defers embedded history when a dedicated cloud history record already exists', async () => {
     const test = setup({ brokerExecutedTrades: [{ id: 'trade-1' }], cashflows: [] }, {
       historyResponse: new Response(null, { status: 200, headers: { ETag: '"8"' } })
     });

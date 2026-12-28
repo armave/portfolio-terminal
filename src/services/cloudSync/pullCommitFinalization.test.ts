@@ -26,7 +26,7 @@ describe('cloud pull commit finalization', () => {
     expect(report).toHaveBeenCalledWith(true);
   });
 
-it('does not rewrite cloud state when cloud writes are disabled', async () => {
+  it('does not rewrite cloud state when cloud writes are disabled', async () => {
     const sharedState = createCloudWorkspaceSyncState();
     const pushCloudState = vi.fn(async () => true);
     const verifyEncryptedCloudRecord = vi.fn(async () => true);

@@ -51,7 +51,7 @@ describe('cloud pull payload hydration', () => {
     expect(validate).toHaveBeenCalledWith({ balance: 10 });
   });
 
-it('starts decryption-key preparation before fetching and retains its failure result', async () => {
+  it('starts decryption-key preparation before fetching and retains its failure result', async () => {
     const fetchWithTimeout = vi.fn(async () => new Response(JSON.stringify({ balance: 10 }), { status: 200 }));
     const result = await fetchCloudStateResponse({
       handlers: {}, secret: 'secret', isCurrentSession: () => true,

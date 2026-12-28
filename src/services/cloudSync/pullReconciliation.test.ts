@@ -28,7 +28,7 @@ describe('cloud pull reconciliation', () => {
     })).rejects.toThrow('could not be saved to this device');
   });
 
-it('requires a current local snapshot when a merge baseline exists', () => {
+  it('requires a current local snapshot when a merge baseline exists', () => {
     expect(reconcilePulledCloudState({ balance: 100 }, null, { balance: 120 })).toBeNull();
   });
 

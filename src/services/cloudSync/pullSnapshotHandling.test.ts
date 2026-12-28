@@ -94,7 +94,7 @@ describe('cloud pull snapshot routing', () => {
     expect(reportResult).toHaveBeenCalledWith(false);
   });
 
-it('accepts a cached snapshot after both its revision and local fingerprint match', async () => {
+  it('accepts a cached snapshot after both its revision and local fingerprint match', async () => {
     const sharedState = createCloudWorkspaceSyncState();
     const recordPulledRevision = vi.fn();
     const notifySnapshotApplied = vi.fn();
