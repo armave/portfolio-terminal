@@ -133,7 +133,7 @@ export function createCloudHistorySyncRuntime({
   }
 
   async function performPushCloudHistory(
-    history: { brokerExecutedTrades?: unknown[]; cashflows?: unknown[] },
+    history: CloudHistoryInput,
     secret: string,
     knownRevision: number | undefined,
     force: boolean,
