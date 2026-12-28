@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MarketHistoryRequest, MarketHistoryResult } from './marketDataContracts';
 import {
   createMarketHistoryArchiveEntry,
+  mergeMarketHistoryArchiveEntries,
+  MARKET_HISTORY_ARCHIVE_MAX_RANGE_MS,
   type MarketHistoryArchiveEntry
 } from './marketHistoryArchive';
 import { createMarketHistoryArchiveRuntime } from './marketHistoryArchiveRuntime';
@@ -42,10 +44,21 @@ function marketResult(range: { startAt: number; endAt: number }, receivedAt = Da
 }
 
 function savedEntry(): MarketHistoryArchiveEntry {
-  return createMarketHistoryArchiveEntry(marketResult({
-    startAt,
-    endAt
-  }, endAt), { startAt, endAt });
+  let entry: MarketHistoryArchiveEntry | null = null;
+  let cursor = startAt;
+  while (cursor < endAt) {
+    const chunkEnd = Math.min(endAt, cursor + MARKET_HISTORY_ARCHIVE_MAX_RANGE_MS);
+    const chunk = createMarketHistoryArchiveEntry(marketResult({
+      startAt: cursor,
+      endAt: chunkEnd
+    }, endAt), { startAt: cursor, endAt: chunkEnd });
+    entry = entry
+      ? mergeMarketHistoryArchiveEntries([entry], [chunk])[0]
+      : chunk;
+    cursor = chunkEnd;
+  }
+  if (!entry) throw new Error('Test archive range must be non-empty.');
+  return entry;
 }
 
 function harness(options: {
