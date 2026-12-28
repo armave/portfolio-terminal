@@ -128,6 +128,22 @@ describe('encrypted cloud daily market history validation', () => {
     });
   });
 
+  it('preserves the explicit archive-only marker without treating it as broker history', () => {
+    expect(normalizeCloudHistoryPayload({
+      marketHistory: [entry],
+      marketHistoryOnly: true
+    })).toEqual({
+      brokerExecutedTrades: [],
+      cashflows: [],
+      marketHistory: [entry],
+      marketHistoryOnly: true
+    });
+    expect(() => normalizeCloudHistoryPayload({
+      marketHistory: [entry],
+      marketHistoryOnly: 'true'
+    })).toThrow('market-history-only marker must be boolean');
+  });
+
   it('keeps legacy broker-report payloads backward compatible', () => {
     expect(normalizeCloudHistoryPayload({
       brokerExecutedTrades: [{ id: 'trade-1' }],
