@@ -74,6 +74,54 @@ describe('cloud history runtime', () => {
     expect(decrypt).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps legacy archive-only records distinct until broker history is written', async () => {
+    let revision = 7;
+    let storedHistory: Record<string, unknown> = {
+      brokerExecutedTrades: [],
+      cashflows: [],
+      marketHistory: [{ symbol: 'AAPL', points: [{ timestamp: 1, price: 100 }] }],
+      marketHistoryOnly: true
+    };
+    const methods: string[] = [];
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(init?.method || 'GET').toUpperCase();
+      methods.push(method);
+      if (method === 'HEAD') return new Response(null, { status: 200, headers: { ETag: '"' + revision + '"' } });
+      if (method === 'GET') return response(200, { encryptedPayload: JSON.stringify(storedHistory) }, revision);
+      if (method === 'POST') {
+        const envelope = JSON.parse(String(init?.body || '{}')) as { encryptedPayload?: string };
+        storedHistory = JSON.parse(envelope.encryptedPayload || '{}') as Record<string, unknown>;
+        revision += 1;
+        return response(200, { success: true, revision }, revision);
+      }
+      throw new Error('Unexpected request method: ' + method);
+    }) as unknown as typeof fetch;
+    const { runtime, markMigrationComplete } = createHistoryRuntime(fetchImpl, async payload => ({
+      plaintext: payload,
+      legacy: false
+    }));
+
+    const legacy = {
+      brokerExecutedTrades: [],
+      cashflows: [],
+      marketHistoryOnly: true
+    };
+    await expect(runtime.pullCloudHistory('test-secret')).resolves.toEqual(legacy);
+    await runtime.pullCloudHistory('test-secret');
+    expect(markMigrationComplete).not.toHaveBeenCalled();
+
+    await expect(runtime.pushCloudHistory({
+      brokerExecutedTrades: [{ id: 'migrated-broker-trade' }],
+      cashflows: []
+    }, 'test-secret', revision)).resolves.toBe(true);
+    expect(storedHistory).toEqual({
+      brokerExecutedTrades: [{ id: 'migrated-broker-trade' }],
+      cashflows: []
+    });
+    expect(markMigrationComplete).toHaveBeenCalledTimes(1);
+    expect(methods).toEqual(['GET', 'HEAD', 'POST']);
+  });
+
   it('downloads only a changed revision and writes against that accepted revision', async () => {
     let revision = 7;
     const methods: string[] = [];
