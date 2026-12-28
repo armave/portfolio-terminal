@@ -2040,4 +2040,12 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'P&L unavailable': 'Прибыль/убыток недоступны',
   'Current cash and margin debt are account-state snapshots; history filters do not change them.': 'Текущие денежные средства и маржинальный долг — снимки состояния счёта; фильтры истории на них не влияют.',
   'Historical movement across all matching rows, not a full-account lifetime total.': 'Историческое движение по всем подходящим строкам, а не совокупный итог по счёту за всё время.',
+
+  // Shared copy used by the latest risk and scenario component views.
+  'Margin risk is unavailable because broker position direction or execution history needs review.': 'Оценка маржинального риска недоступна: необходимо проверить направление позиции у брокера или историю исполнений.',
+  "Projected cash/debt balance": "Прогнозируемый денежный баланс / долг",
+  'Review what current portfolio figures mean, which inputs they use, and where important limitations apply.': 'Узнайте, что означают текущие показатели портфеля, какие данные используются и какие ограничения важно учитывать.',
+  "The model uses your saved shares, cost basis, commission settings, account balance and estimated margin interest. Future prices are assumptions; nothing is changed and no broker order is submitted.": "Модель использует сохранённое количество акций, себестоимость, настройки комиссий, баланс счёта и расчётные проценты по марже. Будущие цены являются предположениями; данные не изменяются, заявки брокеру не отправляются.",
+  "Use the latest available quote and show its freshness and observation time; only use average entry when tracked lots are complete": "Использовать последнюю доступную котировку с указанием её актуальности и времени наблюдения; среднюю цену входа использовать только при полноте данных по всем учтённым лотам",
+  'View risk details': 'Просмотреть сведения о риске',
 };

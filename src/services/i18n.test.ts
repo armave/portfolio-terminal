@@ -1,8 +1,121 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { h } from 'preact';
 import { RU_TRANSLATIONS } from './i18n-ru';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { getAppLanguage, loadRussianTranslations, setAppLanguage, subscribeAppLanguage, translateText } from './i18n';
 import { formatMarginSourcesHeading } from '../features/ai/marginIntelligenceCopy';
+import { PORTFOLIO_METHODOLOGY_RU } from '../domain/portfolioMethodology';
+
+
+const COMPONENT_SOURCE_DIRECTORY = fileURLToPath(new URL('../components/', import.meta.url));
+
+const COMPONENT_LOCAL_TRANSLATIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  // This lazy Settings panel owns its methodology copy instead of using the global dictionary.
+  'PortfolioMethodologyPanel.tsx': PORTFOLIO_METHODOLOGY_RU
+};
+
+function findComponentTsxFiles(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) return findComponentTsxFiles(path);
+    return entry.isFile() && entry.name.endsWith('.tsx') && !entry.name.endsWith('.test.tsx')
+      ? [path]
+      : [];
+  });
+}
+
+function staticStringsInArgument(expression: string): string[] {
+  const value = expression.trim();
+  const literal = value.match(/^(['"])((?:\\.|[^\\])*?)\1$/);
+  if (literal) return [literal[2].replace(/\\(['"\\])/g, '$1')];
+
+  let depth = 0;
+  let ternaryDepth = 0;
+  let questionIndex = -1;
+  let colonIndex = -1;
+  let quote: "'" | '"' | null = null;
+  let escaped = false;
+
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value.charAt(index);
+    if (quote !== null) {
+      if (escaped) escaped = false;
+      else if (character === '\\') escaped = true;
+      else if (character === quote) quote = null;
+      continue;
+    }
+    if (character === "'" || character === '"') {
+      quote = character;
+      continue;
+    }
+    if (character === '(' || character === '[' || character === '{') {
+      depth += 1;
+      continue;
+    }
+    if (character === ')' || character === ']' || character === '}') {
+      depth -= 1;
+      continue;
+    }
+    if (depth !== 0) continue;
+    if (character === '?' && value.charAt(index + 1) !== '?' && value.charAt(index + 1) !== '.' && value.charAt(index - 1) !== '?') {
+      if (questionIndex < 0) questionIndex = index;
+      ternaryDepth += 1;
+    } else if (character === ':' && questionIndex >= 0) {
+      ternaryDepth -= 1;
+      if (ternaryDepth === 0) {
+        colonIndex = index;
+        break;
+      }
+    }
+  }
+
+  return questionIndex >= 0 && colonIndex > questionIndex
+    ? [
+        ...staticStringsInArgument(value.slice(questionIndex + 1, colonIndex)),
+        ...staticStringsInArgument(value.slice(colonIndex + 1))
+      ]
+    : [];
+}
+
+function staticTranslationKeys(source: string): string[] {
+  const keys: string[] = [];
+  const calls = /\b(?:t|translateText)\s*\(/g;
+
+  for (const call of source.matchAll(calls)) {
+    const open = (call.index ?? 0) + call[0].length - 1;
+    let depth = 0;
+    let quote: "'" | '"' | null = null;
+    let escaped = false;
+    let end = source.length;
+
+    for (let index = open + 1; index < source.length; index += 1) {
+      const character = source.charAt(index);
+      if (quote !== null) {
+        if (escaped) escaped = false;
+        else if (character === '\\') escaped = true;
+        else if (character === quote) quote = null;
+        continue;
+      }
+      if (character === "'" || character === '"') {
+        quote = character;
+        continue;
+      }
+      if (character === '(' || character === '[' || character === '{') {
+        depth += 1;
+        continue;
+      }
+      if (character === ')' && depth === 0 || character === ',' && depth === 0) {
+        end = index;
+        break;
+      }
+      if (character === ')' || character === ']' || character === '}') depth -= 1;
+    }
+    keys.push(...staticStringsInArgument(source.slice(open + 1, end)));
+  }
+  return keys;
+}
 
 beforeAll(() => loadRussianTranslations());
 afterEach(() => setAppLanguage('en'));
@@ -1771,3 +1884,61 @@ describe('Tranche details table localization', () => {
   });
 });
 
+
+
+describe('new Russian component copy localization', () => {
+  it('translates all nine requested UI and warning strings to Russian', () => {
+    const copy = [
+      [
+        'Margin risk is unavailable because broker position direction or execution history needs review.',
+        'Оценка маржинального риска недоступна: необходимо проверить направление позиции у брокера или историю исполнений.'
+      ],
+      ['Projected cash/debt balance', 'Прогнозируемый денежный баланс / долг'],
+      [
+        "Pull cloud replaces this device's local portfolio with the shared KV cloud snapshot. Changes that have not synced can be lost.",
+        'Загрузка из облака заменяет локальный портфель на этом устройстве общей версией из облака KV. Несинхронизированные изменения могут быть потеряны.'
+      ],
+      [
+        "Pulling cloud will replace this device's local portfolio with the shared KV cloud snapshot. Any changes that have not synced can be lost. Export a JSON backup first if you may need them. Continue?",
+        'Загрузка из облака заменит локальный портфель на этом устройстве общей версией из облака KV. Несинхронизированные изменения могут быть потеряны. Сначала экспортируйте резервную копию JSON, если эти данные могут понадобиться. Продолжить?'
+      ],
+      [
+        'Review what current portfolio figures mean, which inputs they use, and where important limitations apply.',
+        'Узнайте, что означают текущие показатели портфеля, какие данные используются и какие ограничения важно учитывать.'
+      ],
+      [
+        'The model uses your saved shares, cost basis, commission settings, account balance and estimated margin interest. Future prices are assumptions; nothing is changed and no broker order is submitted.',
+        'Модель использует сохранённое количество акций, себестоимость, настройки комиссий, баланс счёта и расчётные проценты по марже. Будущие цены являются предположениями; данные не изменяются, заявки брокеру не отправляются.'
+      ],
+      [
+        'Use the latest available quote and show its freshness and observation time; only use average entry when tracked lots are complete',
+        'Использовать последнюю доступную котировку с указанием её актуальности и времени наблюдения; среднюю цену входа использовать только при полноте данных по всем учтённым лотам'
+      ],
+      [
+        "Value shows current market value for open tranches and sale proceeds for closed trades. Net P&L appears only when the closed trade's net result is available.",
+        'Стоимость показывает текущую рыночную стоимость открытых лотов и выручку от закрытых сделок. Чистая прибыль или убыток отображается только при наличии итогового результата закрытой сделки.'
+      ],
+      ['View risk details', 'Просмотреть сведения о риске']
+    ] as const;
+
+    for (const [english, russian] of copy) {
+      expect(RU_TRANSLATIONS[english], english).toBe(russian);
+      expect(translateText(english, 'ru'), english).toBe(russian);
+      expect(russian, english).not.toBe(english);
+    }
+  });
+
+  it('keeps static component t/translateText strings covered by their owning Russian dictionary', () => {
+    const missing = findComponentTsxFiles(COMPONENT_SOURCE_DIRECTORY).flatMap((filePath) => {
+      const componentPath = relative(COMPONENT_SOURCE_DIRECTORY, filePath).replace(/\\/g, '/');
+      const translations = componentPath === 'PortfolioMethodologyPanel.tsx'
+        ? PORTFOLIO_METHODOLOGY_RU
+        : RU_TRANSLATIONS;
+      return staticTranslationKeys(readFileSync(filePath, 'utf8'))
+        .filter((english) => !Object.prototype.hasOwnProperty.call(translations, english))
+        .map((english) => componentPath + ': ' + english);
+    });
+
+    expect(missing).toEqual([]);
+  });
+});
