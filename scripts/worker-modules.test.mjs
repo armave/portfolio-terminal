@@ -13,6 +13,7 @@ import {
 import {
   classifyTradeNetLoginHttpFailure,
   classifyTradeNetLoginPayloadFailure,
+  createTradeNetPasswordLoginRequest,
   getTradeNetLoginProviderRetryAfterMilliseconds,
   isTradeNetLoginBlockedMessage
 } from '../worker/tradenetLogin.js';
@@ -39,6 +40,21 @@ afterEach(() => {
 
 
 describe('shared TradeNet login classification', () => {
+  it('builds the tenant-specific API V3 password-login request as direct JSON', () => {
+    const request = createTradeNetPasswordLoginRequest('broker-login', 'broker-password');
+    expect(request.url).toBe('https://tradernet.am/api/authByLogin');
+    expect(request.init.method).toBe('POST');
+    expect(request.init.headers).toEqual({ 'Content-Type': 'application/json' });
+    expect(JSON.parse(String(request.init.body))).toEqual({
+      login: 'broker-login',
+      password: 'broker-password',
+      rememberMe: 1,
+      getAccounts: false
+    });
+    expect(String(request.init.body)).not.toContain('"cmd"');
+    expect(String(request.init.body)).not.toContain('"params"');
+  });
+
   it('detects blocked-account wording without retaining provider text', () => {
     const privateMessage = 'Your account login is blocked; token=provider-private-secret';
     expect(isTradeNetLoginBlockedMessage(privateMessage)).toBe(true);
@@ -116,6 +132,46 @@ describe('shared TradeNet login classification', () => {
     expect(error.diagnostics).not.toHaveProperty('providerErrorMessage');
     expect(JSON.stringify(error.diagnostics)).not.toContain(privateMessage);
     expect(JSON.stringify(error.diagnostics)).not.toContain('must-not-escape');
+  });
+
+  it('classifies device approval and SMS verification without exposing provider text', () => {
+    const device = classifyTradeNetLoginPayloadFailure(200, {
+      success: false,
+      logged: false,
+      error: 'Please verify this new device in the mobile application.',
+      code: 'DEVICE_VERIFICATION'
+    });
+    expect(device.diagnostics).toMatchObject({
+      providerErrorCategory: 'device_verification_required',
+      verificationChallengeIndicated: true
+    });
+    expect(JSON.stringify(device.diagnostics)).not.toContain('mobile application');
+
+    const sms = classifyTradeNetLoginPayloadFailure(200, {
+      success: false,
+      logged: false,
+      error: 'SMS verification code required',
+      code: 'OTP_REQUIRED'
+    });
+    expect(sms.diagnostics).toMatchObject({
+      providerErrorCategory: 'verification_required',
+      verificationChallengeIndicated: true
+    });
+  });
+
+  it('classifies invalid credentials while keeping the provider message private', () => {
+    const error = classifyTradeNetLoginPayloadFailure(200, {
+      success: false,
+      logged: false,
+      error: 'Incorrect login or password for private.user@example.com',
+      code: 'AUTH_DENIED'
+    });
+    expect(error.diagnostics).toMatchObject({
+      providerErrorCategory: 'credentials_rejected',
+      providerErrorCode: 'AUTH_DENIED'
+    });
+    expect(JSON.stringify(error.diagnostics)).not.toContain('private.user@example.com');
+    expect(JSON.stringify(error.diagnostics)).not.toContain('Incorrect login');
   });
 
   it('preserves the bounded login cooldown classification and retry-window provenance', () => {
