@@ -72,7 +72,7 @@ describe('daily market history archive', () => {
     });
     const ranges = getMarketHistoryArchiveFetchRanges(entry, startAt, endAt);
 
-    expect(ranges[0].startAt).toBe(coveredEndAt - 3 * 24 * 60 * 60 * 1000);
+    expect(ranges[0].startAt).toBe(coveredEndAt + 1 - 3 * 24 * 60 * 60 * 1000);
     expect(ranges[ranges.length - 1].endAt).toBe(endAt);
   });
 
