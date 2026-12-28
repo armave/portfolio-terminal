@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createCloudHistorySyncRuntime } from './cloudHistorySyncRuntime';
+import { createMarketHistoryArchiveEntry } from './marketHistoryArchive';
 
 function createHistoryRuntime(
   fetchImpl: typeof fetch,
@@ -212,5 +213,81 @@ describe('cloud history runtime', () => {
     await runtime.pullCloudHistory('test-secret');
 
     expect(methods).toEqual(['GET', 'GET']);
+  });
+});
+
+
+describe('encrypted market-history archive sharing', () => {
+  it('preserves broker execution/cashflow reports when archiving and later updating daily candles', async () => {
+    let revision = 7;
+    let storedPlaintext = JSON.stringify({
+      brokerExecutedTrades: [{ id: 'broker-trade-1' }],
+      cashflows: [{ id: 'broker-cashflow-1' }]
+    });
+    const methods: string[] = [];
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(init?.method || 'GET').toUpperCase();
+      methods.push(method);
+      if (method === 'HEAD') return new Response(null, {
+        status: 200,
+        headers: { ETag: '"' + revision + '"' }
+      });
+      if (method === 'GET') return response(200, { encryptedPayload: storedPlaintext }, revision);
+      if (method === 'POST') {
+        const envelope = JSON.parse(String(init?.body || '{}')) as { encryptedPayload?: string };
+        storedPlaintext = envelope.encryptedPayload || '';
+        revision += 1;
+        return response(200, { success: true, revision }, revision);
+      }
+      throw new Error('Unexpected request method: ' + method);
+    }) as unknown as typeof fetch;
+    const { runtime, writeCalls } = createHistoryRuntime(fetchImpl, async payload => ({
+      plaintext: payload,
+      legacy: false
+    }));
+
+    const entry = createMarketHistoryArchiveEntry({
+      points: [{ timestamp: 1_800_000_000_000, price: 100, open: 99, high: 102, low: 98 }],
+      observedAt: 1_800_000_000_000,
+      freshness: 'unknown',
+      session: 'UNKNOWN',
+      delayClass: 'unknown',
+      quality: 'complete',
+      issues: [],
+      instrument: {
+        id: 'EQUITY:US:AAPL', symbol: 'AAPL', exchange: 'US', assetType: 'EQUITY',
+        quoteCurrency: 'USD', aliases: [], providerSymbols: {}
+      },
+      provider: 'FINNHUB',
+      receivedAt: 1_800_000_100_000,
+      interval: '1D'
+    }, {
+      startAt: 1_799_000_000_000,
+      endAt: 1_800_000_000_000
+    });
+
+    await expect(runtime.pushMarketHistoryArchive([entry], 'test-secret')).resolves.toBe(true);
+    await expect(runtime.pullMarketHistoryArchive('test-secret')).resolves.toEqual([entry]);
+    await expect(runtime.pushCloudHistory({
+      brokerExecutedTrades: [{ id: 'broker-trade-1' }, { id: 'broker-trade-2' }],
+      cashflows: [{ id: 'broker-cashflow-1' }]
+    }, 'test-secret')).resolves.toBe(true);
+
+    const firstWrite = JSON.parse(String(writeCalls[0].init.body || '{}')) as { encryptedPayload: string };
+    const secondWrite = JSON.parse(String(writeCalls[1].init.body || '{}')) as { encryptedPayload: string };
+    const firstPayload = JSON.parse(firstWrite.encryptedPayload);
+    const secondPayload = JSON.parse(secondWrite.encryptedPayload);
+
+    expect(firstPayload).toEqual({
+      brokerExecutedTrades: [{ id: 'broker-trade-1' }],
+      cashflows: [{ id: 'broker-cashflow-1' }],
+      marketHistory: [entry]
+    });
+    expect(secondPayload).toEqual({
+      brokerExecutedTrades: [{ id: 'broker-trade-1' }, { id: 'broker-trade-2' }],
+      cashflows: [{ id: 'broker-cashflow-1' }],
+      marketHistory: [entry]
+    });
+    expect(methods).toEqual(['GET', 'POST', 'HEAD', 'POST']);
   });
 });
