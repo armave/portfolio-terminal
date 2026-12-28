@@ -2,8 +2,8 @@ import { normalizeCloudHistoryPayload } from './cloudPayloadValidation';
 import { logSafeDiagnostic } from './safeDiagnostics';
 import { isMarketHistoryArchiveEntryList, mergeMarketHistoryArchiveEntries, type MarketHistoryArchiveEntry } from './marketHistoryArchive';
 
-type CloudHistory = { brokerExecutedTrades: unknown[]; cashflows: unknown[]; marketHistory?: MarketHistoryArchiveEntry[] };
-type CloudHistoryInput = { brokerExecutedTrades?: unknown[]; cashflows?: unknown[]; marketHistory?: readonly MarketHistoryArchiveEntry[] };
+type CloudHistory = { brokerExecutedTrades: unknown[]; cashflows: unknown[]; marketHistory?: MarketHistoryArchiveEntry[]; marketHistoryOnly?: boolean };
+type CloudHistoryInput = { brokerExecutedTrades?: unknown[]; cashflows?: unknown[]; marketHistory?: readonly MarketHistoryArchiveEntry[]; marketHistoryOnly?: boolean };
 type CloudHistorySnapshot = {
   history: CloudHistory | null;
   serializedHistory?: string;
@@ -137,18 +137,22 @@ export function createCloudHistorySyncRuntime({
     // the existing Closed History migration signal on later pulls. Keep the
     // archive local until the normal broker-history owner has established the
     // encrypted record, then share it as an optional field alongside that data.
-    const existing = snapshot.history;
-    if (!existing) return false;
+    const existing = snapshot.history ?? { brokerExecutedTrades: [], cashflows: [] };
+    const archiveOnly = snapshot.history === null || snapshot.history.marketHistoryOnly === true;
     const merged = mergeMarketHistoryArchiveEntries(existing.marketHistory ?? [], entries);
     if (JSON.stringify(existing.marketHistory ?? []) === JSON.stringify(merged)) return false;
     return enqueueCloudHistoryWrite(
-      { ...existing, marketHistory: merged },
+      {
+        ...existing,
+        marketHistory: merged,
+        ...(archiveOnly ? { marketHistoryOnly: true } : {})
+      },
       secret,
       snapshot.revision,
       true,
       isCurrentSession,
       undefined,
-      false
+      !archiveOnly
     );
   }
 
@@ -191,7 +195,8 @@ export function createCloudHistorySyncRuntime({
     const normalizedHistory: CloudHistory = {
       brokerExecutedTrades,
       cashflows,
-      ...(marketHistory !== undefined ? { marketHistory } : {})
+      ...(marketHistory !== undefined ? { marketHistory } : {}),
+      ...(history.marketHistoryOnly === true ? { marketHistoryOnly: true } : {})
     };
     const plaintext = serializedHistory ?? JSON.stringify(normalizedHistory);
     const fingerprint = JSON.stringify([secret, plaintext]);
@@ -230,7 +235,9 @@ export function createCloudHistorySyncRuntime({
       revision: savedRevision
     });
     lastSyncedHistoryFingerprint = fingerprint;
-    if (markMigrationComplete) markClosedHistoryMigrationComplete(secret);
+    if (markMigrationComplete && normalizedHistory.marketHistoryOnly !== true) {
+      markClosedHistoryMigrationComplete(secret);
+    }
     return true;
   }
 
@@ -279,14 +286,14 @@ export function createCloudHistorySyncRuntime({
           throw new Error('Closed history revision check failed (HTTP ' + metadata.status + ').');
         }
         if (cached.revision === metadataRevision) {
-          if (cached.history) markClosedHistoryMigrationComplete(secret);
+          if (cached.history && cached.history.marketHistoryOnly !== true) markClosedHistoryMigrationComplete(secret);
           return cached;
         }
       }
 
       const snapshot = await performPullCloudHistory(secret, isCurrentSession);
       if (!isCurrentSession()) return snapshot;
-      if (snapshot.history && !snapshot.requiresEncryptionUpgrade) {
+      if (snapshot.history && !snapshot.requiresEncryptionUpgrade && snapshot.history.marketHistoryOnly !== true) {
         markClosedHistoryMigrationComplete(secret);
       }
 
@@ -298,7 +305,8 @@ export function createCloudHistorySyncRuntime({
             snapshot.revision,
             true,
             isCurrentSession,
-            snapshot.serializedHistory
+            snapshot.serializedHistory,
+            snapshot.history.marketHistoryOnly !== true
           );
           if (!isCurrentSession()) return snapshot;
           if (!saved) throw new Error('The encrypted Closed History replacement was not confirmed.');
