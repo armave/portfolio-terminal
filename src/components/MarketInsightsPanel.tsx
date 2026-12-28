@@ -7,12 +7,11 @@ import { fetchMarketNews, fetchStocktwitsStream, fetchYahooDeepStockData, type M
 import { normalizeYahooDeepStockData } from '../services/yahooDeepDataContracts';
 import { portfolioStore, usePortfolioSelector } from '../store/portfolioStore';
 import { getMarketInsightsTicker } from '../domain/portfolioSelectors';
-import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
 import type { BoardState } from '../types/portfolio';
 import { getMarketInsightsRequestPlan, type MarketInsightsSection } from '../features/quotes/marketInsightsRequestPolicy';
 import { fetchFinnhubMarketEvents } from '../services/finnhubMarketData';
+import { marketHistoryProviderRegistry } from '../services/marketHistoryProviders';
 import { normalizeInstrumentIdentity } from '../services/marketDataContracts';
-import { resolveMarketHistoryInceptionAt } from '../services/marketHistoryArchive';
 import { createMarketEventDateRange, getNextUpcomingEarningsDate, type MarketEventsResult } from '../services/marketEvents';
 import type { MarketHistoryResult, MarketPricePoint } from '../services/marketDataContracts';
 import {
@@ -59,12 +58,7 @@ const INSIGHT_TABS: Array<{ id: InsightSection; domId: string; label: string }> 
 ];
 
 function MarketInsightsPanelView() {
-  const applicationRuntime = useApplicationRuntime();
   const ticker = usePortfolioSelector(selectMarketInsightsTicker);
-  const historyInceptionAt = usePortfolioSelector(state => {
-    const position = state.positions?.[ticker];
-    return resolveMarketHistoryInceptionAt(position?.tranches, position?.startDate, state.startDate);
-  });
   const activeView = usePortfolioSelector(state => state.activeView);
   const tickerOptionsKey = usePortfolioSelector(selectMarketInsightsTickerOptions);
   const tickerOptions = tickerOptionsKey ? tickerOptionsKey.split('\u001f') : [];
@@ -318,16 +312,14 @@ function MarketInsightsPanelView() {
       return;
     }
     const endAt = Date.now();
-    const startAt = historyInceptionAt !== null && historyInceptionAt < endAt
-      ? Math.min(historyInceptionAt, endAt - 24 * 60 * 60 * 1000)
-      : endAt - 90 * 24 * 60 * 60 * 1000;
+    const startAt = endAt - 90 * 24 * 60 * 60 * 1000;
     setMarketHistoryState(current => ({
       ticker,
       data: current.ticker === ticker ? current.data : null,
       loading: true,
       error: null
     }));
-    void applicationRuntime.marketData.loadMarketHistory({
+    void marketHistoryProviderRegistry.fetchDailyHistory({
       instrument: identity,
       startAt,
       endAt,
@@ -349,7 +341,7 @@ function MarketInsightsPanelView() {
       controller.abort();
       marketHistoryRequestIdRef.current += 1;
     };
-  }, [ticker, activeSection, marketHistoryRequest, historyInceptionAt, applicationRuntime]);
+  }, [ticker, activeSection, marketHistoryRequest]);
 
   useEffect(() => {
     const tabList = tabListRef.current;
