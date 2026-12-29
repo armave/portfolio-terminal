@@ -88,6 +88,7 @@ describe('shared modal frame', () => {
   it('retains portal mounting for overlays that must escape app stacking contexts', () => {
     for (const path of [
       './ExitComparisonModal.tsx',
+      './BuyMoreModal.tsx',
       './MarginRiskOverviewModal.tsx',
       './TrancheDetailsModal.tsx',
       './MarketNewsArticleDialog.tsx'
@@ -128,6 +129,18 @@ describe('shared modal frame', () => {
       expect(frame).toContain(`env(safe-area-inset-${side})`);
     });
     expect(frame).toContain("overscrollBehavior: 'contain'");
+  });
+
+  it('keeps one shared entry and exit animation owner for standard modal surfaces', () => {
+    const tableStyles = readSource('../styles/tables.css');
+    const layoutStyles = readSource('../styles/layout-refinements.css');
+    const risk = readSource('./MarginRiskOverviewModal.tsx');
+
+    expect(tableStyles).not.toContain('modal-overlay-enter');
+    expect(tableStyles).not.toContain('margin-intelligence-dialog {');
+    expect(layoutStyles).not.toContain('news-modal-overlay-in');
+    expect(layoutStyles).not.toContain('news-modal-dialog-in');
+    expect(risk).toContain('mobileMotion="sheet"');
   });
 
   it('keeps authentication in the modal audit while retaining its separate controlled lifecycle', () => {
