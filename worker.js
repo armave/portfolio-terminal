@@ -31,7 +31,9 @@ import {
 
 /**
  * @typedef {{ fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> }} WorkerDurableObjectStub
- * @typedef {Record<string, unknown>} WorkerProviderCacheOptions
+ * @typedef {{ ttlMs?: number, staleIfErrorMs?: number, persist?: boolean, kv?: KVNamespace, includeCacheMetadata?: boolean }} WorkerProviderCacheOptions
+ * @typedef {{ provider: string, fetchedAt: number, freshUntil: number, staleUntil: number, freshness: "fresh" | "stale" }} ProviderCacheMetadata
+ * @typedef {import("./src/types/workerContracts").BrokerStreamCooldown} BrokerStreamCooldown
  */
 
 // Production rollback keeps the December 3 Worker routes and Durable Object contract.
@@ -181,9 +183,10 @@ function providerCooldownError(provider, retryAfterMs) {
 /**
  * @param {string} provider
  * @param {string} key
- * @param {() => Promise<unknown>} fetcher
+ * @template T
+ * @param {() => Promise<T>} fetcher
  * @param {WorkerProviderCacheOptions} [options={}]
- * @returns {Promise<unknown>}
+ * @returns {Promise<T & { cacheMetadata?: ProviderCacheMetadata }>}
  */
 async function withProviderCache(provider, key, fetcher, options = {}) {
     const cacheKey = `${provider}:${key}`;
@@ -205,9 +208,9 @@ async function withProviderCache(provider, key, fetcher, options = {}) {
     const includeCacheMetadata = options.includeCacheMetadata === true;
     if (cached && cached.freshUntil > now) {
         providerMetric("cache_hit", { provider });
-        return includeCacheMetadata
-            ? withProviderCacheMetadata(cached, now, false)
-            : cached.value;
+        return /** @type {T & { cacheMetadata?: ProviderCacheMetadata }} */ (
+            includeCacheMetadata ? withProviderCacheMetadata(cached, now, false) : cached.value
+        );
     }
 
     const cacheKeyEntry = cached && cached.staleUntil > now ? cached : null;
@@ -218,9 +221,9 @@ async function withProviderCache(provider, key, fetcher, options = {}) {
         providerMetric("provider_cooldown", { provider });
         if (cacheKeyEntry && staleIfErrorMs > 0) {
             providerMetric("cache_hit", { provider });
-            return includeCacheMetadata
-                ? withProviderCacheMetadata(cacheKeyEntry, now, true)
-                : cacheKeyEntry.value;
+            return /** @type {T & { cacheMetadata?: ProviderCacheMetadata }} */ (
+                includeCacheMetadata ? withProviderCacheMetadata(cacheKeyEntry, now, true) : cacheKeyEntry.value
+            );
         }
         throw providerCooldownError(provider, cooldownUntil - now);
     }
@@ -235,9 +238,9 @@ async function withProviderCache(provider, key, fetcher, options = {}) {
         providerCooldowns.delete(provider);
         providerSymbolCooldowns.delete(cacheKey);
         providerMetric("provider_request", { provider, durationMs: Date.now() - startedAt, success: true });
-        return includeCacheMetadata && stored
-            ? withProviderCacheMetadata(stored, Date.now(), false)
-            : value;
+        return /** @type {T & { cacheMetadata?: ProviderCacheMetadata }} */ (
+            includeCacheMetadata && stored ? withProviderCacheMetadata(stored, Date.now(), false) : value
+        );
     } catch (error) {
         const cooldownMs = providerRetryAfterMs(error, PROVIDER_COOLDOWN_MS[provider] || 5_000);
         const expiresAt = Date.now() + cooldownMs;
@@ -362,8 +365,8 @@ function getBrokerStreamStub(env) {
  */
 async function ensureBrokerStreamCooldownMigrated(env, corsHeaders) {
     const workerEnv = /** @type {Env} */ (env);
-    const localOrTest = workerEnv?.ENVIRONMENT === undefined ||
-        workerEnv.ENVIRONMENT === "test" || workerEnv.ENVIRONMENT === "development";
+    const environment = /** @type {unknown} */ (workerEnv?.ENVIRONMENT);
+    const localOrTest = environment === undefined || environment === "test" || environment === "development";
     if (!workerEnv?.BROKER_STREAM_DO && localOrTest) return null;
     const streamStub = getBrokerStreamStub(env);
     if (!streamStub) return jsonError("BROKER_STREAM_DO binding is missing.", 503, corsHeaders);
@@ -378,6 +381,7 @@ async function ensureBrokerStreamCooldownMigrated(env, corsHeaders) {
         }
         if (status.migrated) return null;
 
+        /** @type {BrokerStreamCooldown | null} */
         let cooldown = null;
         const legacyStub = getPortfolioStateStub(env);
         if (!legacyStub) {
@@ -415,7 +419,7 @@ async function ensureBrokerStreamCooldownMigrated(env, corsHeaders) {
         }
         return null;
     } catch (error) {
-        logServerDiagnostic("error", "tradenet_cooldown_migration_failed", error);
+        logServerDiagnostic("error", "tradenet_cooldown_migration_failed");
         return jsonError("TradeNet cooldown migration is temporarily unavailable.", 503, corsHeaders);
     }
 }
@@ -649,6 +653,39 @@ async function getYahooCredentials() {
  */
 
 /**
+ * Adapt the CORS helper's partial environment input to the generated Worker bindings.
+ * @param {Request} request
+ * @param {Env} env
+ * @returns {Record<string, string> | null}
+ */
+function resolveWorkerCorsHeaders(request, env) {
+    return resolveCorsHeaders(request, /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (env)));
+}
+
+/**
+ * Keep each public-provider cache bound to the incoming Worker environment.
+ * @param {Env} env
+ */
+function createEnvironmentProviderCache(env) {
+    /**
+     * @template T
+     * @param {string} provider
+     * @param {string} key
+     * @param {() => Promise<T>} fetcher
+     * @param {WorkerProviderCacheOptions} [cacheOptions={}]
+     * @returns {Promise<T & { cacheMetadata?: ProviderCacheMetadata }>}
+     */
+    return (provider, key, fetcher, cacheOptions = {}) => withProviderCache(
+        provider, key, fetcher, {
+            ...cacheOptions,
+            ...(cacheOptions.persist === true && env.PORTFOLIO_KV
+                ? { kv: env.PORTFOLIO_KV }
+                : {})
+        }
+    );
+}
+
+/**
  * @param {Request} request
  * @param {Env} env
  * @returns {Promise<Response>}
@@ -664,7 +701,7 @@ async function handleWorkerRequest(request, env) {
         logServerDiagnostic
     };
     const preparation = await prepareWorkerRequest(request, env, {
-        resolveCorsHeaders,
+        resolveCorsHeaders: resolveWorkerCorsHeaders,
         classifyTenantRoute,
         handleHealthRoute,
         handleFreedomWebSocketUpgradeRoute: freedomRouteHandlers.handleFreedomWebSocketUpgradeRoute,
@@ -690,14 +727,7 @@ async function handleWorkerRequest(request, env) {
 
     const marketDataDependencies = {
         fetchWithTimeout,
-        withProviderCache: (provider, key, fetcher, cacheOptions = {}) => withProviderCache(
-            provider, key, fetcher, {
-                ...cacheOptions,
-                ...(cacheOptions.persist === true && env.PORTFOLIO_KV
-                    ? { kv: env.PORTFOLIO_KV }
-                    : {})
-            }
-        ),
+        withProviderCache: createEnvironmentProviderCache(env),
         logServerDiagnostic,
         getYahooCredentials,
         normalizeMarketState,
@@ -727,14 +757,7 @@ async function handleWorkerRequest(request, env) {
                 handleMarketProxyRoute(routeRequest, routeEnv, url, action, symbol, corsHeaders, {
                     fetchWithTimeout,
                     fetch,
-                    withProviderCache: (provider, key, fetcher, cacheOptions = {}) => withProviderCache(
-                        provider, key, fetcher, {
-                            ...cacheOptions,
-                            ...(cacheOptions.persist === true && routeEnv.PORTFOLIO_KV
-                                ? { kv: routeEnv.PORTFOLIO_KV }
-                                : {})
-                        }
-                    ),
+                    withProviderCache: createEnvironmentProviderCache(routeEnv),
                     logServerDiagnostic,
                     recordProviderMetric: providerMetric,
                     userAgent: USER_AGENT
@@ -747,7 +770,7 @@ async function handleWorkerRequest(request, env) {
                 handleYahooDeepResearchRoute(symbol, corsHeaders, marketDataDependencies)
         });
     } catch (error) {
-        logServerDiagnostic("error", "worker_request_failed", error);
+        logServerDiagnostic("error", "worker_request_failed");
         return jsonError("The request could not be completed. Please try again.", 500, authorization.corsHeaders);
     }
 }
@@ -787,7 +810,7 @@ async function runScheduledBrokerNetAssetsCapture(env, scheduledTime) {
             }
             results.push({ reportDate, saved: savePayload.saved === true });
         } catch (error) {
-            logServerDiagnostic("error", "broker_net_assets_cron_partial_failure", error);
+            logServerDiagnostic("error", "broker_net_assets_cron_partial_failure");
             break;
         }
         if (results.length < Math.min(3, missingDates.length)) await new Promise(resolve => setTimeout(resolve, 1000));
@@ -816,7 +839,7 @@ const worker = {
                     alreadyPresent: result.alreadyPresent
                 }));
             } catch (error) {
-                logServerDiagnostic("error", "broker_net_assets_cron_failed", error);
+                logServerDiagnostic("error", "broker_net_assets_cron_failed");
             }
         })());
     },
@@ -824,10 +847,10 @@ const worker = {
         try {
             return applyWorkerSecurityHeaders(await handleWorkerRequest(request, env), request);
         } catch (error) {
-            logServerDiagnostic("error", "worker_request_failed", error);
+            logServerDiagnostic("error", "worker_request_failed");
             let corsHeaders = {};
             try {
-                corsHeaders = resolveCorsHeaders(request, env) || {};
+                corsHeaders = resolveWorkerCorsHeaders(request, env) || {};
             } catch {
                 // A broken origin configuration must not prevent a generic error response.
             }
