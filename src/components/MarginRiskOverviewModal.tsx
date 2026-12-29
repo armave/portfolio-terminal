@@ -167,8 +167,9 @@ export function MarginRiskOverviewModal({
           </div>
 
           {riskSnapshot && (
-            <section class="mt-4" aria-label={translateText('Margin input details', language)}>
-              <h3 class="margin-risk-label mb-2">{translateText('Margin input details', language)}</h3>
+            <details class="margin-risk-overview-disclosure">
+              <summary class="margin-risk-overview-disclosure-summary">{translateText('Margin input details', language)}</summary>
+              <section class="margin-risk-overview-detail-content mt-1" aria-label={translateText('Margin input details', language)}>
               <div class="margin-risk-overview-grid">
                 <OverviewItem label={translateMarginText(isAllocatedTicker ? 'Allocated long exposure' : 'Long exposure', language)} value={formatMoney(riskSnapshot.longExposure, riskSnapshot.currency, language)} />
                 <OverviewItem label={translateMarginText(isAllocatedTicker ? 'Allocated short exposure' : 'Short exposure', language)} value={formatMoney(riskSnapshot.shortExposure, riskSnapshot.currency, language)} />
@@ -187,11 +188,13 @@ export function MarginRiskOverviewModal({
                 <OverviewItem label={translateText('Input freshness', language)} value={translateText(({ fresh: 'Fresh input', stale: 'Stale', delayed: 'Delayed', indicative: 'Indicative', unknown: 'Unknown' } as const)[riskSnapshot.freshness], language)} />
                 <OverviewItem label={translateText('Last fetched', language)} value={lastFetchedText(riskSnapshot.receivedAt, language)} />
               </div>
-            </section>
+              </section>
+            </details>
           )}
           {riskSnapshot && (
-            <section class="margin-risk-stress" aria-label={translateText('Price shock sensitivity', language)}>
-              <h3 class="margin-risk-label mb-2">{translateText('Price shock sensitivity', language)}</h3>
+            <details class="margin-risk-overview-disclosure margin-risk-stress-disclosure">
+              <summary class="margin-risk-overview-disclosure-summary">{translateText('Price shock sensitivity', language)}</summary>
+              <section class="margin-risk-stress mt-1" aria-label={translateText('Price shock sensitivity', language)}>
               <InfoDisclosure label={translateText('Stress scenario assumptions', language)} className="mb-2">
                 <p>{translateText('Uniform declines across tracked long holdings; cash and margin debt stay constant. Uses configured maintenance and stop-out equity ratios; excludes FX changes, short exposure, changing broker requirements and liquidation rules.', language)}</p>
               </InfoDisclosure>
@@ -222,7 +225,8 @@ export function MarginRiskOverviewModal({
                 <p class="margin-risk-stress-note">{translateText(stressUnavailableReason || 'Stress sensitivity is unavailable.', language)}</p>
               )}
               <p class="margin-risk-stress-note">{translateText('This sensitivity is illustrative, not a broker call price or liquidation forecast.', language)}</p>
-            </section>
+              </section>
+            </details>
           )}
           {riskReason && <p class="margin-risk-overview-warning">{translateText(riskReason, language)}</p>}
           {warnings.length > 0 && (
