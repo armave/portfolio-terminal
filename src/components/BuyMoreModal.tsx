@@ -388,8 +388,10 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
         {displayedResult && <section class="space-y-3" aria-label={translateText('Buy More results', language)}>
           <div class="flex flex-wrap items-end justify-between gap-2">
             <div>
-              <h3 class="text-sm font-bold text-white">{translateText('Buy More results', language)}</h3>
-              <p class="mt-1 text-[10px] text-slate-500">{displayedResult.note ? translateText(displayedResult.note, language) : ''}</p>
+              <div class="flex items-center gap-1">
+                <h3 class="text-sm font-bold text-white">{translateText('Buy More results', language)}</h3>
+                {displayedResult.note && <InfoTooltip label={translateText('Buy More results', language)}>{translateText(displayedResult.note, language)}</InfoTooltip>}
+              </div>
             </div>
             {resultData && <span class="rounded-full border border-emerald-800/60 bg-emerald-950/20 px-2.5 py-1 text-[10px] font-semibold text-emerald-300">{translateText('Updated live', language)}</span>}
           </div>
@@ -448,12 +450,12 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
           <p>{translateText('Inputs and latest results are saved automatically in this browser for this account.', language)}</p>
           {savedResult && <p>{translateText('Last saved', language)} · {formatSavedTime(savedResult.savedAt, language)}</p>}
         </div>
-        <div class="space-y-2">
-          <p class="text-[10px] font-semibold text-slate-400">{translateText('Estimate only · no broker order is placed', language)}</p>
-          <InfoDisclosure label={translateText('Estimate assumptions', language)}>
-            <p>{translateText('The model uses your saved shares, cost basis, commission settings, account balance and estimated margin interest. Future prices are assumptions; nothing is changed and no broker order is submitted.', language)}</p>
-          </InfoDisclosure>
-        </div>
+        <InfoDisclosure label={translateText('Estimate assumptions', language)}>
+          <p>
+            {translateText('Estimate only · no broker order is placed', language)}.
+            {' '}{translateText('The model uses your saved shares, cost basis, commission settings, account balance and estimated margin interest. Future prices are assumptions; nothing is changed and no broker order is submitted.', language)}
+          </p>
+        </InfoDisclosure>
       </div>
     </ModalFrame>,
     document.body
