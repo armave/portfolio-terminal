@@ -19,6 +19,9 @@ function makeArtifact({ html, js, css, manifest } = {}) {
     "const api='https://trading-proxy.armenavetisyan-sa.workers.dev/api/state';",
     "const finnhub='https://finnhub.io/api/v1';",
     "const research='https://finviz.com/stock';",
+    "const bundlerHelp='https://rolldown.rs/guide/errors';",
+    "const pwaHelp='https://bit.ly/CRA-PWA';",
+    "const svgNamespace='http://www.w3.org/2000/svg';",
     "const template=" + backtick + "https://stocktwits.com/symbol/${symbol}" + backtick + ";",
     "new WebSocket('wss://trading-proxy.armenavetisyan-sa.workers.dev');",
     'URL.createObjectURL(new Blob());',
@@ -49,12 +52,13 @@ describe('generated browser artifact security audit', () => {
     expect(result.violations).toEqual([]);
     expect(result.report.filesAudited).toContain('index.html');
     expect(result.report.origins.map((row) => row.origin)).toEqual([
-      'https://finviz.com', 'https://finnhub.io', 'https://stocktwits.com',
+      'https://bit.ly', 'https://finviz.com', 'https://finnhub.io',
+      'https://rolldown.rs', 'https://stocktwits.com',
       'https://trading-proxy.armenavetisyan-sa.workers.dev',
       'wss://trading-proxy.armenavetisyan-sa.workers.dev'
     ]);
     expect(result.violations.join('\\n')).not.toContain('comments-only.invalid');
-    expect(result.violations.join('\\n')).not.toContain('rolldown.rs');
+    expect(result.violations.join('\\n')).not.toContain('http://www.w3.org');
     expect(result.report.dynamicSinks.map((row) => row.kind)).toContain('websocket-constructor');
     expect(result.report.dynamicSinks.map((row) => row.kind)).toContain('object-url-create');
     expect(JSON.stringify(result.report)).not.toContain('/api/state');
