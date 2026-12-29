@@ -31,8 +31,7 @@ import {
 
 /**
  * @typedef {{ fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> }} WorkerDurableObjectStub
- * @typedef {{ ttlMs?: number, staleIfErrorMs?: number, persist?: boolean, kv?: KVNamespace, includeCacheMetadata?: boolean }} WorkerProviderCacheOptions
- * @typedef {{ provider?: unknown, durationMs?: unknown, success?: unknown }} ProviderMetricFields
+ * @typedef {Record<string, unknown>} WorkerProviderCacheOptions
  */
 
 // Production rollback keeps the December 3 Worker routes and Durable Object contract.
@@ -99,12 +98,13 @@ const SAFE_PROVIDER_METRIC_PROVIDERS = new Set(["freedom_quote", "finnhub", "fin
 
 /**
  * @param {string} metric
- * @param {ProviderMetricFields} [fields={}]
+ * @param {Record<string, unknown>} [fields={}]
  * @returns {void}
  */
 function providerMetric(metric, fields = {}) {
     // Metrics are intentionally non-identifying: never spread caller fields.
     const values = fields && typeof fields === "object" && !Array.isArray(fields) ? fields : {};
+    /** @type {{ type: "provider_metric", metric: string, provider: string, durationMs?: number, success?: boolean }} */
     const entry = {
         type: "provider_metric",
         metric: SAFE_PROVIDER_METRIC_NAMES.has(metric) ? metric : "unknown",
@@ -308,20 +308,21 @@ async function signPortfolioStateInternalRequest(request, env) {
 }
 
 /**
- * @param {Env} env
+ * @param {unknown} env
  * @returns {WorkerDurableObjectStub | null}
  */
 function getPortfolioStateStub(env) {
-    const namespace = env?.PORTFOLIO_STATE_DO;
+    const workerEnv = /** @type {Env} */ (env);
+    const namespace = workerEnv?.PORTFOLIO_STATE_DO;
     if (!namespace || typeof namespace.idFromName !== "function" || typeof namespace.get !== "function") return null;
     const stub = namespace.get(namespace.idFromName("portfolio_state"));
     return {
         fetch: async (input, init) => {
             const request = input instanceof Request ? input : new Request(input, init);
             if (new URL(request.url).pathname.startsWith("/internal/") &&
-                typeof env?.TENANT_INTERNAL_AUTH_SECRET === "string" &&
-                env.TENANT_INTERNAL_AUTH_SECRET.length >= 32) {
-                return stub.fetch(await signPortfolioStateInternalRequest(request, env));
+                typeof workerEnv?.TENANT_INTERNAL_AUTH_SECRET === "string" &&
+                workerEnv.TENANT_INTERNAL_AUTH_SECRET.length >= 32) {
+                return stub.fetch(await signPortfolioStateInternalRequest(request, workerEnv));
             }
             return stub.fetch(input, init);
         }
@@ -329,11 +330,12 @@ function getPortfolioStateStub(env) {
 }
 
 /**
- * @param {Env} env
+ * @param {unknown} env
  * @returns {WorkerDurableObjectStub | null}
  */
 function getBrokerStreamStub(env) {
-    const namespace = env?.BROKER_STREAM_DO;
+    const workerEnv = /** @type {Env} */ (env);
+    const namespace = workerEnv?.BROKER_STREAM_DO;
     if (!namespace || typeof namespace.idFromName !== "function" || typeof namespace.get !== "function") {
         return null;
     }
@@ -342,7 +344,7 @@ function getBrokerStreamStub(env) {
         fetch: async (input, init) => {
             const request = input instanceof Request ? input : new Request(input, init);
             if (new URL(request.url).pathname.startsWith("/internal/")) {
-                return stub.fetch(await signPortfolioStateInternalRequest(request, env));
+                return stub.fetch(await signPortfolioStateInternalRequest(request, workerEnv));
             }
             return stub.fetch(input, init);
         }
@@ -353,16 +355,15 @@ function getBrokerStreamStub(env) {
  * Transfer a sanitized, persisted provider cooldown from the legacy v1 DO to
  * the new broker-stream DO before the latter can issue any TradeNet login.
  * The destination migration is transactional and idempotent.
- */
-/**
- * @param {Env} env
+ * @param {unknown} env
  * @param {Record<string, string>} corsHeaders
  * @returns {Promise<Response | null>}
  */
 async function ensureBrokerStreamCooldownMigrated(env, corsHeaders) {
-    const localOrTest = env?.ENVIRONMENT === undefined ||
-        env.ENVIRONMENT === "test" || env.ENVIRONMENT === "development";
-    if (!env?.BROKER_STREAM_DO && localOrTest) return null;
+    const workerEnv = /** @type {Env} */ (env);
+    const localOrTest = workerEnv?.ENVIRONMENT === undefined ||
+        workerEnv.ENVIRONMENT === "test" || workerEnv.ENVIRONMENT === "development";
+    if (!workerEnv?.BROKER_STREAM_DO && localOrTest) return null;
     const streamStub = getBrokerStreamStub(env);
     if (!streamStub) return jsonError("BROKER_STREAM_DO binding is missing.", 503, corsHeaders);
 
@@ -506,6 +507,7 @@ export async function fetchWithTimeout(input, init = {}, timeoutMs = 8000) {
     }
 
     let cleanedUp = false;
+    /** @type {ReturnType<typeof setTimeout>} */
     let timeoutId;
     const cleanup = () => {
         if (cleanedUp) return;
@@ -573,10 +575,7 @@ export function normalizeMarketState(value) {
 }
 
 /**
- * Obtains an ephemeral Yahoo session cookie and authorization crumb.
- */
-/**
- * Obtain a short-lived public Yahoo session pair for one provider request.
+ * Obtain an ephemeral Yahoo session cookie and authorization crumb for one provider request.
  * @returns {Promise<{ cookie: string, crumb: string }>}
  */
 async function getYahooCredentials() {
