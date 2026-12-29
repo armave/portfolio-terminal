@@ -337,13 +337,26 @@ function* javascriptStringLiterals(contents) {
   }
 }
 
+function isStandardXmlNamespaceUrl(value) {
+  try {
+    const url = new URL(value);
+    const namespacePath = url.pathname.replace(/\/+$/, '').toLowerCase();
+    return url.protocol === 'http:' &&
+      url.hostname.toLowerCase() === 'www.w3.org' &&
+      url.port === '' &&
+      ['/2000/svg', '/1999/xhtml', '/1999/xlink'].includes(namespacePath);
+  } catch {
+    return false;
+  }
+}
+
 function scanJavaScript(file, contents, allowlist, violations, originUsage, sinkUsage) {
   const absoluteUrl = /\b(?:https?|wss?):\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s"'<>]*)?/gi;
   for (const literal of javascriptStringLiterals(contents)) {
     for (const match of literal.matchAll(absoluteUrl)) {
       const value = match[0];
-      // SVG namespaces are inert markup identifiers, not browser destinations.
-      if (/^http:\/\/www\.w3\.org\/(?:2000\/svg|1999\/(?:xhtml|xlink))$/i.test(value)) continue;
+      // Standard XML namespaces in serialized SVG/markup are inert identifiers, not browser destinations.
+      if (isStandardXmlNamespaceUrl(value)) continue;
       checkStaticUrl(value, {
         file, attribute: 'javascript-url-literal', kind: 'resource', requiredUse: 'javascript-literal',
         baseUrl: new URL(APP_PATH, APP_ORIGIN)
