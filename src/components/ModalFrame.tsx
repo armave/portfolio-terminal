@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 type ModalPhase = 'opening' | 'open' | 'closing';
 type ModalCloseRef = { current: (() => void) | null };
 
-const MODAL_TRANSITION_MS = 200;
+const MODAL_TRANSITION_MS = 240;
 
 /**
  * Shared accessible backdrop, dialog surface, and entrance/exit lifecycle.
@@ -18,6 +18,8 @@ export interface ModalFrameProps {
   dialogId?: string;
   dialogClassName: string;
   dialogStyle?: JSX.IntrinsicElements['section']['style'];
+  /** Mobile entry direction; sheets slide up from below the viewport. */
+  mobileMotion?: 'dialog' | 'sheet';
   dialogRef?: { current: HTMLElement | null };
   closeRef: ModalCloseRef;
   onClose: () => void;
@@ -33,6 +35,7 @@ export function ModalFrame({
   dialogId,
   dialogClassName,
   dialogStyle,
+  mobileMotion = 'dialog',
   dialogRef,
   closeRef,
   onClose,
@@ -41,6 +44,11 @@ export function ModalFrame({
   children
 }: ModalFrameProps) {
   const [phase, setPhase] = useState<ModalPhase>('opening');
+  const [isCompactViewport, setIsCompactViewport] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 639px)').matches
+      : false
+  );
   const phaseRef = useRef<ModalPhase>('opening');
   const prefersReducedMotionRef = useRef(false);
   const closeTimerRef = useRef<number | null>(null);
@@ -67,23 +75,34 @@ export function ModalFrame({
   useEffect(() => {
     const view = typeof window === 'undefined' ? null : window;
     const prefersReducedMotion = Boolean(view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const compactViewportQuery = view?.matchMedia?.('(max-width: 639px)');
+    const syncCompactViewport = () => setIsCompactViewport(Boolean(compactViewportQuery?.matches));
     prefersReducedMotionRef.current = prefersReducedMotion;
     closeRef.current = requestClose;
+    syncCompactViewport();
+    compactViewportQuery?.addEventListener?.('change', syncCompactViewport);
 
-    let animationFrame: number | null = null;
+    let firstAnimationFrame: number | null = null;
+    let secondAnimationFrame: number | null = null;
     if (prefersReducedMotion || !view?.requestAnimationFrame) {
       phaseRef.current = 'open';
       setPhase('open');
     } else {
-      animationFrame = view.requestAnimationFrame(() => {
-        if (phaseRef.current === 'closing') return;
-        phaseRef.current = 'open';
-        setPhase('open');
+      // Commit the closed pose for one rendered frame before transitioning to open.
+      // The second frame avoids a missed first-paint transition on mobile browsers.
+      firstAnimationFrame = view.requestAnimationFrame(() => {
+        secondAnimationFrame = view.requestAnimationFrame(() => {
+          if (phaseRef.current === 'closing') return;
+          phaseRef.current = 'open';
+          setPhase('open');
+        });
       });
     }
 
     return () => {
-      if (animationFrame !== null) view?.cancelAnimationFrame(animationFrame);
+      if (firstAnimationFrame !== null) view?.cancelAnimationFrame(firstAnimationFrame);
+      if (secondAnimationFrame !== null) view?.cancelAnimationFrame(secondAnimationFrame);
+      compactViewportQuery?.removeEventListener?.('change', syncCompactViewport);
       if (closeTimerRef.current !== null) {
         view?.clearTimeout(closeTimerRef.current);
         closeTimerRef.current = null;
@@ -99,6 +118,11 @@ export function ModalFrame({
   const dialogTransition = prefersReducedMotionRef.current
     ? 'none'
     : `opacity ${MODAL_TRANSITION_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1), transform ${MODAL_TRANSITION_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1)`;
+  const closedDialogTransform = isCompactViewport
+    ? mobileMotion === 'sheet'
+      ? 'translate3d(0, 100%, 0)'
+      : 'translate3d(0, 24px, 0) scale(0.985)'
+    : 'translate3d(0, 10px, 0) scale(0.985)';
 
   return (
     <div
@@ -129,10 +153,13 @@ export function ModalFrame({
           minHeight: 0,
           ...(typeof dialogStyle === 'object' && dialogStyle !== null ? dialogStyle : {}),
           opacity: isVisible ? 1 : 0,
-          transform: isVisible ? 'translate3d(0, 0, 0) scale(1)' : 'translate3d(0, 10px, 0) scale(0.985)',
+          transform: isVisible ? 'translate3d(0, 0, 0) scale(1)' : closedDialogTransform,
+          transformOrigin: isCompactViewport && mobileMotion === 'sheet' ? 'center bottom' : 'center',
+          willChange: isVisible ? 'auto' : 'transform, opacity',
           transition: dialogTransition
         }}
         data-modal-state={phase}
+        data-modal-motion={isCompactViewport ? mobileMotion : 'desktop'}
         role="dialog"
         aria-modal="true"
         aria-labelledby={ariaLabelledBy}
