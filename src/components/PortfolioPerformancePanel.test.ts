@@ -35,7 +35,8 @@ describe('Portfolio Performance panel integration', () => {
     const source = readFileSync(new URL('./PortfolioPerformancePanel.tsx', import.meta.url), 'utf8');
     expect(source).toContain('fetchTradeNetHistoricalFxRates');
     expect(source).toContain('report.historicalFxRequests');
-    expect(source).toContain("label('Load missing historical FX rates')");
+    expect(source).toContain("'Load missing historical FX rates'");
+    expect(source).toContain("'Retry missing historical FX rates'");
     expect(source).toContain('window.setTimeout(resolve, 15_500)');
     expect(source).toContain('fxAbortRef.current?.abort()');
     expect(source).toContain('data-testid="performance-historical-fx"');
