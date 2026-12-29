@@ -125,8 +125,15 @@ function addOriginUsage(usage, origin, file, context) {
 
 function checkStaticUrl(raw, context, allowlist, violations, originUsage) {
   const value = String(raw ?? '').trim();
-  if (!value || value.startsWith('#')) return;
-  if (/[\u0000-\u001f\u007f]/.test(value) || value.startsWith('//') ||
+  let hasControlCharacter = false;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f) {
+      hasControlCharacter = true;
+      break;
+    }
+  }
+  if (hasControlCharacter || value.startsWith('//') ||
       /^(?:javascript|vbscript|file):/i.test(value)) {
     violations.push(context.file + ': unsafe or protocol-relative URL in ' + context.attribute + '.');
     return;
@@ -278,13 +285,70 @@ function scanHtml(file, html, allowlist, violations, originUsage) {
   }
 }
 
+function* javascriptStringLiterals(contents) {
+  let index = 0;
+  while (index < contents.length) {
+    const current = contents[index];
+    const next = contents[index + 1];
+
+    if (current === '/' && next === '/') {
+      index += 2;
+      while (index < contents.length && contents[index] !== '\n' && contents[index] !== '\r') index += 1;
+      continue;
+    }
+    if (current === '/' && next === '*') {
+      index += 2;
+      while (index < contents.length && !(contents[index] === '*' && contents[index + 1] === '/')) index += 1;
+      index = Math.min(contents.length, index + 2);
+      continue;
+    }
+    if (current !== "'" && current !== '"' && current !== '\`') {
+      index += 1;
+      continue;
+    }
+
+    const quote = current;
+    index += 1;
+    let value = '';
+    while (index < contents.length) {
+      const character = contents[index];
+      if (character === '\\') {
+        const escaped = contents[index + 1];
+        if (escaped === undefined) {
+          index += 1;
+          break;
+        }
+        if (escaped === '\n' || escaped === '\r') {
+          index += escaped === '\r' && contents[index + 2] === '\n' ? 3 : 2;
+          continue;
+        }
+        value += escaped;
+        index += 2;
+        continue;
+      }
+      if (character === quote) {
+        index += 1;
+        break;
+      }
+      value += character;
+      index += 1;
+    }
+    yield value;
+  }
+}
+
 function scanJavaScript(file, contents, allowlist, violations, originUsage, sinkUsage) {
-  const absoluteUrl = /\b(?:https?|wss?):\/\/[a-z0-9.-]+(?::\d+)?(?:[^\s"'<>]*)?/gi;
-  for (const match of contents.matchAll(absoluteUrl)) {
-    const value = match[0].replace(/[),;]+$/, '');
-    if (/^http:\/\/www\.w3\.org\/(?:2000\/svg|1999\/(?:xhtml|xlink))$/i.test(value)) continue;
-    checkStaticUrl(value, { file, attribute: 'javascript-url-literal', kind: 'resource', requiredUse: 'javascript-literal',
-      baseUrl: new URL(APP_PATH, APP_ORIGIN) }, allowlist, violations, originUsage);
+  const absoluteUrl = /\b(?:https?|wss?):\/\/[a-z0-9.-]+(?::\d+)?/gi;
+  for (const literal of javascriptStringLiterals(contents)) {
+    for (const match of literal.matchAll(absoluteUrl)) {
+      const value = match[0];
+      // SVG namespaces are inert markup identifiers, not browser destinations.
+      if (/^http:\/\/www\.w3\.org\/(?:2000\/svg|1999\/(?:xhtml|xlink))$/i.test(value)) continue;
+      checkStaticUrl(value, {
+        file, attribute: 'javascript-url-literal', kind: 'resource', requiredUse: 'javascript-literal',
+        baseUrl: new URL(APP_PATH, APP_ORIGIN)
+      }, allowlist, violations, originUsage);
+    }
   }
   for (const [kind, pattern] of DYNAMIC_SINKS) {
     pattern.lastIndex = 0;
