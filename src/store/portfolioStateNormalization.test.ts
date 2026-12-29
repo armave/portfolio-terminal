@@ -31,6 +31,37 @@ describe('portfolio state hydration and normalization', () => {
     expect(normalized.brokerNetAssetsHistory).toEqual([valid]);
   });
 
+  it('preserves broker-report history beyond 1,095 observations during portfolio hydration', () => {
+    const history = Array.from({ length: 1_100 }, (_, index) => {
+      const timestamp = Date.UTC(2020, 0, 1) + index * 86_400_000;
+      const reportDate = new Date(timestamp).toISOString().slice(0, 10);
+      return {
+        reportDate,
+        timestamp,
+        netAssets: index,
+        currency: 'USD' as const,
+        source: 'tradenet-broker-report' as const,
+        reportType: 'account_at_end' as const,
+        timePeriod: '23:59:59' as const,
+        receivedAt: timestamp + 1
+      };
+    });
+    const raw = createBlankPortfolioState(1_800_000_000_000);
+    raw.brokerNetAssetsHistory = history;
+
+    const normalized = normalizePortfolioState(raw, {
+      deviceActiveView: null,
+      today: '2026-12-22',
+      now: () => 1_800_000_000_000,
+      createTransactionEvent: createPortfolioTransactionEvent
+    });
+
+    const normalizedHistory = normalized.brokerNetAssetsHistory || [];
+    expect(normalizedHistory).toHaveLength(1_100);
+    expect(normalizedHistory[0]).toEqual(history[0]);
+    expect(normalizedHistory[1_099]).toEqual(history[1_099]);
+  });
+
   it('migrates holdings-only legacy snapshots but keeps device navigation local', () => {
     const saved = {
       activeView: 'RISK',
