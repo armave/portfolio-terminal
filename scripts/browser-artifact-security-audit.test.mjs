@@ -23,7 +23,8 @@ function makeArtifact({ html, js, css, manifest } = {}) {
     "const pwaHelp='https://bit.ly/CRA-PWA';",
     "const svgNamespace='http://www.w3.org/2000/svg';",
     "const xlinkNamespace='http://www.w3.org/1999/xlink/';",
-    "const xhtmlNamespace='http://www.w3.org/1999/xhtml?version=1';",
+    "const xhtmlNamespace='http://www.w3.org/1999/xhtml';",
+    "const invalidNamespaceQuery='http://www.w3.org/1999/xhtml?version=1';",
     "const mathmlNamespace='http://www.w3.org/1998/Math/MathML';",
     "const template=" + backtick + "https://stocktwits.com/symbol/${symbol}" + backtick + ";",
     "new WebSocket('wss://trading-proxy.armenavetisyan-sa.workers.dev');",
@@ -65,6 +66,22 @@ describe('generated browser artifact security audit', () => {
     expect(result.report.dynamicSinks.map((row) => row.kind)).toContain('websocket-constructor');
     expect(result.report.dynamicSinks.map((row) => row.kind)).toContain('object-url-create');
     expect(JSON.stringify(result.report)).not.toContain('/api/state');
+  });
+
+  it('does not treat a navigation-only origin as an Open Graph image resource', () => {
+    const root = makeArtifact({
+      html: '<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="' + csp + '"><meta property="og:image" content="https://finviz.com/symbol.png"><script src="/portfolio-terminal/assets/app.js"></script></head><body></body></html>'
+    });
+    const result = auditBrowserArtifact({ directory: root });
+    expect(result.violations.join('\\n')).toContain('not approved for resource');
+  });
+
+  it('rejects W3C URLs with query strings as external destinations rather than namespace identifiers', () => {
+    const root = makeArtifact({
+      js: "const namespace='http://www.w3.org/1999/xhtml?version=1';"
+    });
+    const result = auditBrowserArtifact({ directory: root });
+    expect(result.violations.join('\\n')).toContain('unsupported external URL scheme http: for origin http://www.w3.org');
   });
 
   it('rejects unreviewed external origins, active resources and unsafe URL schemes', () => {
