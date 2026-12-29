@@ -137,7 +137,9 @@ export async function consumePortfolioStateInternalNonce(storage, storageKey, no
       if (!isRecord(entry) || typeof entry.nonce !== "string" ||
           !isFiniteTimestamp(entry.expiresAt) ||
           !Number.isSafeInteger(entry.expiresAt) || entry.expiresAt <= 0) return false;
-      if (entry.expiresAt > currentTime) active.push({ nonce: entry.nonce, expiresAt: entry.expiresAt });
+      if (entry.expiresAt > currentTime) {
+        active.push({ ...entry, nonce: entry.nonce, expiresAt: entry.expiresAt });
+      }
     }
 
     if (active.some((entry) => entry.nonce === nonce) || active.length >= maxEntries) return false;
