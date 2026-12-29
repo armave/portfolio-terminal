@@ -63,6 +63,9 @@ const HISTORICAL_FX_RATE_TIMES_KEY = "market-data:historical-fx:request-times:v1
 const HISTORICAL_FX_RATE_LIMIT_WINDOW_MS = 60_000;
 const HISTORICAL_FX_RATE_LIMIT_MAX_REQUESTS = 4;
 const HISTORICAL_FX_CACHE_MAX_ENTRIES = 100;
+const HISTORICAL_FX_ARCHIVE_PREFIX = "market-data:historical-fx:archive:v1:";
+const HISTORICAL_FX_ARCHIVE_INDEX_KEY = "market-data:historical-fx:archive-index:v1";
+const HISTORICAL_FX_ARCHIVE_MAX_ENTRIES = 1095;
 const PORTFOLIO_STATE_INTERNAL_ASSERTION_TTL_MS = 60_000;
 const PORTFOLIO_STATE_INTERNAL_ASSERTION_NONCES_KEY = "portfolio-state:internal-assertion-nonces:v1";
 const PORTFOLIO_STATE_INTERNAL_ASSERTION_MAX_NONCES = 4_096;
@@ -2447,6 +2450,14 @@ export class PortfolioStateDO {
     }
 
     const cacheStorageKey = HISTORICAL_FX_CACHE_PREFIX + body.key;
+    const archiveStorageKey = HISTORICAL_FX_ARCHIVE_PREFIX + body.key;
+    if (body.mode === "archive-read") {
+      const archived = await this.ctx.storage.get(archiveStorageKey);
+      if (archived?.value && typeof archived.value === "object" && !Array.isArray(archived.value)) {
+        return authJson({ status: "archived", value: archived.value });
+      }
+      return authJson({ status: "miss" });
+    }
     if (body.mode === "prepare") {
       const result = await this.ctx.storage.transaction(async (transaction) => {
         const now = Date.now();
@@ -2518,6 +2529,81 @@ export class PortfolioStateDO {
         await transaction.put(HISTORICAL_FX_CACHE_INDEX_KEY, activeIndex);
       });
       return authJson({ ok: true });
+    }
+
+    if (body.mode === "archive-store") {
+      const value = body.value;
+      if (!value || typeof value !== "object" || Array.isArray(value)) {
+        return authJson({ error: "Invalid historical FX archive value." }, 400);
+      }
+      const requestedDate = value.requestedDate;
+      const baseCurrency = value.baseCurrency;
+      const requestedSource = value.requestedSource ?? null;
+      const rates = value.rates;
+      const validDate = typeof requestedDate === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) &&
+        Number.isFinite(Date.parse(requestedDate + "T00:00:00.000Z")) &&
+        new Date(requestedDate + "T00:00:00.000Z").toISOString().slice(0, 10) === requestedDate;
+      const serialized = JSON.stringify(value);
+      const validRateRows = Array.isArray(rates) && rates.length >= 1 && rates.length <= 20 &&
+        rates.every((rate) => rate && typeof rate === "object" && !Array.isArray(rate) &&
+          rate.baseCurrency === baseCurrency &&
+          typeof rate.quoteCurrency === "string" && /^[A-Z]{3}$/.test(rate.quoteCurrency) &&
+          rate.quoteCurrency !== baseCurrency &&
+          rate.direction === "BASE_TO_QUOTE" &&
+          rate.requestedDate === requestedDate &&
+          rate.effectiveDate === requestedDate &&
+          typeof rate.rate === "number" && Number.isFinite(rate.rate) && rate.rate > 0 &&
+          rate.status === "available" &&
+          rate.quality === "complete" &&
+          rate.freshness === "same-date" &&
+          rate.carriedForward === false &&
+          Array.isArray(rate.sources) && rate.sources.length > 0 &&
+          rate.sources.every((source) => typeof source === "string" && /^[A-Z0-9_-]{1,24}$/.test(source)) &&
+          Array.isArray(rate.sourceTitles) && rate.sourceTitles.length === rate.sources.length &&
+          rate.sourceTitles.every((title) => typeof title === "string" && title.trim().length > 0 && title.length <= 160) &&
+          (requestedSource === null || rate.sources.includes(requestedSource)));
+      if (serialized.length > 32 * 1024 ||
+          value.provider !== "TRADENET" ||
+          value.quality !== "complete" ||
+          !Number.isSafeInteger(value.receivedAt) || value.receivedAt <= 0 ||
+          !/^[A-Z]{3}$/.test(baseCurrency || "") ||
+          !validDate ||
+          (requestedSource !== null && (typeof requestedSource !== "string" || !/^[A-Z0-9_-]{1,24}$/.test(requestedSource))) ||
+          !validRateRows ||
+          new Set(rates.map((rate) => rate.quoteCurrency)).size !== rates.length) {
+        return authJson({ error: "Only complete, exact-date, source-provenanced historical FX batches can be archived." }, 400);
+      }
+      const result = await this.ctx.storage.transaction(async (transaction) => {
+        const existing = await transaction.get(archiveStorageKey);
+        if (existing?.value && typeof existing.value === "object" && !Array.isArray(existing.value)) {
+          return "already-stored";
+        }
+        const storedIndex = await transaction.get(HISTORICAL_FX_ARCHIVE_INDEX_KEY);
+        const activeIndex = Array.isArray(storedIndex)
+          ? storedIndex.filter((entry) =>
+              entry && typeof entry.key === "string" &&
+              /^[a-f0-9]{64}$/.test(entry.key) &&
+              typeof entry.requestedDate === "string" &&
+              Number.isSafeInteger(entry.archivedAt))
+          : [];
+        const archivedAt = Date.now();
+        await transaction.put(archiveStorageKey, { value, archivedAt });
+        const existingIndexEntry = activeIndex.find((entry) => entry.key === body.key);
+        if (!existingIndexEntry) {
+          activeIndex.push({ key: body.key, requestedDate, archivedAt });
+        }
+        activeIndex.sort((left, right) =>
+          left.requestedDate.localeCompare(right.requestedDate) || left.archivedAt - right.archivedAt
+        );
+        while (activeIndex.length > HISTORICAL_FX_ARCHIVE_MAX_ENTRIES) {
+          const removed = activeIndex.shift();
+          if (removed?.key) await transaction.delete(HISTORICAL_FX_ARCHIVE_PREFIX + removed.key);
+        }
+        await transaction.put(HISTORICAL_FX_ARCHIVE_INDEX_KEY, activeIndex);
+        return existingIndexEntry ? "already-indexed" : "stored";
+      });
+      return authJson({ ok: true, status: result });
     }
 
     return authJson({ error: "Unsupported historical FX cache operation." }, 400);

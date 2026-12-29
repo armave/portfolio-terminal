@@ -8777,6 +8777,107 @@ describe('TradeNet historical FX reference action', () => {
     expect(response.status).toBe(503);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+  it('keeps unavailable historical FX in the transient cache without promoting it to the archive', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.parse('2026-12-03T08:00:00.000Z'));
+      const fetchMock = vi.fn(async (_url, init) => {
+        const params = JSON.parse(init.body);
+        return new Response(JSON.stringify({
+          rates: { EUR: null },
+          details: { EUR: { rate: null, date: params.date } }
+        }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      const harness = createWorkerHarness('guest');
+      const get = () => worker.fetch(new Request(
+        'https://worker.test/?action=freedom-fx-rates&baseCurrency=USD&currencies=EUR&date=2026-12-03',
+        { headers: { 'X-App-Auth': 'guest-session' } }
+      ), harness.env);
+
+      const firstResponse = await get();
+      expect(firstResponse.status).toBe(200);
+      await expect(firstResponse.json()).resolves.toMatchObject({
+        cached: false,
+        archived: false,
+        data: { quality: 'unavailable', rates: [{ rate: null, quality: 'unavailable' }] }
+      });
+
+      const cachedResponse = await get();
+      expect(cachedResponse.status).toBe(200);
+      await expect(cachedResponse.json()).resolves.toMatchObject({
+        cached: true,
+        archived: false,
+        data: { quality: 'unavailable', requestedDate: '2026-12-03' }
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('archives complete exact-date batches beyond the transient cache lifetime', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.parse('2026-12-03T08:00:00.000Z'));
+      const fetchMock = vi.fn(async (_url, init) => {
+        const params = JSON.parse(init.body);
+        const rates = {};
+        const details = {};
+        for (const currency of params.currencies) {
+          rates[currency] = 0.92;
+          details[currency] = {
+            rate: 0.92,
+            date: params.date,
+            sources: ['ECB'],
+            sourceTitles: ['European Central Bank']
+          };
+        }
+        return new Response(JSON.stringify({ rates, details }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      const harness = createWorkerHarness('guest');
+      const get = () => worker.fetch(new Request(
+        'https://worker.test/?action=freedom-fx-rates&baseCurrency=USD&currencies=EUR&date=2026-12-03',
+        { headers: { 'X-App-Auth': 'guest-session' } }
+      ), harness.env);
+
+      const firstResponse = await get();
+      expect(firstResponse.status).toBe(200);
+      await expect(firstResponse.json()).resolves.toMatchObject({
+        cached: false,
+        archived: true,
+        data: {
+          quality: 'complete',
+          rates: [{
+            quoteCurrency: 'EUR',
+            effectiveDate: '2026-12-03',
+            freshness: 'same-date',
+            quality: 'complete'
+          }]
+        }
+      });
+
+      vi.setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+      const archivedResponse = await get();
+      expect(archivedResponse.status).toBe(200);
+      await expect(archivedResponse.json()).resolves.toMatchObject({
+        cached: true,
+        archived: true,
+        data: { requestedDate: '2026-12-03', quality: 'complete' }
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
 });
 
 
