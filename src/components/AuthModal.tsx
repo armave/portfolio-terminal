@@ -103,7 +103,10 @@ export function AuthModal({ isOpen, onSaveSecret }: AuthModalProps) {
               class="auth-input min-h-11 bg-slate-900 text-slate-200 border border-slate-700 rounded px-3 py-2 text-base sm:text-xs focus:outline-none focus:border-cyan-500" />
           </label>
           <label class="flex flex-col gap-1 text-xs text-slate-400">
-            {translateText('Password', getAppLanguage())}
+            <span class="flex items-center gap-1">
+              {translateText('Password', getAppLanguage())}
+              {setupRequired && <InfoTooltip label={translateText('Password', getAppLanguage())}>{translateText('Use at least 6 characters.', getAppLanguage())}</InfoTooltip>}
+            </span>
             <div class="flex items-stretch gap-2">
               <input id="authPassword" name="password" ref={passwordRef} type="password" value={password}
                 onInput={(event) => setPassword((event.target as HTMLInputElement).value)}
@@ -125,7 +128,6 @@ export function AuthModal({ isOpen, onSaveSecret }: AuthModalProps) {
                 </svg>
               </button>
             </div>
-            {setupRequired && <span class="text-[10px] text-slate-500">{translateText('Use at least 6 characters.', getAppLanguage())}</span>}
           </label>
           {setupRequired && <label class="flex flex-col gap-1 text-xs text-slate-400">
             {translateText('Gateway Secret', getAppLanguage())}
