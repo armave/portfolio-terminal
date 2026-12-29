@@ -198,7 +198,7 @@ function auditCsp(html, allowlist, violations) {
     if (directives.has(name)) violations.push('index.html: duplicate CSP directive ' + name + '.');
     if (HEADER_ONLY.has(name)) violations.push("index.html: CSP meta cannot enforce response-header-only '" + name + "'.");
     if (tokens.some((token) => BROAD_CSP.has(token.toLowerCase()))) {
-      violations.push('index.html: CSP directive ' + name + ' contains an unrestricted or executable source.');
+      violations.push("index.html: CSP directive '" + name + "' contains an unrestricted or executable source.");
     }
     if (tokens.includes('data:') && !['img-src', 'font-src'].includes(name)) {
       violations.push('index.html: data: is not permitted in CSP directive ' + name + '.');
