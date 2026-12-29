@@ -69,6 +69,8 @@ describe('progressive disclosure coverage', () => {
 
     expect(auth).toContain('<InfoTooltip label={setupRequired ?');
     expect(auth).toContain('Initial setup is one-time. Use the Worker Gateway Secret');
+    expect(auth).toContain('Use at least 6 characters.');
+    expect(auth).not.toContain('<span class="text-[10px] text-slate-500">{translateText(\'Use at least 6 characters.\'');
     expect(brokerCapacity).toContain('<InfoTooltip label={translateText(\'Broker capacity not verified\', language)}>');
     expect(brokerCapacity).toContain('Broker account buying power and instrument buy/sell quantity limits');
     expect(brokerCapacity).not.toContain('class="mt-1 text-[11px] leading-relaxed text-slate-400"');
