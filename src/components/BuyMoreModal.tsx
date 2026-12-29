@@ -376,7 +376,7 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
               {translateText('Projected equity', language)}: {projectedEquityRatioText} · {translateText('App planning floor', language)}: {(preview.requiredEquityRatio! * 100).toFixed(1)}% · {translateText('Broker maintenance', language)}: {(state.brokerAssumptions.maintenanceEquityRatio * 100).toFixed(1)}%
             </p>
             <p class="mt-1">{translateText('Maximum additional shares at this price', language)}: {formatQuantity(preview.maxSafeShares!, language)}</p>
-            <p class="mt-1 text-[11px] text-rose-200/80">{translateText('The planning floor is a conservative app-side buffer, not the broker’s official buying-power limit.', language)}</p>
+            <div class="mt-1"><InfoTooltip label={translateText('App planning floor', language)}>{translateText('The planning floor is a conservative app-side buffer, not the broker’s official buying-power limit.', language)}</InfoTooltip></div>
           </> : <p>{translateText(resultError, language)}</p>}
           {marginLimitError && preview.maxSafeShares! > 0 && <div class="mt-2 flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => setSharesInput(String(preview.maxSafeShares!))}
@@ -447,7 +447,9 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
           {translateText('This is the last saved estimate. Current inputs or portfolio data do not support a fresh calculation.', language)}
         </p>}
         <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
-          <p>{translateText('Inputs and latest results are saved automatically in this browser for this account.', language)}</p>
+          <InfoTooltip label={translateText('Last saved', language)}>
+            {translateText('Inputs and latest results are saved automatically in this browser for this account.', language)}
+          </InfoTooltip>
           {savedResult && <p>{translateText('Last saved', language)} · {formatSavedTime(savedResult.savedAt, language)}</p>}
         </div>
         <InfoDisclosure label={translateText('Estimate assumptions', language)}>
