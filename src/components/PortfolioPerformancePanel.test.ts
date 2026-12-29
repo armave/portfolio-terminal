@@ -31,6 +31,16 @@ describe('monthly performance trend geometry', () => {
 });
 
 describe('Portfolio Performance panel integration', () => {
+  it('loads missing historical FX only on demand and keeps the report blocked until exact-date rates arrive', () => {
+    const source = readFileSync(new URL('./PortfolioPerformancePanel.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('fetchTradeNetHistoricalFxRates');
+    expect(source).toContain('report.historicalFxRequests');
+    expect(source).toContain("label('Load missing historical FX rates')");
+    expect(source).toContain('window.setTimeout(resolve, 15_500)');
+    expect(source).toContain('fxAbortRef.current?.abort()');
+    expect(source).toContain('data-testid="performance-historical-fx"');
+  });
+
   it('passes the selected broker Net Assets history into the performance report builder', () => {
     const source = readFileSync(new URL('./PortfolioPerformancePanel.tsx', import.meta.url), 'utf8');
     expect(source).toContain('brokerNetAssetsHistory: state.brokerNetAssetsHistory || []');
@@ -56,7 +66,7 @@ describe('Portfolio Performance panel integration', () => {
     const source = readFileSync(new URL('./PortfolioPerformancePanel.tsx', import.meta.url), 'utf8');
     expect(source).toContain('Linked Modified Dietz');
     expect(source).toContain('Annualized XIRR · ACT/365');
-    expect(source).toContain('Historical FX and benchmark comparison are not enabled.');
+    expect(source).toContain('Historical FX converts verified foreign-currency flows into USD using exact same-date rates; valuation observations remain USD-only.');
     expect(source).toContain('Performance methodology in Settings');
     expect(source).toContain('data-testid="performance-period"');
     expect(source).toContain("formatDate(value, 'America/New_York')");

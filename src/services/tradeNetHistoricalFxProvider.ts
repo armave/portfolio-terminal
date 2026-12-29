@@ -56,5 +56,5 @@ export async function fetchTradeNetHistoricalFxRates(
   }
   const batch = normalizeHistoricalFxRateBatch(payloadRecord.data, normalized);
   if (!batch) throw new Error('TradeNet historical FX response did not match the requested pair, date, or provenance contract.');
-  return batch;
+  return { ...batch, cacheHit: payloadRecord.cached === true, archived: payloadRecord.archived === true };
 }

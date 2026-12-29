@@ -2,6 +2,7 @@ import type { PortfolioState } from '../../types/portfolio';
 import type { PortfolioTransactionEvent, PortfolioTransactionEventType } from '../../types/portfolioTransaction';
 import type { PerformanceAdjustment, PerformanceExternalCashFlow } from '../portfolioPerformance';
 import { classifyCashflow, normalizeClassifiedCashflowAmount } from '../cashflowClassification';
+import type { PerformanceHistoricalFxConverter } from './historicalFx';
 
 /**
  * Adapts accepted journal and broker cashflow facts to the deterministic performance kernel.
@@ -30,7 +31,8 @@ export function mapExternalCashFlows(
   events: readonly PortfolioTransactionEvent[],
   startAt: number,
   endAt: number,
-  currency: string
+  currency: string,
+  convertAmount?: PerformanceHistoricalFxConverter
 ): AdapterResult<PerformanceExternalCashFlow[]> {
   const flows: PerformanceExternalCashFlow[] = [];
   const seen = new Map<string, PortfolioTransactionEvent>();
@@ -87,8 +89,14 @@ export function mapExternalCashFlows(
     if (!Number.isFinite(amount) || amount <= 0) {
       return { reason: 'An external cash flow is missing a valid positive amount.', warnings: [] };
     }
-    if (flowCurrency !== currency) {
-      return { reason: 'An external cash flow uses a different or unknown currency; historical FX conversion is not enabled.', warnings: [] };
+    if (!flowCurrency) {
+      return { reason: 'An external cash flow uses an unknown currency; performance is unavailable.', warnings: [] };
+    }
+    const reportingAmount = flowCurrency === currency
+      ? amount
+      : convertAmount?.(amount, flowCurrency, event.effectiveAt);
+    if (reportingAmount === null || reportingAmount === undefined || !Number.isFinite(reportingAmount)) {
+      return { reason: 'An external cash flow is missing a complete exact-date historical FX rate.', warnings: [] };
     }
 
     const identity = event.externalReferenceId || event.id;
@@ -110,7 +118,7 @@ export function mapExternalCashFlows(
       String(event.source || '').toLowerCase().includes('freedom');
     flows.push({
       timestamp: event.effectiveAt,
-      amount,
+      amount: reportingAmount,
       type: event.type === 'cash.deposit' ? 'contribution' : 'withdrawal',
       currency,
       quality: brokerSourced ? 'current' : 'provisional'
@@ -130,7 +138,8 @@ export function mapAttributionItemFlows(
   externalFlows: readonly PerformanceExternalCashFlow[],
   startAt: number,
   endAt: number,
-  currency: string
+  currency: string,
+  convertAmount?: PerformanceHistoricalFxConverter
 ): AdapterResult<Map<string, PerformanceExternalCashFlow[]>> {
   const result = new Map<string, PerformanceExternalCashFlow[]>();
   const warnings: string[] = [];
@@ -167,29 +176,35 @@ export function mapAttributionItemFlows(
     if (!isTrade && !isCashHoldingSale) continue;
 
     const ticker = typeof event.ticker === 'string' ? event.ticker.trim().toUpperCase() : '';
-    const gross = finiteNumber(event.grossAmount);
-    const cashDelta = finiteNumber(event.cashDelta);
-    const debtDelta = event.marginDebtDelta === undefined ? 0 : finiteNumber(event.marginDebtDelta);
-    const fees = event.fees === undefined ? 0 : finiteNumber(event.fees);
 
-    // Older/manual store events omit currency. The valuation is single-currency,
-    // so infer the currency but keep the attribution explicitly provisional.
+    // Older/manual store events omit currency. Preserve their existing USD
+    // compatibility and provisional label; explicit foreign currencies require
+    // a verified same-date conversion for every monetary component.
     let flowQuality: 'current' | 'provisional' = 'current';
     if (event.currency === undefined) {
       flowQuality = 'provisional';
       warnings.push('One or more trade journal events predate explicit currency metadata; attribution is provisional.');
-    } else if (currencyCode(event.currency) !== currency) {
-      return {
-        reason: 'A trade event uses a different or unknown currency; attribution is unavailable.',
-        warnings
-      };
     }
-    if (event.feeCurrency !== undefined && currencyCode(event.feeCurrency) !== currency) {
-      return {
-        reason: 'A trade event has an explicit fee currency that differs from the portfolio currency; attribution is unavailable.',
-        warnings
-      };
+    const eventCurrency = event.currency === undefined ? currency : currencyCode(event.currency);
+    if (!eventCurrency) {
+      return { reason: 'A trade event has an unknown currency; attribution is unavailable.', warnings };
     }
+    const feeCurrency = event.feeCurrency === undefined ? eventCurrency : currencyCode(event.feeCurrency);
+    if (!feeCurrency) {
+      return { reason: 'A trade event has an unknown fee currency; attribution is unavailable.', warnings };
+    }
+    const convertTradeAmount = (value: number | null, sourceCurrency: string): number | null => {
+      if (value === null) return null;
+      return sourceCurrency === currency ? value : convertAmount?.(value, sourceCurrency, event.effectiveAt) ?? null;
+    };
+    const gross = convertTradeAmount(finiteNumber(event.grossAmount), eventCurrency);
+    const cashDelta = convertTradeAmount(finiteNumber(event.cashDelta), eventCurrency);
+    const debtDelta = event.marginDebtDelta === undefined
+      ? 0
+      : convertTradeAmount(finiteNumber(event.marginDebtDelta), eventCurrency);
+    const fees = event.fees === undefined
+      ? 0
+      : convertTradeAmount(finiteNumber(event.fees), feeCurrency);
     if (!ticker || gross === null || gross <= 0 || cashDelta === null ||
         debtDelta === null || fees === null || fees < 0) {
       return {
@@ -211,7 +226,12 @@ export function mapAttributionItemFlows(
     } else {
       // Sale fees include previously allocated buy commissions and sell fees.
       // netAmount identifies only proceeds after the sell-side commission.
-      const netAmount = finiteNumber(event.netAmount);
+      const netAmountSource = finiteNumber(event.netAmount);
+      const netAmount = netAmountSource === null
+        ? null
+        : eventCurrency === currency
+          ? netAmountSource
+          : convertAmount?.(netAmountSource, eventCurrency, event.effectiveAt) ?? null;
       const tolerance = Math.max(0.02, gross * 1e-8);
       if (netAmount === null || netAmount < 0 || netAmount > gross + tolerance) {
         return {
@@ -278,7 +298,8 @@ export function mapIncomeCostAdjustments(
   events: readonly PortfolioTransactionEvent[],
   startAt: number,
   endAt: number,
-  currency: string
+  currency: string,
+  convertAmount?: PerformanceHistoricalFxConverter
 ): AdapterResult<PerformanceAdjustment[]> {
   const adjustments: PerformanceAdjustment[] = [];
   const warnings: string[] = [];
@@ -311,7 +332,7 @@ export function mapIncomeCostAdjustments(
       : event.grossAmount ?? event.externalCashFlowAmount ?? event.cashDelta ?? event.fees;
     const amount = finiteNumber(rawAmount);
     const eventCurrency = currencyCode(event.currency);
-    if (amount === null || eventCurrency !== currency) return [];
+    if (amount === null || !eventCurrency) return [];
     const cashDelta = finiteNumber(event.cashDelta);
     const expense = ['commission', 'fee', 'tax', 'margin_interest'].includes(category);
     const signedAmount = category === 'margin_interest'
@@ -398,10 +419,16 @@ export function mapIncomeCostAdjustments(
     }
     const amount = finiteNumber(amountValue);
     const rowCurrency = currencyCode(sourceCurrency);
-    if (amount === null || rowCurrency !== currency) {
-      return 'An income or cost cashflow has an invalid amount or a different/unknown currency.';
+    if (amount === null || !rowCurrency) {
+      return 'An income or cost cashflow has an invalid amount or unknown currency.';
     }
-    adjustments.push({ timestamp, type, amount: Math.abs(amount), currency, quality, ...(refund ? { refund: true } : {}) });
+    const reportingAmount = rowCurrency === currency
+      ? amount
+      : convertAmount?.(amount, rowCurrency, timestamp);
+    if (reportingAmount === null || reportingAmount === undefined || !Number.isFinite(reportingAmount)) {
+      return 'An income or cost cashflow is missing a complete exact-date historical FX rate.';
+    }
+    adjustments.push({ timestamp, type, amount: Math.abs(reportingAmount), currency, quality, ...(refund ? { refund: true } : {}) });
     if (quality === 'provisional') warnings.push('One or more income/cost rows are not verified Freedom broker-history records.');
     return null;
   };

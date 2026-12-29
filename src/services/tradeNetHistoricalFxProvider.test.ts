@@ -51,6 +51,18 @@ describe('TradeNet historical FX client adapter', () => {
     expect(proxyFetchMock).not.toHaveBeenCalled();
   });
 
+  it('preserves Worker cache/archive metadata for bounded on-demand backfill pacing', async () => {
+    proxyFetchMock.mockResolvedValue({
+      ok: true,
+      provider: 'Freedom TradeNet',
+      cached: true,
+      archived: true,
+      data: createBatch()
+    });
+    const result = await fetchTradeNetHistoricalFxRates(request);
+    expect(result).toMatchObject({ cacheHit: true, archived: true });
+  });
+
   it('rejects a mismatched Worker envelope or response batch', async () => {
     proxyFetchMock.mockResolvedValue({
       ok: true, provider: 'Freedom TradeNet', data: { ...createBatch(), baseCurrency: 'EUR' }

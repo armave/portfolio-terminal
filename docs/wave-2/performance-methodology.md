@@ -119,7 +119,7 @@ External contributions and withdrawals are the only cash-flow types used to adju
 - `provisional`: inputs are usable but one or more observations/flows are provisional; the calculation remains labelled provisional and carries warnings.
 - `incomplete`: required inputs are incomplete; the calculation is unavailable.
 
-Mixed currencies are rejected. No current FX rate is substituted for historical FX. Historical FX pair/direction/source/time/freshness semantics belong to PT-07 and must be integrated before multi-currency consolidated returns or attribution are enabled.
+The reporting currency and all valuation observations remain USD-only; multi-currency consolidated portfolio valuation is not implemented. Dated foreign-currency external cashflows, trade movements and income/cost inputs are normalized into USD only with a complete TradeNet `USD -> quote` (`BASE_TO_QUOTE`) rate effective on the exact UTC calendar date of the source event. The foreign amount is divided by that rate. Carried-forward, partial, unavailable, missing or conflicting rates make the affected report unavailable; no current spot rate, inverse pair, interpolation, estimate or zero is substituted. This adapter conversion occurs before the unchanged deterministic return kernels.
 
 The engine never interprets an absent/malformed value as zero. Callers must provide a valid observation or an explicit quality state.
 
