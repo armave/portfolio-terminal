@@ -2104,12 +2104,21 @@ try {
     const button = document.querySelector('#settingsDesk button[aria-label="Sync portfolio"]');
     return button instanceof HTMLButtonElement && button.disabled;
   }, null, { timeout: 10_000 });
+  const recoverySection = visibleSettingsDesk().locator('#settings-recovery-section');
+  await recoverySection.waitFor({ state: 'visible' });
+  const recoveryDisclosure = recoverySection.locator('details.settings-backup-disclosure');
+  if (await recoveryDisclosure.evaluate((element) => element.open)) {
+    throw new Error('Backup & recovery should be collapsed by default on first use.');
+  }
+  await recoveryDisclosure.locator(':scope > summary').click();
+  await page.waitForFunction(() => {
+    const disclosure = document.querySelector('#settingsDesk #settings-recovery-section details.settings-backup-disclosure');
+    return disclosure instanceof HTMLDetailsElement && disclosure.open;
+  }, null, { timeout: 5_000 });
+
   const conflictPanel = visibleSettingsDesk().locator('#settingsCloudConflictRecovery');
   await conflictPanel.waitFor({ state: 'visible', timeout: 10_000 });
   await conflictPanel.getByRole('heading', { name: 'Cloud data changed elsewhere' }).waitFor({ state: 'visible' });
-
-  const recoverySection = visibleSettingsDesk().locator('#settings-recovery-section');
-  await recoverySection.waitFor({ state: 'visible' });
   const [backupDownload] = await Promise.all([
     page.waitForEvent('download'),
     recoverySection.getByRole('button', { name: 'Export portfolio backup as JSON' }).click()
