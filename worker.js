@@ -30,7 +30,7 @@ import {
 } from "./worker/marketDataDispatch.js";
 
 /**
- * @typedef {{ fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> }} WorkerDurableObjectStub
+ * @typedef {{ fetch: (request: Request, init?: RequestInit) => Promise<Response> }} WorkerDurableObjectStub
  * @typedef {{ ttlMs?: number, staleIfErrorMs?: number, persist?: boolean, kv?: KVNamespace, includeCacheMetadata?: boolean }} WorkerProviderCacheOptions
  * @typedef {{ provider: string, fetchedAt: number, freshUntil: number, staleUntil: number, freshness: "fresh" | "stale" }} ProviderCacheMetadata
  * @typedef {import("./src/types/workerContracts").BrokerStreamCooldown} BrokerStreamCooldown
@@ -259,9 +259,9 @@ async function withProviderCache(provider, key, fetcher, options = {}) {
         providerMetric("provider_failure", { provider, durationMs: Date.now() - startedAt });
         if (cacheKeyEntry && staleIfErrorMs > 0 && cacheKeyEntry.staleUntil > Date.now()) {
             providerMetric("cache_hit", { provider });
-            return includeCacheMetadata
-                ? withProviderCacheMetadata(cacheKeyEntry, Date.now(), true)
-                : cacheKeyEntry.value;
+            return /** @type {T & { cacheMetadata?: ProviderCacheMetadata }} */ (
+                includeCacheMetadata ? withProviderCacheMetadata(cacheKeyEntry, Date.now(), true) : cacheKeyEntry.value
+            );
         }
         throw error;
     }
