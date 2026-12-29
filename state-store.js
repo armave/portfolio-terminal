@@ -1,10 +1,9 @@
 // PortfolioStateDO owns the v1 account and cloud-state contract; keep this path in deploy-worker.yml.
 import { logServerDiagnostic } from "./safeServerDiagnostics.js";
 import {
-  consumePortfolioStateInternalNonce,
-  decodePortfolioStateAssertion,
   isPortfolioSessionIndexCurrent,
-  resolvePortfolioSessionLifetime
+  resolvePortfolioSessionLifetime,
+  verifyPortfolioStateInternalRequest
 } from "./worker/portfolioStateAuth.js";
 import { createTenantKeyRecord, isTenantKeyRecordValid, isTenantKmsConfigured } from "./tenant-key-service.js";
 import {
@@ -180,44 +179,15 @@ export class PortfolioStateDO {
   }
 
   async authorizeInternalRequest(request) {
-    const secret = typeof this.env?.TENANT_INTERNAL_AUTH_SECRET === "string" ? this.env.TENANT_INTERNAL_AUTH_SECRET : "";
-    if (secret.length < 32) return false;
-    const url = new URL(request.url);
-    if (!url.pathname.startsWith("/internal/")) return false;
-    const timestamp = Number(request.headers.get("X-Portfolio-State-Timestamp"));
-    const nonce = request.headers.get("X-Portfolio-State-Nonce");
-    const supplied = decodePortfolioStateAssertion(request.headers.get("X-Portfolio-State-Assertion"));
-    const now = Date.now();
-    if (!Number.isSafeInteger(timestamp) || Math.abs(now - timestamp) > PORTFOLIO_STATE_INTERNAL_ASSERTION_TTL_MS ||
-        !/^[a-f0-9]{32}$/i.test(nonce || "") || !supplied) return false;
-    let body;
-    try { body = await request.clone().arrayBuffer(); } catch { return false; }
-    if (body.byteLength > PORTFOLIO_STATE_INTERNAL_BODY_MAX_BYTES) return false;
-    const bodyDigest = toHex(await crypto.subtle.digest("SHA-256", body));
-    const canonical = [
-      request.method.toUpperCase(), url.pathname, url.search,
-      bodyDigest, String(timestamp), nonce
-    ].join("\n");
-    let key;
-    try {
-      key = await crypto.subtle.importKey("raw", authEncoder.encode(secret),
-        { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-    } catch { return false; }
-    let valid = false;
-    try { valid = await crypto.subtle.verify("HMAC", key, supplied, authEncoder.encode(canonical)); }
-    catch { return false; }
-    if (!valid) return false;
-    return this.consumePortfolioStateInternalNonce(nonce, Math.max(now, timestamp) + PORTFOLIO_STATE_INTERNAL_ASSERTION_TTL_MS);
-  }
-
-  async consumePortfolioStateInternalNonce(nonce, expiresAt) {
-    return consumePortfolioStateInternalNonce(
-      this.ctx.storage,
-      PORTFOLIO_STATE_INTERNAL_ASSERTION_NONCES_KEY,
-      nonce,
-      expiresAt,
-      PORTFOLIO_STATE_INTERNAL_ASSERTION_MAX_NONCES
-    );
+    return verifyPortfolioStateInternalRequest({
+      request,
+      secret: this.env?.TENANT_INTERNAL_AUTH_SECRET,
+      assertionTtlMs: PORTFOLIO_STATE_INTERNAL_ASSERTION_TTL_MS,
+      maxBodyBytes: PORTFOLIO_STATE_INTERNAL_BODY_MAX_BYTES,
+      storage: this.ctx.storage,
+      storageKey: PORTFOLIO_STATE_INTERNAL_ASSERTION_NONCES_KEY,
+      maxNonceEntries: PORTFOLIO_STATE_INTERNAL_ASSERTION_MAX_NONCES
+    });
   }
 
   async scheduleStorageMaintenance(deadline = Date.now() + 60_000) {

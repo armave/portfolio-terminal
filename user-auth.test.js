@@ -7,7 +7,8 @@ import {
   consumePortfolioStateInternalNonce,
   decodePortfolioStateAssertion,
   isPortfolioSessionIndexCurrent,
-  resolvePortfolioSessionLifetime
+  resolvePortfolioSessionLifetime,
+  verifyPortfolioStateInternalRequest
 } from "./worker/portfolioStateAuth.js";
 
 const INTERNAL_AUTH_SECRET = "durable-object-internal-test-secret-at-least-32-bytes";
@@ -279,6 +280,86 @@ describe("checked PortfolioStateDO authentication and session contracts", () => 
       storage, key, "b".repeat(32), now + 60_000, 4_096, now
     )).resolves.toBe(false);
     expect(await storage.get(key)).toEqual([{ nonce: "corrupt", expiresAt: "not-a-number" }]);
+  });
+
+  it("verifies signed internal requests before atomically consuming their nonce", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { storage } = createStore();
+    const storageKey = "portfolio-state:test-verified-internal-nonces";
+    const request = await signInternalRequest(new Request(
+      "https://durable.test/internal/state-probe?scope=metadata",
+      { method: "POST", body: JSON.stringify({ revision: 7 }) }
+    ));
+    const options = {
+      request,
+      secret: INTERNAL_AUTH_SECRET,
+      assertionTtlMs: 60_000,
+      maxBodyBytes: 1_024,
+      storage,
+      storageKey,
+      maxNonceEntries: 4_096,
+      now: Date.now()
+    };
+
+    await expect(verifyPortfolioStateInternalRequest(options)).resolves.toBe(true);
+    await expect(verifyPortfolioStateInternalRequest({
+      ...options,
+      request: request.clone()
+    })).resolves.toBe(false);
+    expect(await storage.get(storageKey)).toEqual([{
+      nonce: request.headers.get("X-Portfolio-State-Nonce"),
+      expiresAt: expect.any(Number)
+    }]);
+  });
+
+  it("rejects expired, non-internal, oversized and incorrectly signed requests without consuming nonces", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { storage } = createStore();
+    const storageKey = "portfolio-state:test-rejected-internal-nonces";
+    const common = {
+      secret: INTERNAL_AUTH_SECRET,
+      assertionTtlMs: 60_000,
+      maxBodyBytes: 32,
+      storage,
+      storageKey,
+      maxNonceEntries: 4_096,
+      now: Date.now()
+    };
+
+    const validRequest = await signInternalRequest(new Request(
+      "https://durable.test/internal/state-probe",
+      { method: "POST", body: "{}" }
+    ));
+    await expect(verifyPortfolioStateInternalRequest({
+      ...common,
+      request: validRequest,
+      now: Date.now() + 60_001
+    })).resolves.toBe(false);
+    await expect(verifyPortfolioStateInternalRequest({
+      ...common,
+      request: validRequest,
+      secret: "a-different-test-secret-that-is-long-enough"
+    })).resolves.toBe(false);
+
+    const nonInternal = await signInternalRequest(new Request(
+      "https://durable.test/api/state",
+      { method: "POST", body: "{}" }
+    ));
+    await expect(verifyPortfolioStateInternalRequest({
+      ...common,
+      request: nonInternal
+    })).resolves.toBe(false);
+
+    const oversized = await signInternalRequest(new Request(
+      "https://durable.test/internal/state-probe",
+      { method: "POST", body: "x".repeat(33) }
+    ));
+    await expect(verifyPortfolioStateInternalRequest({
+      ...common,
+      request: oversized
+    })).resolves.toBe(false);
+
+    expect(await storage.get(storageKey)).toBeUndefined();
   });
 });
 
