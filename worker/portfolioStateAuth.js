@@ -9,6 +9,7 @@
  * @typedef {{ get: (key: string) => Promise<unknown>, put: (key: string, value: unknown) => Promise<unknown> }} PortfolioStateTransaction
  * @typedef {{ transaction: (callback: (transaction: PortfolioStateTransaction) => Promise<boolean>) => Promise<boolean> }} PortfolioStateTransactionalStorage
  * @typedef {{ adminSessionTtlMs: number, guestSessionTtlMs: number, adminPreviewSessionTtlMs: number, legacyGuestSessionTtlMs: number }} PortfolioStateSessionTtlPolicy
+ * @typedef {{ request: Request, secret: unknown, assertionTtlMs: number, maxBodyBytes: number, storage: PortfolioStateTransactionalStorage, storageKey: string, maxNonceEntries: number, now?: number }} PortfolioStateInternalAuthorizationOptions
  */
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
@@ -148,3 +149,91 @@ export async function consumePortfolioStateInternalNonce(storage, storageKey, no
     return true;
   });
 }
+
+/**
+ * Verify a signed v1 internal Durable Object request and atomically reserve
+ * its one-use nonce. Request identity, query, body, timestamp and nonce are
+ * covered by the HMAC; the nonce is consumed only after signature verification.
+ *
+ * @param {PortfolioStateInternalAuthorizationOptions} options
+ * @returns {Promise<boolean>}
+ */
+export async function verifyPortfolioStateInternalRequest(options) {
+  const {
+    request,
+    secret: secretValue,
+    assertionTtlMs,
+    maxBodyBytes,
+    storage,
+    storageKey,
+    maxNonceEntries
+  } = options;
+  const secret = typeof secretValue === "string" ? secretValue : "";
+  const now = options.now === undefined ? Date.now() : options.now;
+  if (!(request instanceof Request) || secret.length < 32 ||
+      !Number.isSafeInteger(now) ||
+      !Number.isSafeInteger(assertionTtlMs) || assertionTtlMs < 1 ||
+      !Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 0 ||
+      !Number.isSafeInteger(maxNonceEntries) || maxNonceEntries < 1 ||
+      typeof storageKey !== "string" || !storageKey ||
+      !storage || typeof storage.transaction !== "function") return false;
+
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return false;
+  }
+  if (!url.pathname.startsWith("/internal/")) return false;
+
+  const timestampHeader = request.headers.get("X-Portfolio-State-Timestamp");
+  const nonce = request.headers.get("X-Portfolio-State-Nonce");
+  const supplied = decodePortfolioStateAssertion(request.headers.get("X-Portfolio-State-Assertion"));
+  const timestamp = timestampHeader === null ? Number.NaN : Number(timestampHeader);
+  if (!Number.isSafeInteger(timestamp) ||
+      Math.abs(now - timestamp) > assertionTtlMs ||
+      !/^[a-f0-9]{32}$/i.test(nonce || "") ||
+      !supplied) return false;
+
+  let valid = false;
+  try {
+    const body = await request.clone().arrayBuffer();
+    if (body.byteLength > maxBodyBytes) return false;
+    const digest = await crypto.subtle.digest("SHA-256", body);
+    const bodyDigest = Array.from(new Uint8Array(digest), value =>
+      value.toString(16).padStart(2, "0")
+    ).join("");
+    const canonical = [
+      request.method.toUpperCase(), url.pathname, url.search,
+      bodyDigest, String(timestamp), nonce
+    ].join("\n");
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["verify"]
+    );
+    valid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      supplied,
+      new TextEncoder().encode(canonical)
+    );
+  } catch {
+    return false;
+  }
+  if (!valid) return false;
+
+  const expiresAt = Math.max(now, timestamp) + assertionTtlMs;
+  if (!Number.isSafeInteger(expiresAt)) return false;
+  return consumePortfolioStateInternalNonce(
+    storage,
+    storageKey,
+    nonce,
+    expiresAt,
+    maxNonceEntries,
+    now
+  );
+}
+
