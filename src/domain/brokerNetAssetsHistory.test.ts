@@ -99,11 +99,25 @@ describe('broker-reported Net Assets observations', () => {
     expect(mergeBrokerNetAssetsHistory([newer], observation('2026-12-22', 9000, 1))).toEqual([newer]);
   });
 
-  it('caps an all-time request to the newest 1,095 trading days', () => {
+  it('enumerates the full inception-to-end trading-date window beyond 1,095 observations', () => {
     const dates = listBrokerReportBusinessDates('2000-01-01', '2026-12-22');
-    expect(dates).toHaveLength(1_095);
-    expect(Date.parse(dates[0])).toBeGreaterThan(Date.parse('2000-01-01'));
+    expect(dates.length).toBeGreaterThan(1_095);
+    expect(dates[0]).toBe('2000-01-03');
     expect(dates[dates.length - 1]).toBe('2026-12-22');
+  });
+
+  it('retains older broker observations when the local series exceeds 1,095 dates', () => {
+    const dayMs = 86_400_000;
+    const existing = Array.from({ length: 1_100 }, (_, index) => {
+      const date = new Date(Date.UTC(2020, 0, 1) + index * dayMs).toISOString().slice(0, 10);
+      return observation(date, index, index + 1);
+    });
+    const incoming = observation('2023-01-05', 1_101, 1_101);
+    const merged = mergeBrokerNetAssetsHistory(existing, incoming);
+
+    expect(merged).toHaveLength(1_101);
+    expect(merged[0]).toEqual(existing[0]);
+    expect(merged[merged.length - 1]).toEqual(incoming);
   });
 
   it('uses the last completed New York day cut and skips weekends in backfill dates', () => {
