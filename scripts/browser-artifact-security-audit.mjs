@@ -84,7 +84,7 @@ export function loadBrowserArtifactAllowlist(input = DEFAULT_ALLOWLIST) {
     if (!entry || typeof entry.kind !== 'string' || typeof entry.reason !== 'string' || !entry.reason.trim()) {
       fail('Every approved dynamic browser sink must include a category and a non-empty review reason.');
     }
-    if (!DYNAMIC_SINKS.some(([kind]) => kind === entry.kind)) fail('Unknown dynamic sink kind: ' + entry.kind);
+    if (!DYNAMIC_SINKS.some(([kind]) => kind === entry.kind)) fail('Unknown approved dynamic browser sink kind: ' + entry.kind);
     if (dynamicSinks.has(entry.kind)) fail('Duplicate dynamic sink allowlist entry: ' + entry.kind);
     dynamicSinks.set(entry.kind, entry.reason.trim());
   }
@@ -196,7 +196,7 @@ function auditCsp(html, allowlist, violations) {
     const name = tokens.shift().toLowerCase();
     if (!CSP_DIRECTIVES.has(name)) violations.push('index.html: unreviewed CSP directive ' + name + '.');
     if (directives.has(name)) violations.push('index.html: duplicate CSP directive ' + name + '.');
-    if (HEADER_ONLY.has(name)) violations.push('index.html: CSP meta cannot enforce response-header-only ' + name + '.');
+    if (HEADER_ONLY.has(name)) violations.push("index.html: CSP meta cannot enforce response-header-only '" + name + "'.");
     if (tokens.some((token) => BROAD_CSP.has(token.toLowerCase()))) {
       violations.push('index.html: CSP directive ' + name + ' contains an unrestricted or executable source.');
     }
@@ -373,7 +373,7 @@ function scanJavaScript(file, contents, allowlist, violations, originUsage, sink
     item.files.add(file);
     sinkUsage.set(kind, item);
     if (!allowlist.dynamicSinks.has(kind)) {
-      violations.push(file + ': unreviewed dynamic browser sink ' + kind + ' (' + count + ' occurrences).');
+      violations.push(file + ": unreviewed dynamic browser sink '" + kind + "' (" + count + " occurrences).");
     }
   }
 }
