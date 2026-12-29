@@ -84,6 +84,31 @@ describe('Freedom broker transport runtime', () => {
     );
   });
 
+  it('returns the complete validated server history beyond 1,095 observations', async () => {
+    const observations = Array.from({ length: 1_100 }, (_, index) => {
+      const timestamp = Date.UTC(2020, 0, 1) + index * 86_400_000;
+      const reportDate = new Date(timestamp).toISOString().slice(0, 10);
+      return {
+        reportDate,
+        timestamp,
+        netAssets: index,
+        currency: 'USD',
+        source: 'tradenet-broker-report',
+        reportType: 'account_at_end',
+        timePeriod: '23:59:59',
+        receivedAt: timestamp + 1
+      };
+    });
+    const { runtime } = createRuntime({
+      resolve: () => ({ ok: true, observations })
+    });
+
+    const history = await runtime.fetchFreedomTradeNetBrokerNetAssetsHistory();
+    expect(history).toHaveLength(1_100);
+    expect(history[0]).toEqual(observations[0]);
+    expect(history[1_099]).toEqual(observations[1_099]);
+  });
+
   it('marks successful but invalid historical report payloads as date-specific unavailable', async () => {
     const { runtime } = createRuntime({
       resolve: () => ({ ok: true, observation: null })
