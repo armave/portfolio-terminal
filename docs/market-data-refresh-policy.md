@@ -21,7 +21,7 @@ These are maximum automatic revalidation intervals, not polling schedules. A res
 | Completed daily/weekly/monthly history | 24 hours | Yes | Only periods beyond their completion guard |
 | Current or incomplete daily/weekly/monthly history | 5 minutes | No | Avoid freezing the still-forming candle |
 | Intraday history | 5 minutes | No | Preserve interval responsiveness |
-| Complete date-scoped historical FX | 24 hours | Existing date-scoped DO cache | Exact request identity and currency set |
+| Complete date-scoped historical FX | 24 hours | Immutable 1,095-batch archive plus 100-entry transient DO cache | Exact request identity and currency set; only complete same-date, source-provenanced batches are archived |
 | Partial/unavailable historical FX | 1 minute / 3 minutes | Existing date-scoped DO cache | Short retry windows retained |
 | Live quotes | Existing policy | Existing provider cache | User-selected 15/30/60-second cadence; Worker Yahoo quote cache remains 8 seconds |
 | Broker balances, positions, orders and executions | Existing policy | Never | Existing account streams and bounded REST fallback remain authoritative |
@@ -35,7 +35,7 @@ The Yahoo quoteSummary endpoint returns a combined payload. The application cach
 - `worker/providerResponseCache.js` owns bounded isolate-local response reuse and optional versioned KV persistence for public provider results.
 - `worker.js` owns provider cooldowns, Retry-After and per-resource Worker cache policy.
 - `worker/marketProxyRoutes.js` owns public news, sentiment, historical data and calendar request validation and normalization.
-- `state-store.js` retains the existing date-scoped historical FX cache and its completeness/failure semantics.
+- `state-store.js` retains the date-scoped transient historical FX cache and a separate immutable archive (maximum 1,095 batches) for complete exact-date, source-provenanced rates. Partial/unavailable/carry-forward responses are never archived.
 - `src/services/pageDataLoadingCoordinator.ts` continues to decide when page-owned resources are demanded. This policy does not add polling or background page subscriptions.
 
 ## Yahoo analyst data and stale behavior

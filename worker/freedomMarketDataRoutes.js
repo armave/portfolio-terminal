@@ -83,6 +83,30 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                 if (!fxStub) {
                     return jsonError("Historical FX rate protection is temporarily unavailable.", 503, corsHeaders);
                 }
+                let archiveReadResponse;
+                try {
+                    archiveReadResponse = await fxStub.fetch(new Request(
+                        "https://portfolio-state.internal/internal/historical-fx-cache",
+                        {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ mode: "archive-read", key: cacheKey })
+                        }
+                    ));
+                } catch {
+                    logServerDiagnostic("error", "historical_fx_archive_read_failed");
+                    return jsonError("Historical FX archive is temporarily unavailable.", 503, corsHeaders);
+                }
+                const archived = await archiveReadResponse.json().catch(() => null);
+                if (!archiveReadResponse.ok || !archived || !["archived", "miss"].includes(archived.status)) {
+                    return jsonError("Historical FX archive is temporarily unavailable.", 503, corsHeaders);
+                }
+                if (archived.status === "archived" && archived.value) {
+                    return new Response(JSON.stringify({
+                        ok: true, provider: "Freedom TradeNet", cached: true, archived: true, data: archived.value
+                    }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
+                }
+
                 let prepareResponse;
                 try {
                     prepareResponse = await fxStub.fetch(new Request(
@@ -102,8 +126,25 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                     return jsonError("Historical FX rate protection is temporarily unavailable.", 503, corsHeaders);
                 }
                 if (prepared.status === "cached" && prepared.value) {
+                    // Promote complete transient entries into the immutable archive
+                    // without consuming another upstream provider request.
+                    let archiveStored = false;
+                    try {
+                        const archiveResponse = await fxStub.fetch(new Request(
+                            "https://portfolio-state.internal/internal/historical-fx-cache",
+                            {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ mode: "archive-store", key: cacheKey, value: prepared.value })
+                            }
+                        ));
+                        const archiveResult = await archiveResponse.json().catch(() => null);
+                        archiveStored = archiveResponse.ok && archiveResult?.ok === true;
+                    } catch {
+                        logServerDiagnostic("warn", "historical_fx_archive_promotion_failed");
+                    }
                     return new Response(JSON.stringify({
-                        ok: true, provider: "Freedom TradeNet", cached: true, data: prepared.value
+                        ok: true, provider: "Freedom TradeNet", cached: true, archived: archiveStored, data: prepared.value
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 }
                 if (prepared.status === "limited") {
@@ -150,8 +191,39 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                         // this validated response is safe even if caching failed.
                         logServerDiagnostic("warn", "historical_fx_cache_store_failed");
                     }
+                    const archiveEligible = data.quality === "complete" &&
+                        data.rates.length > 0 &&
+                        data.rates.every(rate =>
+                            rate.quality === "complete" &&
+                            rate.status === "available" &&
+                            rate.freshness === "same-date" &&
+                            rate.carriedForward === false &&
+                            rate.effectiveDate === data.requestedDate &&
+                            Number.isFinite(rate.rate) && rate.rate > 0 &&
+                            rate.sources.length > 0 &&
+                            rate.sourceTitles.length === rate.sources.length &&
+                            rate.sourceTitles.every(title => typeof title === "string" && title.trim().length > 0)
+                        );
+                    let archiveStored = false;
+                    if (archiveEligible) {
+                        try {
+                            const archiveResponse = await fxStub.fetch(new Request(
+                                "https://portfolio-state.internal/internal/historical-fx-cache",
+                                {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ mode: "archive-store", key: cacheKey, value: data })
+                                }
+                            ));
+                            const archiveResult = await archiveResponse.json().catch(() => null);
+                            archiveStored = archiveResponse.ok && archiveResult?.ok === true;
+                            if (!archiveStored) logServerDiagnostic("warn", "historical_fx_archive_store_failed");
+                        } catch {
+                            logServerDiagnostic("warn", "historical_fx_archive_store_failed");
+                        }
+                    }
                     return new Response(JSON.stringify({
-                        ok: true, provider: "Freedom TradeNet", cached: false, data
+                        ok: true, provider: "Freedom TradeNet", cached: false, archived: archiveStored, data
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
                     return tradeNetFailureResponse(error, corsHeaders);
