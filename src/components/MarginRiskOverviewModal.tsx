@@ -159,10 +159,6 @@ export function MarginRiskOverviewModal({
             <OverviewItem label={translateMarginText(isAllocatedTicker ? 'Allocated equity' : 'Account equity', language)} value={equityText} />
             <OverviewItem label={translateText('Risk status', language)} value={translateText(riskLabel, language)} tone={riskLabel === 'Stop-out level' || riskLabel === 'Margin-call level' ? 'danger' : dataQuality === 'Current' ? 'positive' : 'warning'} />
             <OverviewItem label={translateMarginText(isAllocatedTicker ? 'Allocated equity ratio' : 'Equity ratio', language)} value={formatPercentage(equityPct)} />
-            <OverviewItem label={translateMarginText(isAllocatedTicker ? 'Allocated cash / collateral' : 'Cash / collateral', language)} value={collateralText} />
-            <OverviewItem label={translateText('Configured maintenance threshold', language)} value={formatPercentage(maintenanceThresholdPct)} />
-            <OverviewItem label={translateText('MARGIN-CALL BUFFER', language)} value={formatPercentage(marginCallBufferPct)} tone="warning" />
-            <OverviewItem label={translateText('Configured stop-out buffer', language)} value={formatPercentage(stopOutBufferPct)} tone="warning" />
             <OverviewItem label={translateText('Data quality', language)} value={translateText(dataQuality, language)} tone={dataQuality === 'Current' ? 'positive' : 'warning'} />
           </div>
 
@@ -171,6 +167,10 @@ export function MarginRiskOverviewModal({
               <summary class="margin-risk-overview-disclosure-summary">{translateText('Margin input details', language)}</summary>
               <section class="margin-risk-overview-detail-content mt-1" aria-label={translateText('Margin input details', language)}>
                 <div class="margin-risk-overview-grid">
+                  <OverviewItem label={translateMarginText(isAllocatedTicker ? 'Allocated cash / collateral' : 'Cash / collateral', language)} value={collateralText} />
+                  <OverviewItem label={translateText('Configured maintenance threshold', language)} value={formatPercentage(maintenanceThresholdPct)} />
+                  <OverviewItem label={translateText('MARGIN-CALL BUFFER', language)} value={formatPercentage(marginCallBufferPct)} tone="warning" />
+                  <OverviewItem label={translateText('Configured stop-out buffer', language)} value={formatPercentage(stopOutBufferPct)} tone="warning" />
                   <OverviewItem label={translateMarginText(isAllocatedTicker ? 'Allocated long exposure' : 'Long exposure', language)} value={formatMoney(riskSnapshot.longExposure, riskSnapshot.currency, language)} />
                   <OverviewItem label={translateMarginText(isAllocatedTicker ? 'Allocated short exposure' : 'Short exposure', language)} value={formatMoney(riskSnapshot.shortExposure, riskSnapshot.currency, language)} />
                   <OverviewItem label={translateMarginText(isAllocatedTicker ? 'Allocated cash balance' : 'Cash balance', language)} value={formatMoney(riskSnapshot.cashBalance, riskSnapshot.currency, language)} />
