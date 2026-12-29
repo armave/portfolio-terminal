@@ -52,8 +52,10 @@
 .margin-risk-overview-close {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   flex: 0 0 auto;
   border: 1px solid rgba(148, 163, 184, .25);
   border-radius: 8px;
@@ -133,6 +135,81 @@
   outline-offset: 2px;
 }
 
+/* Secondary risk inputs and stress output stay available without crowding the first view. */
+.margin-risk-overview-disclosure {
+  min-width: 0;
+  border: 1px solid rgba(148, 163, 184, .18);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, .42);
+}
+
+.margin-risk-overview-disclosure > summary {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  color: var(--palette-slate-200);
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.35;
+  cursor: pointer;
+  list-style: none;
+}
+
+.margin-risk-overview-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.margin-risk-overview-disclosure > summary::after {
+  content: '+';
+  flex: 0 0 auto;
+  color: var(--palette-cyan-300);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.margin-risk-overview-disclosure[open] > summary::after {
+  content: '−';
+}
+
+.margin-risk-overview-detail-content,
+.margin-risk-stress-disclosure > .margin-risk-stress {
+  padding: 0 10px 12px;
+}
+
+@media (max-width: 639px) {
+  .margin-risk-overview-dialog .margin-risk-overview-header {
+    padding: 12px max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left));
+  }
+
+  .margin-risk-overview-dialog .margin-risk-overview-content {
+    gap: 10px;
+    padding: 10px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+
+  .margin-risk-overview-grid {
+    gap: 7px;
+  }
+
+  .margin-risk-overview-item {
+    gap: 3px;
+    padding: 9px 10px;
+  }
+
+  .margin-risk-overview-item strong {
+    font-size: 13px;
+  }
+
+  .margin-risk-overview-dialog .margin-risk-overview-close {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 /* The Margin Risk dialog is portaled to body so viewport positioning is not
    captured by transformed dashboard/card ancestors. */
 .margin-risk-overview-backdrop {
@@ -156,20 +233,17 @@
 
 @media (max-width: 639px) {
   .margin-risk-overview-backdrop {
-    align-items: stretch;
+    align-items: flex-end;
     overflow: hidden;
-    padding: 0;
   }
 
   .margin-risk-overview-dialog {
-    border: 0;
-    border-radius: 0;
     width: 100%;
-    height: 100vh;
-    height: 100dvh;
-    min-height: 100vh;
-    min-height: 100dvh;
-    max-height: none;
+    height: min(86dvh, 46rem);
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 1.5rem);
+    min-height: 0;
+    border: 1px solid rgba(148, 163, 184, .28);
+    border-radius: 1rem;
   }
 
   .margin-risk-overview-header {
