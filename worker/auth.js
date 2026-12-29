@@ -4,7 +4,7 @@
  * Sign an internal Worker-to-Durable-Object tenant authorization assertion.
  * Preserve the production role and capability claims in the signed canonical payload.
  *
- * @param {string} secret
+ * @param {string | undefined} secret
  * @param {{
  *   tenantId: string,
  *   workspaceId: string,

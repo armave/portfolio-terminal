@@ -8,7 +8,7 @@ import { jsonError } from "./httpSecurity.js";
  * @typedef {{
  *   authEdgeRateLimitedPaths: Set<string>,
  *   enforceAuthEdgeRateLimit: (request: Request, env: Env, pathname: string, corsHeaders: Record<string, string>) => Promise<Response | null>,
- *   getPortfolioStateStub: (env: Env) => AuthStub,
+ *   getPortfolioStateStub: (env: Env) => AuthStub | null,
  *   resolveAuthPrincipal: (authStub: AuthStub, request: Request) => Promise<AuthPrincipal>,
  *   enforceAccountRateLimit: (request: Request, env: Env, action: string, role: string, accountId: string, corsHeaders: Record<string, string>) => Promise<Response | null>,
  *   constantTimeSecretEquals: (candidate: unknown, expected: string) => Promise<boolean>,
@@ -50,6 +50,7 @@ export async function handleAuthRoute(request, env, corsHeaders, dependencies) {
     }
     if (!env.PORTFOLIO_STATE_DO) return jsonError("PORTFOLIO_STATE_DO binding is missing.", 500, corsHeaders);
     const authStub = dependencies.getPortfolioStateStub(env);
+    if (!authStub) return jsonError("Account service unavailable. Check the Cloudflare Worker logs.", 503, corsHeaders);
 
     if (["/api/auth/verify", "/api/auth/me", "/api/auth/cloud-key"].includes(pathname) &&
         (env.GUEST_ACCOUNT_RATE_LIMITER || env.PROXY_RATE_LIMITER_REQUIRED === "true")) {
