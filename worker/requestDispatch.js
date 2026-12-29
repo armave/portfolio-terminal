@@ -136,11 +136,10 @@ async function readAuthenticatedAccount(env, clientSecret, dependencies) {
     const principal = await response.json().catch(() => null);
     const accountRole = principal?.user?.role;
     const accountId = principal?.user?.id;
-    // A verified principal must still carry one of the supported account roles.
-    // Treat unknown roles as unauthenticated rather than letting them bypass guest gates.
-    if ((accountRole !== "admin" && accountRole !== "guest") ||
-        typeof accountId !== "string" || accountId.length === 0) return null;
-    return { accountRole, accountId };
+    // A verified principal must carry a supported role; an absent account ID remains
+    // distinct so route-specific authorization can preserve its established 403 response.
+    if (accountRole !== "admin" && accountRole !== "guest") return null;
+    return { accountRole, accountId: typeof accountId === "string" ? accountId : "" };
 }
 
 /**
