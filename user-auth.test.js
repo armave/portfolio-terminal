@@ -264,6 +264,16 @@ describe("checked PortfolioStateDO authentication and session contracts", () => 
     )).resolves.toBe(false);
     expect(await storage.get(key)).toEqual([{ nonce, expiresAt: now + 60_000 }]);
 
+    const metadataEntry = { nonce: "c".repeat(32), expiresAt: now + 30_000, source: "legacy-compatible-metadata" };
+    await storage.put(key, [metadataEntry]);
+    await expect(consumePortfolioStateInternalNonce(
+      storage, key, "d".repeat(32), now + 60_000, 4_096, now
+    )).resolves.toBe(true);
+    expect(await storage.get(key)).toEqual([
+      metadataEntry,
+      { nonce: "d".repeat(32), expiresAt: now + 60_000 }
+    ]);
+
     await storage.put(key, [{ nonce: "corrupt", expiresAt: "not-a-number" }]);
     await expect(consumePortfolioStateInternalNonce(
       storage, key, "b".repeat(32), now + 60_000, 4_096, now
