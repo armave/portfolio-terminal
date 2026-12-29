@@ -87,13 +87,13 @@ const AUTH_LOGIN_FAILURE_CLEANUP_BATCH = 128;
 const AUTH_GUEST_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const AUTH_ADMIN_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const AUTH_ADMIN_PREVIEW_SESSION_TTL_MS = 30 * 60 * 1000;
+const AUTH_LEGACY_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const AUTH_SESSION_TTL_POLICY = {
   adminSessionTtlMs: AUTH_ADMIN_SESSION_TTL_MS,
   guestSessionTtlMs: AUTH_GUEST_SESSION_TTL_MS,
   adminPreviewSessionTtlMs: AUTH_ADMIN_PREVIEW_SESSION_TTL_MS,
   legacyGuestSessionTtlMs: AUTH_LEGACY_SESSION_TTL_MS
 };
-const AUTH_LEGACY_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const AUTH_SESSION_MAX_PER_USER = 5;
 const AUTH_SESSION_CLEANUP_BATCH_SIZE = 100;
 const AUTH_SESSION_CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
@@ -541,7 +541,7 @@ export class PortfolioStateDO {
         AUTH_SESSION_MAX_PER_USER
       )) {
         await this.ctx.storage.delete(sessionKey);
-        await this.removeSessionFromIndex(user.id, sessionKey);
+        if (index) await this.removeSessionFromIndex(user.id, sessionKey);
         return null;
       }
     }
