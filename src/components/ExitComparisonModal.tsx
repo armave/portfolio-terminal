@@ -535,8 +535,11 @@ export function ExitComparisonModal({ initialTicker, storageKey, onClose }: Exit
             {lastSavedAt !== null && <p>{translateText('Last saved', language)} · {formatSavedTime(lastSavedAt, language)}</p>}
           </div>
           <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-800 pt-2 text-[10px] text-slate-400">
-            <span class="flex items-center gap-1 font-semibold">{translateText('Estimate only · no broker order is submitted', language)}
-              <InfoTooltip label={translateText('Estimate assumptions', language)}>{translateText('The model uses your saved shares, cost basis, commission settings, account balance and estimated margin interest. Future prices are assumptions; nothing is changed and no broker order is submitted.', language)}</InfoTooltip>
+            <span class="flex items-center gap-1 font-semibold">
+              <InfoTooltip label={translateText('Estimate assumptions', language)}>
+                <p>{translateText('Estimate only · no broker order is submitted', language)}.</p>
+                <p class="mt-1">{translateText('The model uses your saved shares, cost basis, commission settings, account balance and estimated margin interest. Future prices are assumptions; nothing is changed and no broker order is submitted.', language)}</p>
+              </InfoTooltip>
             </span>
             <span class="flex items-center gap-1">{translateText('Projected cash/debt balance', language)}
               <InfoTooltip label={translateText('Projected cash/debt balance', language)}>{translateText('This is not portfolio equity; negative values represent remaining margin debt.', language)}</InfoTooltip>
