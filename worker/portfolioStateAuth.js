@@ -159,6 +159,7 @@ export async function consumePortfolioStateInternalNonce(storage, storageKey, no
  * @returns {Promise<boolean>}
  */
 export async function verifyPortfolioStateInternalRequest(options) {
+  if (!options || typeof options !== "object") return false;
   const {
     request,
     secret: secretValue,
@@ -232,8 +233,7 @@ export async function verifyPortfolioStateInternalRequest(options) {
     storageKey,
     nonce,
     expiresAt,
-    maxNonceEntries,
-    now
+    maxNonceEntries
   );
 }
 
