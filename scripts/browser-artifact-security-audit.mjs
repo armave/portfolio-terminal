@@ -46,8 +46,8 @@ function relativePath(root, file) {
 
 function parseAttributes(tag) {
   const attrs = new Map();
-  const body = tag.replace(/^<[\\w:-]+|\\/?\\s*>$/g, '');
-  const pattern = /([:\\w-]+)(?:\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+)))?/g;
+  const body = tag.replace(/^<[\w:-]+|\/?\s*>$/g, '');
+  const pattern = /([:\w-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
   let match;
   while ((match = pattern.exec(body))) {
     attrs.set(match[1].toLowerCase(), match[2] ?? match[3] ?? match[4] ?? '');
@@ -126,7 +126,7 @@ function addOriginUsage(usage, origin, file, context) {
 function checkStaticUrl(raw, context, allowlist, violations, originUsage) {
   const value = String(raw ?? '').trim();
   if (!value || value.startsWith('#')) return;
-  if (/[\\u0000-\\u001f\\u007f]/.test(value) || value.startsWith('//') ||
+  if (/[\u0000-\u001f\u007f]/.test(value) || value.startsWith('//') ||
       /^(?:javascript|vbscript|file):/i.test(value)) {
     violations.push(context.file + ': unsafe or protocol-relative URL in ' + context.attribute + '.');
     return;
@@ -136,8 +136,8 @@ function checkStaticUrl(raw, context, allowlist, violations, originUsage) {
     return;
   }
   if (/^data:/i.test(value)) {
-    const image = context.kind === 'image' && /^data:image\\/(?:png|gif|jpe?g|webp|avif|svg\\+xml);/i.test(value);
-    const font = context.kind === 'font' && /^data:font\\//i.test(value);
+    const image = context.kind === 'image' && /^data:image\/(?:png|gif|jpe?g|webp|avif|svg\+xml);/i.test(value);
+    const font = context.kind === 'font' && /^data:font\//i.test(value);
     if (!image && !font) violations.push(context.file + ': data URL is not allowed in ' + context.attribute + '.');
     return;
   }
@@ -175,7 +175,7 @@ function checkStaticUrl(raw, context, allowlist, violations, originUsage) {
 }
 
 function auditCsp(html, allowlist, violations) {
-  const metas = [...html.matchAll(/<meta\\b[^>]*>/gi)].map((m) => parseAttributes(m[0]))
+  const metas = [...html.matchAll(/<meta\b[^>]*>/gi)].map((m) => parseAttributes(m[0]))
     .filter((attrs) => (attrs.get('http-equiv') || '').toLowerCase() === 'content-security-policy');
   if (metas.length !== 1) {
     violations.push('index.html: expected exactly one enforcing CSP meta element; found ' + metas.length + '.');
@@ -183,7 +183,7 @@ function auditCsp(html, allowlist, violations) {
   }
   const directives = new Map();
   for (const section of (metas[0].get('content') || '').split(';')) {
-    const tokens = section.trim().split(/\\s+/).filter(Boolean);
+    const tokens = section.trim().split(/\s+/).filter(Boolean);
     if (!tokens.length) continue;
     const name = tokens.shift().toLowerCase();
     if (!CSP_DIRECTIVES.has(name)) violations.push('index.html: unreviewed CSP directive ' + name + '.');
@@ -217,13 +217,13 @@ function auditCsp(html, allowlist, violations) {
 
 function scanCss(file, css, baseUrl, allowlist, violations, originUsage) {
   const patterns = [
-    ['css-import', /@import\\s+(?:url\\(\\s*)?(?:"([^"]+)"|'([^']+)'|([^\\s;)]+))\\s*\\)?/gi],
-    ['css-url', /url\\(\\s*(?:"([^"]+)"|'([^']+)'|([^)]*?))\\s*\\)/gi]
+    ['css-import', /@import\s+(?:url\(\s*)?(?:"([^"]+)"|'([^']+)'|([^\s;)]+))\s*\)?/gi],
+    ['css-url', /url\(\s*(?:"([^"]+)"|'([^']+)'|([^)]*?))\s*\)/gi]
   ];
   for (const [attribute, pattern] of patterns) {
     for (const match of css.matchAll(pattern)) {
       const value = (match[1] ?? match[2] ?? match[3] ?? '').trim();
-      if (value) checkStaticUrl(value, { file, attribute, kind: /^data:font\\//i.test(value) ? 'font' : 'image', requiredUse: 'resource', baseUrl }, allowlist, violations, originUsage);
+      if (value) checkStaticUrl(value, { file, attribute, kind: /^data:font\//i.test(value) ? 'font' : 'image', requiredUse: 'resource', baseUrl }, allowlist, violations, originUsage);
     }
   }
 }
@@ -231,7 +231,7 @@ function scanCss(file, css, baseUrl, allowlist, violations, originUsage) {
 function scanHtml(file, html, allowlist, violations, originUsage) {
   const dir = path.posix.dirname(file);
   const baseUrl = new URL(dir === '.' ? APP_PATH : APP_PATH + dir + '/', APP_ORIGIN);
-  for (const match of html.matchAll(/<([a-z][\\w:-]*)\\b[^>]*>/gi)) {
+  for (const match of html.matchAll(/<([a-z][\w:-]*)\b[^>]*>/gi)) {
     const tag = match[1].toLowerCase();
     const attrs = parseAttributes(match[0]);
     if (tag === 'base') violations.push(file + ': base elements are not permitted.');
@@ -241,7 +241,7 @@ function scanHtml(file, html, allowlist, violations, originUsage) {
     if (tag === 'meta' && (attrs.get('http-equiv') || '').toLowerCase() === 'refresh') violations.push(file + ': meta refresh navigation is not permitted.');
     if (tag === 'script' && !attrs.has('src')) violations.push(file + ': inline script is not permitted.');
     if (tag === 'a' && (attrs.get('target') || '').toLowerCase() === '_blank') {
-      const rel = new Set((attrs.get('rel') || '').toLowerCase().split(/\\s+/));
+      const rel = new Set((attrs.get('rel') || '').toLowerCase().split(/\s+/));
       if (!rel.has('noopener') || !rel.has('noreferrer')) violations.push(file + ': target=_blank requires rel=noopener noreferrer.');
     }
     const destinations = [
@@ -252,16 +252,16 @@ function scanHtml(file, html, allowlist, violations, originUsage) {
     for (const [attribute, defaultUse] of destinations) {
       if (!attrs.has(attribute)) continue;
       const preconnect = tag === 'link' && attribute === 'href' &&
-        (attrs.get('rel') || '').toLowerCase().split(/\\s+/).includes('preconnect');
+        (attrs.get('rel') || '').toLowerCase().split(/\s+/).includes('preconnect');
       const requiredUse = preconnect ? 'preconnect' : defaultUse;
       const kind = ['img', 'image'].includes(tag) || attribute === 'poster' ? 'image' : 'resource';
       checkStaticUrl(attrs.get(attribute), { file, attribute, kind, requiredUse, baseUrl }, allowlist, violations, originUsage);
     }
     if (attrs.has('srcset')) for (const candidate of attrs.get('srcset').split(',')) {
-      const value = candidate.trim().split(/\\s+/)[0];
+      const value = candidate.trim().split(/\s+/)[0];
       if (value) checkStaticUrl(value, { file, attribute: 'srcset', kind: 'image', requiredUse: 'resource', baseUrl }, allowlist, violations, originUsage);
     }
-    if (attrs.has('ping')) for (const value of attrs.get('ping').split(/\\s+/)) {
+    if (attrs.has('ping')) for (const value of attrs.get('ping').split(/\s+/)) {
       checkStaticUrl(value, { file, attribute: 'ping', kind: 'resource', requiredUse: 'resource', baseUrl }, allowlist, violations, originUsage);
     }
     if (attrs.has('style')) scanCss(file, attrs.get('style'), baseUrl, allowlist, violations, originUsage);
@@ -273,16 +273,16 @@ function scanHtml(file, html, allowlist, violations, originUsage) {
       }
     }
   }
-  for (const match of html.matchAll(/<style\\b[^>]*>([\\s\\S]*?)<\\/style\\s*>/gi)) {
+  for (const match of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) {
     scanCss(file, match[1], baseUrl, allowlist, violations, originUsage);
   }
 }
 
 function scanJavaScript(file, contents, allowlist, violations, originUsage, sinkUsage) {
-  const absoluteUrl = /\\b(?:https?|wss?):\\/\\/[a-z0-9.-]+(?::\\d+)?(?:[^\\s"'<>]*)?/gi;
+  const absoluteUrl = /\b(?:https?|wss?):\/\/[a-z0-9.-]+(?::\d+)?(?:[^\s"'<>]*)?/gi;
   for (const match of contents.matchAll(absoluteUrl)) {
     const value = match[0].replace(/[),;]+$/, '');
-    if (/^http:\\/\\/www\\.w3\\.org\\/(?:2000\\/svg|1999\\/(?:xhtml|xlink))$/i.test(value)) continue;
+    if (/^http:\/\/www\.w3\.org\/(?:2000\/svg|1999\/(?:xhtml|xlink))$/i.test(value)) continue;
     checkStaticUrl(value, { file, attribute: 'javascript-url-literal', kind: 'resource', requiredUse: 'javascript-literal',
       baseUrl: new URL(APP_PATH, APP_ORIGIN) }, allowlist, violations, originUsage);
   }
