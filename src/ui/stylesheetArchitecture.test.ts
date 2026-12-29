@@ -98,6 +98,8 @@ describe('stylesheet architecture and shared policies', () => {
     expect(transitionRules.match(/#auth-container\.auth-overlay\.auth-overlay-open\s*\{/g) ?? []).toHaveLength(1);
     expect(transitionRules.match(/#auth-container\.auth-overlay\.auth-overlay-open \.auth-card\s*\{/g) ?? []).toHaveLength(1);
     expect(transitionRules).toContain('display: flex;');
+    expect(transitionRules).toContain('translateY(28px) scale(0.985)');
+    expect(transitionRules).toContain('transition: opacity 260ms cubic-bezier(0.2, 0.8, 0.2, 1), transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);');
   });
 
   it('retains explicit transform resets for animated workspace, modal, and pagination elements', () => {
