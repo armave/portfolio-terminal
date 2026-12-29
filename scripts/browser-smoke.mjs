@@ -2145,6 +2145,29 @@ try {
   await marginTickerTab.waitFor({ state: 'visible', timeout: 20_000 });
   await marginTickerTab.click();
 
+  // Inspect ticker-scoped research anchors after the selected ticker is rendered.
+  const externalResearchLinks = page.locator('#tickerMarketTools .market-tools-external a.stock-external-link');
+  await externalResearchLinks.first().waitFor({ state: 'visible', timeout: 10_000 });
+  const actualResearchDestinations = await externalResearchLinks.evaluateAll((anchors) =>
+    anchors.map((anchor) => ({
+      id: anchor.id,
+      href: anchor.getAttribute('href'),
+      target: anchor.getAttribute('target'),
+      rel: (anchor.getAttribute('rel') || '').split(/\\s+/).filter(Boolean).sort()
+    })).sort((left, right) => left.id.localeCompare(right.id))
+  );
+  const expectedResearchDestinations = [
+    { id: 'finvizLink', href: 'https://finviz.com/stock?t=MSFT' },
+    { id: 'stocktwitsLink', href: 'https://stocktwits.com/symbol/MSFT' },
+    { id: 'tvChartLink', href: 'https://tradingview.com/chart/?symbol=MSFT' },
+    { id: 'tvIdeasLink', href: 'https://tradingview.com/symbols/MSFT/ideas/?sort=recent' }
+  ].map((link) => ({ ...link, target: '_blank', rel: ['noopener', 'noreferrer'] }))
+    .sort((left, right) => left.id.localeCompare(right.id));
+  if (JSON.stringify(actualResearchDestinations) !== JSON.stringify(expectedResearchDestinations)) {
+    throw new Error('Runtime ticker research destinations or safe new-tab attributes changed: ' +
+      JSON.stringify(actualResearchDestinations));
+  }
+
   // Exercise the real News dialog with a deterministic provider response.
   const marketInsights = page.locator('#marketInsightsPanel');
   await marketInsights.waitFor({ state: 'visible', timeout: 20_000 });
