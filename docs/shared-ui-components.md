@@ -8,6 +8,8 @@ These components standardize presentation across desks without introducing a sec
 - Provides the shared backdrop, dialog semantics, reduced-motion-aware transition, and close lifecycle for secondary workflow dialogs.
 - The backdrop respects safe areas and contains its own overscroll. Dialog content remains independently scrollable in each caller.
 - Callers provide a title and optional description through `ariaLabelledBy` / `ariaDescribedBy`. `useDialogFocus` remains the focus-entry, Escape, restoration, stacking and document scroll-lock owner; do not add another modal lifecycle or scroll-lock implementation.
+- Keep the first view focused on the decision or task: show a small set of primary values, and place secondary metrics, diagnostics, and stress tables in native `details` disclosures collapsed by default. Retain the complete data and its labels; progressive disclosure changes presentation, not the underlying values or calculations.
+- On phone-sized screens, prefer a contained, internally scrollable sheet for review dialogs rather than forcing every workflow to full-screen. Respect safe areas, retain a visible close action and at least 44px touch targets, and reserve full-screen layouts for content that genuinely needs the canvas.
 
 ## Cash Cushion derived view models
 
