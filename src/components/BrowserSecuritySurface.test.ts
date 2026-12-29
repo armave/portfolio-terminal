@@ -87,6 +87,24 @@ describe('browser security source boundaries', () => {
     const settingsExternalLinks = settings.match(/<a\b[^>]*href="[^"]+"/g) || [];
     expect(settingsExternalLinks.every(link => /href="#settings-[a-z-]+"/.test(link))).toBe(true);
   });
+  it('keeps runtime-generated research destinations covered by production browser journeys', () => {
+    const browserSmoke = readFileSync(join(SOURCE_ROOT, '..', 'scripts', 'browser-smoke.mjs'), 'utf8');
+    const operationsSmoke = readFileSync(join(SOURCE_ROOT, '..', 'scripts', 'browser-smoke-operations.mjs'), 'utf8');
+
+    expect(browserSmoke).toContain("page.locator('#tickerMarketTools .market-tools-external a.stock-external-link')");
+    expect(browserSmoke).toContain("https://finviz.com/stock?t=MSFT");
+    expect(browserSmoke).toContain("https://stocktwits.com/symbol/MSFT");
+    expect(browserSmoke).toContain("https://tradingview.com/chart/?symbol=MSFT");
+    expect(browserSmoke).toContain("https://tradingview.com/symbols/MSFT/ideas/?sort=recent");
+    expect(browserSmoke).toContain("JSON.stringify(actualResearchDestinations) !== JSON.stringify(expectedResearchDestinations)");
+
+    expect(operationsSmoke).toContain("? 'https://stocktwits.com/symbol/AAPL'");
+    expect(operationsSmoke).toContain("'javascript:alert(1)'");
+    expect(operationsSmoke).toContain("'Stocktwits hostile destination refresh'");
+    expect(operationsSmoke).toContain("page.locator('#marketInsightsPanel a')");
+    expect(operationsSmoke).toContain("stocktwitsLink.waitFor({ state: 'detached'");
+  });
+
   it('keeps every component JSX anchor inside an explicitly reviewed link boundary', () => {
     const componentRoot = join(SOURCE_ROOT, 'components');
     const anchorFiles = productionSourceFiles(componentRoot)

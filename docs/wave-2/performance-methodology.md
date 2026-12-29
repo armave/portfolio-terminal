@@ -119,7 +119,7 @@ External contributions and withdrawals are the only cash-flow types used to adju
 - `provisional`: inputs are usable but one or more observations/flows are provisional; the calculation remains labelled provisional and carries warnings.
 - `incomplete`: required inputs are incomplete; the calculation is unavailable.
 
-Mixed currencies are rejected. No current FX rate is substituted for historical FX. Historical FX pair/direction/source/time/freshness semantics belong to PT-07 and must be integrated before multi-currency consolidated returns or attribution are enabled.
+The reporting currency and all valuation observations remain USD-only; multi-currency consolidated portfolio valuation is not implemented. Dated foreign-currency external cashflows, trade security gross/net values, explicit non-USD fees, and income/cost inputs are normalized into USD only with a complete TradeNet `USD -> quote` (`BASE_TO_QUOTE`) rate effective on the exact UTC calendar date of the source event. Quote-currency amounts are divided by that rate. Trade cash and margin-debt deltas remain in the canonical USD account ledger and are not converted. Carried-forward, partial, unavailable, missing or conflicting rates make the affected report unavailable; no current spot rate, inverse pair, interpolation, estimate or zero is substituted. This adapter conversion occurs before the unchanged deterministic return kernels.
 
 The engine never interprets an absent/malformed value as zero. Callers must provide a valid observation or an explicit quality state.
 
@@ -139,7 +139,7 @@ Remaining boundaries:
 - MWR uses ACT/365 XIRR and is reported only when the dated investor cash-flow series has exactly one sign change/root.
 - Position attribution is available for the latest captured period when the transaction journal and valuation buckets reconcile. The engine does not infer missing cost basis or unobserved source movements.
 - The benchmark-comparison function remains a pure calculation; no production benchmark provider is connected to the report.
-- Historical FX conversion remains disabled. Mixed currencies are rejected, and no current FX rate is substituted for a historical valuation.
+- Consolidated non-USD valuation remains disabled. Dated foreign-currency flow, trade and income/cost inputs may be normalized to USD only through the exact-date, source-provenanced conversion contract above; no current FX rate is substituted.
 - The implementation and synthetic browser fixtures do not constitute live end-to-end verification of a production TradeNet account or a production investment-performance result. That operational acceptance remains separate from code/CI correctness.
 
 ## 10. Authenticated desktop/mobile performance baseline (#689)

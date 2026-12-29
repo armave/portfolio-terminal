@@ -1,7 +1,9 @@
-import { useMemo } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { usePortfolioSelector } from '../store/portfolioStore';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { buildPortfolioPerformanceReport } from '../domain/portfolioPerformanceIntegration';
+import { fetchTradeNetHistoricalFxRates } from '../services/tradeNetHistoricalFxProvider';
+import type { HistoricalFxRateBatch } from '../services/historicalFxRateContracts';
 import { PortfolioNetAssetsChart } from './PortfolioNetAssetsChart';
 import { getDateTimeFormatter, getNumberFormatter } from '../utils/intlFormatters';
 import { InfoTooltip } from './InfoTooltip';
@@ -125,7 +127,13 @@ const PERFORMANCE_RU_COPY: Record<string, string> = {
   "Margin debt": "Маржинальный долг",
   "Cash": "Денежные средства",
   "Cash holding": "Актив за денежные средства",
-  "TWR uses linked Modified Dietz, a flow-weighted approximation. MWR uses XIRR with ACT/365. Historical FX and benchmark comparison are not enabled. See Performance methodology in Settings.": "TWR использует связанный метод Modified Dietz — приближённый метод с весами денежных потоков. MWR использует XIRR с базой ACT/365. Историческая конвертация валют и сравнение с бенчмарком не включены. См. методологию доходности в настройках.",
+  "TWR uses linked Modified Dietz, a flow-weighted approximation. MWR uses XIRR with ACT/365. Historical FX converts verified foreign-currency flows into USD using exact same-date rates; valuation observations remain USD-only. Benchmark comparison is not enabled. See Performance methodology in Settings.": "TWR использует связанный метод Modified Dietz — приближённый метод с весами денежных потоков. MWR использует XIRR с базой ACT/365. Исторические курсы конвертируют подтверждённые валютные потоки в USD только по курсу за ту же дату; оценки портфеля остаются только в USD. Сравнение с бенчмарком не включено. См. методологию доходности в настройках.",
+  "Historical FX is required to convert foreign-currency cashflows and trade movements into USD.": "Для конвертации валютных денежных потоков и сделок в USD требуются исторические курсы.",
+  "Load missing historical FX rates": "Загрузить недостающие исторические курсы",
+  "Retry missing historical FX rates": "Повторить загрузку недостающих исторических курсов",
+  "Loading historical FX rates…": "Загрузка исторических курсов…",
+  "Historical FX date batches": "Пакетов дат исторических курсов",
+  "FX requests are paced to respect the shared four-requests-per-minute broker limit. Exact same-date results are retained in the shared archive.": "Запросы выполняются с учётом общего ограничения брокера — четыре запроса в минуту. Подтверждённые курсы за ту же дату сохраняются в общем архиве.",
   "The broker cashflow history contains a corrected or conflicting source record; performance is unavailable until the revision is reconciled.": "В истории денежных потоков брокера обнаружена исправленная или конфликтующая запись. До сверки этой версии расчёт доходности недоступен.",
   "A broker income/cost row ambiguously matches multiple manual Cash Activity postings; the summary is withheld until the records are reviewed.": "Операция дохода или расхода брокера неоднозначно сопоставляется с несколькими ручными записями движения средств. Сводка скрыта до проверки записей.",
   "A broker income/cost row conflicts with the category or event type of a matching manual Cash Activity posting.": "Категория или тип операции брокера противоречит соответствующей ручной записи движения средств.",
@@ -250,7 +258,71 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
       previous.cashflows === next.cashflows
   );
 
-  const report = useMemo(() => buildPortfolioPerformanceReport(history), [history]);
+  const [historicalFxBatches, setHistoricalFxBatches] = useState<HistoricalFxRateBatch[]>([]);
+  const [fxProgress, setFxProgress] = useState<{
+    active: boolean;
+    completed: number;
+    total: number;
+    error: string | null;
+  }>({ active: false, completed: 0, total: 0, error: null });
+  const fxAbortRef = useRef<AbortController | null>(null);
+  const report = useMemo(
+    () => buildPortfolioPerformanceReport(history, historicalFxBatches),
+    [history, historicalFxBatches]
+  );
+
+  useEffect(() => () => {
+    fxAbortRef.current?.abort();
+  }, []);
+
+  const loadMissingHistoricalFx = async () => {
+    const requests = report.historicalFxRequests || [];
+    if (requests.length === 0 || fxProgress.active) return;
+    fxAbortRef.current?.abort();
+    const controller = new AbortController();
+    fxAbortRef.current = controller;
+    setFxProgress({ active: true, completed: 0, total: requests.length, error: null });
+    let completed = 0;
+    let waitForProviderWindow = false;
+    try {
+      for (const request of requests) {
+        if (controller.signal.aborted) break;
+        if (waitForProviderWindow) {
+          await new Promise<void>(resolve => window.setTimeout(resolve, 15_500));
+        }
+        if (controller.signal.aborted) break;
+        const batch = await fetchTradeNetHistoricalFxRates(request, { signal: controller.signal });
+        setHistoricalFxBatches(current => {
+          const signature = batch.rates.map(rate => rate.quoteCurrency).sort().join(',');
+          return [
+            ...current.filter(existing =>
+              existing.baseCurrency !== batch.baseCurrency ||
+              existing.requestedDate !== batch.requestedDate ||
+              existing.rates.map(rate => rate.quoteCurrency).sort().join(',') !== signature
+            ),
+            batch
+          ];
+        });
+        completed += 1;
+        waitForProviderWindow = batch.cacheHit !== true;
+        setFxProgress({ active: true, completed, total: requests.length, error: null });
+      }
+      if (!controller.signal.aborted) {
+        setFxProgress({ active: false, completed, total: requests.length, error: null });
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setFxProgress({
+          active: false,
+          completed,
+          total: requests.length,
+          error: error instanceof Error ? error.message : 'Historical FX request failed.'
+        });
+      }
+    } finally {
+      if (fxAbortRef.current === controller) fxAbortRef.current = null;
+    }
+  };
   const statusLabel = report.status === 'available'
     ? 'Current'
     : report.status === 'provisional'
@@ -313,6 +385,24 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
           <p class="mt-3 text-[11px] leading-relaxed text-amber-200" data-testid="performance-readiness-blocker">
             {label(report.reason || 'More complete source data is required.')}
           </p>
+          {report.historicalFxRequests && report.historicalFxRequests.length > 0 && (
+            <div class="mt-3 rounded-lg border border-amber-900/50 bg-amber-950/15 p-3" data-testid="performance-historical-fx">
+              <p class="text-xs font-semibold text-slate-200">{label('Historical FX is required to convert foreign-currency cashflows and trade movements into USD.')}</p>
+              <p class="mt-1 text-[10px] text-slate-400">
+                {label('Historical FX date batches')}: {fxProgress.completed}/{fxProgress.total || report.historicalFxRequests.length}
+              </p>
+              <button
+                type="button"
+                class="mt-2 min-h-11 w-full rounded-lg border border-amber-700/70 bg-amber-950/30 px-3 py-2 text-xs font-semibold text-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={fxProgress.active}
+                onClick={() => { void loadMissingHistoricalFx(); }}
+              >
+                {label(fxProgress.active ? 'Loading historical FX rates…' : fxProgress.total > 0 ? 'Retry missing historical FX rates' : 'Load missing historical FX rates')}
+              </button>
+              {fxProgress.error && <p class="mt-2 text-[10px] text-rose-300" role="alert">{fxProgress.error}</p>}
+              <p class="mt-2 text-[10px] leading-4 text-slate-500">{label('FX requests are paced to respect the shared four-requests-per-minute broker limit. Exact same-date results are retained in the shared archive.')}</p>
+            </div>
+          )}
           <InfoDisclosure label={label('History readiness')} className="mt-2">
             <div data-testid="performance-history-readiness">
               <div class="grid grid-cols-1 gap-2 text-[11px] sm:grid-cols-3">
@@ -508,7 +598,7 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
       )}
 
       <InfoDisclosure label={label('Performance methodology')} className="mt-3">
-        <p>{label('TWR uses linked Modified Dietz, a flow-weighted approximation. MWR uses XIRR with ACT/365. Historical FX and benchmark comparison are not enabled. See Performance methodology in Settings.')}</p>
+        <p>{label('TWR uses linked Modified Dietz, a flow-weighted approximation. MWR uses XIRR with ACT/365. Historical FX converts verified foreign-currency flows into USD using exact same-date rates; valuation observations remain USD-only. Benchmark comparison is not enabled. See Performance methodology in Settings.')}</p>
       </InfoDisclosure>
     </section>
   );

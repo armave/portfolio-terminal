@@ -79,6 +79,36 @@ describe('portfolio performance source adapters', () => {
     }
   });
 
+  it('preserves the legacy mixed-currency rejection when no historical FX converter is supplied', () => {
+    const foreignBuy = event('trade.buy', {
+      ticker: 'ACME',
+      quantity: 1,
+      grossAmount: 100,
+      fees: 1,
+      cashDelta: -101,
+      marginDebtDelta: 0,
+      currency: 'EUR'
+    });
+    const tradeResult = mapAttributionItemFlows([foreignBuy], [], START, END, 'USD');
+    expect(isFailure(tradeResult)).toBe(true);
+    if (isFailure(tradeResult)) {
+      expect(tradeResult.reason).toContain('different or unknown currency');
+    }
+
+    const incomeResult = mapIncomeCostAdjustments([{
+      id: 'foreign-dividend',
+      date: new Date(MID).toISOString(),
+      type: 'Dividend',
+      amount: 1,
+      currency: 'EUR',
+      raw: { operation_type: 'Dividend' }
+    }], [], START, END, 'USD');
+    expect(isFailure(incomeResult)).toBe(true);
+    if (isFailure(incomeResult)) {
+      expect(incomeResult.reason).toContain('different/unknown currency');
+    }
+  });
+
   it('reconciles buy-side attribution movements without converting internal transfers into external flows', () => {
     const buy = event('trade.buy', {
       ticker: 'AAPL',
@@ -99,6 +129,37 @@ describe('portfolio performance source adapters', () => {
         { timestamp: MID, amount: -200, type: 'withdrawal', currency: 'USD', quality: 'current' }
       ]);
       expect(result.value.has('margin-debt')).toBe(false);
+    }
+  });
+
+  it('converts quote-currency trade values while preserving USD account cash and debt movements', () => {
+    const buy = event('trade.buy', {
+      ticker: 'ACME',
+      quantity: 1,
+      grossAmount: 92,
+      fees: 0.92,
+      currency: 'EUR',
+      feeCurrency: 'EUR',
+      cashDelta: -100.5,
+      marginDebtDelta: 0.5
+    });
+    const convert = (amount: number, sourceCurrency: string) =>
+      sourceCurrency === 'EUR' ? amount / 0.92 : sourceCurrency === 'USD' ? amount : null;
+    const result = mapAttributionItemFlows(
+      [buy], [], START, END, 'USD',
+      (amount, sourceCurrency) => convert(amount, sourceCurrency)
+    );
+    expect(isFailure(result)).toBe(false);
+    if (!isFailure(result)) {
+      expect(result.value.get('position:ACME')).toEqual([
+        { timestamp: MID, amount: 100, type: 'contribution', currency: 'USD', quality: 'current' }
+      ]);
+      expect(result.value.get('cash')).toEqual([
+        { timestamp: MID, amount: -99.5, type: 'withdrawal', currency: 'USD', quality: 'current' }
+      ]);
+      expect(result.value.get('margin-debt')).toEqual([
+        { timestamp: MID, amount: -0.5, type: 'withdrawal', currency: 'USD', quality: 'current' }
+      ]);
     }
   });
 

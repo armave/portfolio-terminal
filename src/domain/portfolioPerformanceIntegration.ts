@@ -20,6 +20,13 @@ import type {
 } from '../types/portfolio';
 import { getBrokerReportCutTimestamp, isBrokerNetAssetsObservation } from './brokerNetAssetsHistory';
 import {
+  collectPerformanceHistoricalFxRequests,
+  createPerformanceHistoricalFxConverter,
+  getMissingPerformanceHistoricalFxRequests,
+  type PerformanceHistoricalFxRequest
+} from './portfolioPerformanceIntegration/historicalFx';
+import type { HistoricalFxRateBatch } from '../services/historicalFxRateContracts';
+import {
   mapAttributionItemFlows,
   mapExternalCashFlows,
   mapIncomeCostAdjustments
@@ -59,6 +66,8 @@ export interface PortfolioPerformanceReport {
   incomeCosts?: PerformanceCalculation<PerformanceIncomeCostSummary>;
   latestAttribution?: PerformanceCalculation<PeriodAttribution>;
   warnings: string[];
+  /** Missing exact-date USD-to-quote FX batches required by this report. */
+  historicalFxRequests?: PerformanceHistoricalFxRequest[];
 }
 
 function resolveValuationSource(
@@ -104,7 +113,8 @@ function buildBrokerSourceCoverage(
 }
 
 export function buildPortfolioPerformanceReport(
-  state: Pick<PortfolioState, 'performanceValuations' | 'transactionEvents' | 'cashflows' | 'brokerNetAssetsHistory'>
+  state: Pick<PortfolioState, 'performanceValuations' | 'transactionEvents' | 'cashflows' | 'brokerNetAssetsHistory'>,
+  historicalFxBatches: readonly HistoricalFxRateBatch[] = []
 ): PortfolioPerformanceReport {
   const snapshots = (state.performanceValuations || [])
     .filter(isPortfolioPerformanceValuationSnapshot)
@@ -167,11 +177,33 @@ export function buildPortfolioPerformanceReport(
     }));
     const startAt = valuations[0].timestamp;
     const endAt = valuations[valuations.length - 1].timestamp;
+    const requiredFxRequests = collectPerformanceHistoricalFxRequests(
+      state.transactionEvents || [],
+      state.cashflows || [],
+      startAt,
+      endAt,
+      false
+    );
+    const missingFxRequests = getMissingPerformanceHistoricalFxRequests(requiredFxRequests, historicalFxBatches);
+    if (missingFxRequests.length > 0) {
+      return {
+        status: 'unavailable',
+        source: 'broker',
+        reason: 'Historical FX coverage is incomplete. Every foreign-currency flow requires a complete, source-provenanced rate effective on the exact UTC event date.',
+        observationCount: usableBrokerObservations.length,
+        historyReadiness,
+        sourceCoverage: buildBrokerSourceCoverage(brokerObservations, true, usableBrokerObservations),
+        warnings: [],
+        historicalFxRequests: missingFxRequests
+      };
+    }
+    const convertToUsd = createPerformanceHistoricalFxConverter(historicalFxBatches);
     const externalFlowResult = mapExternalCashFlows(
       state.transactionEvents || [],
       startAt,
       endAt,
-      currency
+      currency,
+      convertToUsd
     );
     if ('reason' in externalFlowResult) {
       return {
@@ -209,7 +241,8 @@ export function buildPortfolioPerformanceReport(
       state.transactionEvents || [],
       startAt,
       endAt,
-      currency
+      currency,
+      convertToUsd
     );
     const incomeCosts = 'reason' in incomeCostResult
       ? { status: 'unavailable' as const, reason: incomeCostResult.reason, warnings: [] }
@@ -301,6 +334,16 @@ export function buildPortfolioPerformanceReport(
   }
 
   const currency = usableSnapshots[0].currency;
+  if (currency !== 'USD') {
+    return {
+      status: 'unavailable',
+      source: usableSource,
+      reason: 'Portfolio performance reporting is currently USD-only; non-USD valuation observations are not converted.',
+      observationCount: usableSnapshots.length,
+      historyReadiness,
+      warnings: []
+    };
+  }
   if (usableSnapshots.some(snapshot => snapshot.currency !== currency)) {
     return {
       status: 'unavailable',
@@ -335,11 +378,33 @@ export function buildPortfolioPerformanceReport(
   }));
   const startAt = valuations[0].timestamp;
   const endAt = valuations[valuations.length - 1].timestamp;
+  const requiredFxRequests = collectPerformanceHistoricalFxRequests(
+    state.transactionEvents || [],
+    state.cashflows || [],
+    startAt,
+    endAt,
+    true
+  );
+  const missingFxRequests = getMissingPerformanceHistoricalFxRequests(requiredFxRequests, historicalFxBatches);
+  if (missingFxRequests.length > 0) {
+    return {
+      status: 'unavailable',
+      source: usableSource,
+      reason: 'Historical FX coverage is incomplete. Every foreign-currency flow requires a complete, source-provenanced rate effective on the exact UTC event date.',
+      observationCount: usableSnapshots.length,
+      historyReadiness,
+      sourceCoverage,
+      warnings: [],
+      historicalFxRequests: missingFxRequests
+    };
+  }
+  const convertToUsd = createPerformanceHistoricalFxConverter(historicalFxBatches);
   const externalFlowResult = mapExternalCashFlows(
     state.transactionEvents || [],
     startAt,
     endAt,
-    currency
+    currency,
+    convertToUsd
   );
   if ('reason' in externalFlowResult) {
     return {
@@ -375,7 +440,8 @@ export function buildPortfolioPerformanceReport(
     state.transactionEvents || [],
     startAt,
     endAt,
-    currency
+    currency,
+    convertToUsd
   );
   const incomeCosts = 'reason' in incomeCostResult
     ? { status: 'unavailable' as const, reason: incomeCostResult.reason, warnings: [] }
@@ -403,7 +469,8 @@ export function buildPortfolioPerformanceReport(
     periodFlows,
     latestStart.timestamp,
     latestEnd.timestamp,
-    currency
+    currency,
+    convertToUsd
   );
   const latestAttribution = 'reason' in attributionFlowResult
     ? { status: 'unavailable' as const, reason: attributionFlowResult.reason, warnings: [] }

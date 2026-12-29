@@ -36,6 +36,9 @@ export interface HistoricalFxRateBatch {
   rates: HistoricalFxRate[];
   quality: HistoricalFxQuality;
   issues: string[];
+  /** Client-only transport metadata; not part of the persisted provider payload. */
+  cacheHit?: boolean;
+  archived?: boolean;
 }
 
 type UnknownRecord = Record<string, unknown>;
