@@ -56,9 +56,10 @@ describe('portfolio state hydration and normalization', () => {
       createTransactionEvent: createPortfolioTransactionEvent
     });
 
-    expect(normalized.brokerNetAssetsHistory).toHaveLength(1_100);
-    expect(normalized.brokerNetAssetsHistory[0]).toEqual(history[0]);
-    expect(normalized.brokerNetAssetsHistory[1_099]).toEqual(history[1_099]);
+    const normalizedHistory = normalized.brokerNetAssetsHistory || [];
+    expect(normalizedHistory).toHaveLength(1_100);
+    expect(normalizedHistory[0]).toEqual(history[0]);
+    expect(normalizedHistory[1_099]).toEqual(history[1_099]);
   });
 
   it('migrates holdings-only legacy snapshots but keeps device navigation local', () => {
