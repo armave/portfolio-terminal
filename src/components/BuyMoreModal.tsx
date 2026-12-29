@@ -318,28 +318,52 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
 
         {position && <BrokerScenarioCapacityNotice />}
 
-        {position && <section class="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label={translateText('Current position', language)}>
-          {[
-            { label: 'Current shares', value: formatQuantity(currentShares, language) },
-            { label: 'Average entry', value: averageEntry === null ? '—' : formatUSD(averageEntry) },
-            { label: 'Market quote', value: marketQuote === null ? '—' : formatUSD(marketQuote) },
-            { label: 'Target price', value: targetPrice === null ? '—' : formatUSD(targetPrice) }
-          ].map(metric => <div key={metric.label} class="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2.5">
-            <div class="text-[10px] font-medium text-slate-500">{translateText(metric.label, language)}</div>
-            <div class="mt-1 truncate text-sm font-semibold text-slate-100 tabular-nums">{metric.value}</div>
-          </div>)}
+        {position && <section class="space-y-2" aria-label={translateText('Current position', language)}>
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              { label: 'Current shares', value: formatQuantity(currentShares, language) },
+              { label: 'Average entry', value: averageEntry === null ? '—' : formatUSD(averageEntry) }
+            ].map(metric => <div key={metric.label} class="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2.5">
+              <div class="text-[10px] font-medium text-slate-500">{translateText(metric.label, language)}</div>
+              <div class="mt-1 truncate text-sm font-semibold text-slate-100 tabular-nums">{metric.value}</div>
+            </div>)}
+          </div>
+          <details class="buy-more-secondary-metrics">
+            <summary>{translateText('Market quote', language)} · {translateText('Target price', language)}</summary>
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                { label: 'Market quote', value: marketQuote === null ? '—' : formatUSD(marketQuote) },
+                { label: 'Target price', value: targetPrice === null ? '—' : formatUSD(targetPrice) }
+              ].map(metric => <div key={metric.label} class="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2.5">
+                <div class="text-[10px] font-medium text-slate-500">{translateText(metric.label, language)}</div>
+                <div class="mt-1 truncate text-sm font-semibold text-slate-100 tabular-nums">{metric.value}</div>
+              </div>)}
+            </div>
+          </details>
         </section>}
 
-        {position && inputsValid && <section class="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label={translateText('After purchase', language)}>
-          {[
-            { label: 'Purchase value · excl fees', value: formatUSD(purchaseValue!) },
-            { label: 'Projected shares', value: formatQuantity(projectedShares!, language) },
-            { label: 'Projected average entry', value: projectedAverage === null ? '—' : formatUSD(projectedAverage) },
-            { label: 'Projection price', value: projectionPrice === null ? '—' : formatUSD(projectionPrice) }
-          ].map(metric => <div key={metric.label} class="min-w-0 rounded-lg border border-purple-900/60 bg-purple-950/20 px-3 py-2.5">
-            <div class="text-[10px] font-medium text-purple-200/70">{translateText(metric.label, language)}</div>
-            <div class="mt-1 truncate text-sm font-semibold text-purple-100 tabular-nums">{metric.value}</div>
-          </div>)}
+        {position && inputsValid && <section class="space-y-2" aria-label={translateText('After purchase', language)}>
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              { label: 'Projected shares', value: formatQuantity(projectedShares!, language) },
+              { label: 'Projected average entry', value: projectedAverage === null ? '—' : formatUSD(projectedAverage) }
+            ].map(metric => <div key={metric.label} class="min-w-0 rounded-lg border border-purple-900/60 bg-purple-950/20 px-3 py-2.5">
+              <div class="text-[10px] font-medium text-purple-200/70">{translateText(metric.label, language)}</div>
+              <div class="mt-1 truncate text-sm font-semibold text-purple-100 tabular-nums">{metric.value}</div>
+            </div>)}
+          </div>
+          <details class="buy-more-secondary-metrics">
+            <summary>{translateText('Purchase value · excl fees', language)} · {translateText('Projection price', language)}</summary>
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                { label: 'Purchase value · excl fees', value: formatUSD(purchaseValue!) },
+                { label: 'Projection price', value: projectionPrice === null ? '—' : formatUSD(projectionPrice) }
+              ].map(metric => <div key={metric.label} class="min-w-0 rounded-lg border border-purple-900/60 bg-purple-950/20 px-3 py-2.5">
+                <div class="text-[10px] font-medium text-purple-200/70">{translateText(metric.label, language)}</div>
+                <div class="mt-1 truncate text-sm font-semibold text-purple-100 tabular-nums">{metric.value}</div>
+              </div>)}
+            </div>
+          </details>
         </section>}
 
         {position && !inputsValid && <p role="status" class="rounded-lg border border-amber-900/60 bg-amber-950/20 px-3 py-2.5 text-xs text-amber-200">
