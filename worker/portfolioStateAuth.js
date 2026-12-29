@@ -193,7 +193,8 @@ export async function verifyPortfolioStateInternalRequest(options) {
   const timestamp = timestampHeader === null ? Number.NaN : Number(timestampHeader);
   if (!Number.isSafeInteger(timestamp) ||
       Math.abs(now - timestamp) > assertionTtlMs ||
-      !/^[a-f0-9]{32}$/i.test(nonce || "") ||
+      typeof nonce !== "string" ||
+      !/^[a-f0-9]{32}$/i.test(nonce) ||
       !supplied) return false;
 
   let valid = false;
@@ -215,10 +216,12 @@ export async function verifyPortfolioStateInternalRequest(options) {
       false,
       ["verify"]
     );
+    /** @type {ArrayBuffer} */
+    const signature = new Uint8Array(supplied).buffer;
     valid = await crypto.subtle.verify(
       "HMAC",
       key,
-      supplied,
+      signature,
       new TextEncoder().encode(canonical)
     );
   } catch {
