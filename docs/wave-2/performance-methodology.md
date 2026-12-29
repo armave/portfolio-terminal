@@ -139,7 +139,7 @@ Remaining boundaries:
 - MWR uses ACT/365 XIRR and is reported only when the dated investor cash-flow series has exactly one sign change/root.
 - Position attribution is available for the latest captured period when the transaction journal and valuation buckets reconcile. The engine does not infer missing cost basis or unobserved source movements.
 - The benchmark-comparison function remains a pure calculation; no production benchmark provider is connected to the report.
-- Historical FX conversion remains disabled. Mixed currencies are rejected, and no current FX rate is substituted for a historical valuation.
+- Consolidated non-USD valuation remains disabled. Dated foreign-currency flow, trade and income/cost inputs may be normalized to USD only through the exact-date, source-provenanced conversion contract above; no current FX rate is substituted.
 - The implementation and synthetic browser fixtures do not constitute live end-to-end verification of a production TradeNet account or a production investment-performance result. That operational acceptance remains separate from code/CI correctness.
 
 ## 10. Authenticated desktop/mobile performance baseline (#689)
