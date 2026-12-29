@@ -2601,6 +2601,38 @@ try {
   await page.locator('#settingsBtn').click();
   await page.locator('#settingsDesk').waitFor({ state: 'visible', timeout: 20_000 });
   await assertVisibleControlsHaveNames(page, 'administrator Settings desk');
+  const recoveryDisclosure = page.locator('#settings-recovery-section details.settings-backup-disclosure');
+  if (await recoveryDisclosure.count() > 0) {
+    if (!(await recoveryDisclosure.evaluate((element) => element.open))) {
+      await recoveryDisclosure.locator(':scope > summary').click();
+      await page.waitForFunction(() => {
+        const disclosure = document.querySelector('#settings-recovery-section details.settings-backup-disclosure');
+        return disclosure instanceof HTMLDetailsElement && disclosure.open;
+      }, null, { timeout: 5_000 });
+    }
+
+    const originalViewport = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const backupActionLayout = await page.locator('#settings-recovery-section .settings-backup-actions')
+      .evaluate((element) => {
+        const buttons = Array.from(element.children).filter((child) => child instanceof HTMLButtonElement);
+        const bounds = buttons.map((button) => {
+          const rect = button.getBoundingClientRect();
+          return { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
+        });
+        return { count: buttons.length, bounds };
+      });
+    const [firstButton, secondButton] = backupActionLayout.bounds;
+    if (backupActionLayout.count !== 2 || !firstButton || !secondButton ||
+        Math.abs(firstButton.top - secondButton.top) > 1 ||
+        Math.abs(firstButton.height - secondButton.height) > 1 ||
+        Math.abs(firstButton.width - secondButton.width) > 1) {
+      throw new Error('Mobile Export and Import controls must be equal-width, equal-height buttons on one row: ' +
+        JSON.stringify(backupActionLayout));
+    }
+    await page.setViewportSize(originalViewport);
+  }
+
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export portfolio backup as JSON' }).click();
   const download = await downloadPromise;
