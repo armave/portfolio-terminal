@@ -3,7 +3,6 @@ import { isTradingDay } from './tradingCalendar';
 import { getDateTimeFormatter } from '../utils/intlFormatters';
 
 const DAY_MS = 86_400_000;
-const MAX_BROKER_NET_ASSETS_OBSERVATIONS = 1095;
 
 function isValidBrokerReportDate(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -75,7 +74,7 @@ function candidateDate(value: BrokerNetAssetsHistoryStartDateCandidate): string 
 /**
  * Resolve the backfill start from portfolio inception, valuation captures,
  * broker execution/cashflow dates and the selected chart period. The actual
- * report-date list is bounded to 1,095 trading days.
+ * report-date list covers the full valid inception-to-end range; retrieval is batched by the caller.
  */
 export function resolveBrokerNetAssetsHistoryStartDate(
   portfolioStartDate: string | undefined,
@@ -129,8 +128,7 @@ export function mergeBrokerNetAssetsHistory(
     byDate.set(incoming.reportDate, incoming);
   }
   return [...byDate.values()]
-    .sort((left, right) => left.reportDate.localeCompare(right.reportDate))
-    .slice(-MAX_BROKER_NET_ASSETS_OBSERVATIONS);
+    .sort((left, right) => left.reportDate.localeCompare(right.reportDate));
 }
 
 function dateOnlyAt(timestamp: number, timeZone: string): string {
@@ -167,7 +165,6 @@ export function listBrokerReportBusinessDates(startDate: string, endDate: string
   for (let timestamp = endAt; timestamp >= startAt; timestamp -= DAY_MS) {
     if (isTradingDay(new Date(timestamp + 12 * 60 * 60 * 1000))) {
       dates.push(new Date(timestamp).toISOString().slice(0, 10));
-      if (dates.length >= MAX_BROKER_NET_ASSETS_OBSERVATIONS) break;
     }
   }
   return dates.reverse();

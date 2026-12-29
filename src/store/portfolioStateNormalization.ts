@@ -220,7 +220,7 @@ export function normalizePortfolioState(raw:PortfolioState,options:PortfolioStat
         ? raw.marketHistoryCorrections
         : [],
       brokerNetAssetsHistory: Array.isArray(raw.brokerNetAssetsHistory)
-        ? raw.brokerNetAssetsHistory.filter(isBrokerNetAssetsObservation).slice(-1095)
+        ? raw.brokerNetAssetsHistory.filter(isBrokerNetAssetsObservation)
         : [],
       performanceValuations: Array.isArray(raw.performanceValuations)
         ? raw.performanceValuations.filter(isPerformanceValuationSnapshot).slice(-1095)

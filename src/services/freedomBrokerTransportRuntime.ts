@@ -440,8 +440,7 @@ export function createFreedomBrokerTransportRuntime(
     }
     return response.observations
       .filter(isBrokerNetAssetsObservation)
-      .sort((left, right) => left.reportDate.localeCompare(right.reportDate))
-      .slice(-1_095);
+      .sort((left, right) => left.reportDate.localeCompare(right.reportDate));
   };
 
   const fetchFreedomTradeNetTrades = (
