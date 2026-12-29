@@ -22,6 +22,8 @@ function makeArtifact({ html, js, css, manifest } = {}) {
     "const bundlerHelp='https://rolldown.rs/guide/errors';",
     "const pwaHelp='https://bit.ly/CRA-PWA';",
     "const svgNamespace='http://www.w3.org/2000/svg';",
+    "const xlinkNamespace='http://www.w3.org/1999/xlink/';",
+    "const xhtmlNamespace='http://www.w3.org/1999/xhtml?version=1';",
     "const template=" + backtick + "https://stocktwits.com/symbol/${symbol}" + backtick + ";",
     "new WebSocket('wss://trading-proxy.armenavetisyan-sa.workers.dev');",
     'URL.createObjectURL(new Blob());',
