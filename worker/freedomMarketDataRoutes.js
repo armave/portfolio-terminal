@@ -97,6 +97,7 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                     logServerDiagnostic("error", "historical_fx_archive_read_failed");
                     return jsonError("Historical FX archive is temporarily unavailable.", 503, corsHeaders);
                 }
+                /** @type {{ status?: string, value?: unknown } | null} */
                 let archived = null;
                 try {
                     archived = await archiveReadResponse.json();
@@ -143,6 +144,7 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                                 body: JSON.stringify({ mode: "archive-store", key: cacheKey, value: prepared.value })
                             }
                         ));
+                        /** @type {{ ok?: boolean } | null} */
                         let archiveResult = null;
                         try {
                             archiveResult = await archiveResponse.json();
@@ -225,12 +227,13 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                                     body: JSON.stringify({ mode: "archive-store", key: cacheKey, value: data })
                                 }
                             ));
+                            /** @type {{ ok?: boolean } | null} */
                             let archiveResult = null;
-                        try {
-                            archiveResult = await archiveResponse.json();
-                        } catch {
-                            archiveResult = null;
-                        }
+                            try {
+                                archiveResult = await archiveResponse.json();
+                            } catch {
+                                archiveResult = null;
+                            }
                             archiveStored = archiveResponse.ok && archiveResult?.ok === true;
                             if (!archiveStored) logServerDiagnostic("warn", "historical_fx_archive_store_failed");
                         } catch {
