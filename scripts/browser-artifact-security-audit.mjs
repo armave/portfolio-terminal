@@ -345,7 +345,7 @@ function isStandardXmlNamespaceUrl(value) {
     return url.protocol === 'http:' &&
       url.hostname.toLowerCase() === 'www.w3.org' &&
       url.port === '' &&
-      ['/2000/svg', '/1999/xhtml', '/1999/xlink'].includes(namespacePath);
+      ['/2000/svg', '/1999/xhtml', '/1999/xlink', '/1998/math/mathml'].includes(namespacePath);
   } catch {
     return false;
   }
