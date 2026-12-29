@@ -3,6 +3,7 @@ import { useRef } from 'preact/hooks';
 import { useDialogFocus } from '../ui/dialogFocus';
 import { ModalFrame } from './ModalFrame';
 import { InfoDisclosure } from './InfoDisclosure';
+import { InfoTooltip } from './InfoTooltip';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { translateMarginText } from './marginCopy';
 import type { AppLanguage } from '../services/i18n';
@@ -128,6 +129,7 @@ export function MarginRiskOverviewModal({
 
   return createPortal(
     <ModalFrame
+      mobileMotion="sheet"
       backdropClassName="margin-risk-overview-backdrop"
       dialogClassName="margin-risk-overview-dialog"
       dialogRef={dialogRef}
@@ -153,7 +155,12 @@ export function MarginRiskOverviewModal({
 
         <div class="margin-risk-overview-content">
           {scope === 'allocated-ticker' && (
-            <p class="margin-risk-overview-warning">{translateText('Single-ticker figures allocate account-level cash and debt by invested-cost weight. They are estimates, not broker-reported per-position margin.', language)}</p>
+            <div class="margin-risk-overview-warning flex items-center gap-2">
+              <span>{translateMarginText('ALLOCATED POSITION RISK', language)}</span>
+              <InfoTooltip label={translateText('Margin risk overview', language)}>
+                {translateText('Single-ticker figures allocate account-level cash and debt by invested-cost weight. They are estimates, not broker-reported per-position margin.', language)}
+              </InfoTooltip>
+            </div>
           )}
           <div class="margin-risk-overview-grid">
             <OverviewItem label={translateMarginText(isAllocatedTicker ? 'Allocated equity' : 'Account equity', language)} value={equityText} />
@@ -235,7 +242,9 @@ export function MarginRiskOverviewModal({
             </div>
           )}
           <p class="margin-risk-overview-note">
-            {translateText('Estimates use configured broker thresholds and are not live broker risk indicators.', language)}
+            <InfoTooltip label={translateText('Data quality', language)}>
+              {translateText('Estimates use configured broker thresholds and are not live broker risk indicators.', language)}
+            </InfoTooltip>
           </p>
         </div>
       </ModalFrame>,
