@@ -76,6 +76,7 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
   let failNextConflictPull = false;
   let historyRevision = 0;
   let newsRequestCount = 0;
+  let stocktwitsRequestCount = 0;
   let nextCloudStateReadGate = null;
   let nextLogoutResponseGate = null;
   let tenantDirectoryRevision = 0;
@@ -810,7 +811,11 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
         return;
       }
       if (action === 'stocktwits') {
-        await json(route, 200, { messages: [] }, {}, call);
+        stocktwitsRequestCount += 1;
+        const streamUrl = stocktwitsRequestCount === 1
+          ? 'https://stocktwits.com/symbol/AAPL'
+          : 'javascript:alert(1)';
+        await json(route, 200, { messages: [], streamUrl }, {}, call);
         return;
       }
       if (action === 'freedom-market-depth-stream-ticket') {
@@ -1799,8 +1804,34 @@ try {
   if (worker.findCalls('GET', '/').filter((call) => call.action === 'news').length !== newsCallsBeforeDeepData) {
     throw new Error('Switching to Fundamentals unexpectedly retriggered company News.');
   }
+  const stocktwitsCalls = () => worker.findCalls('GET', '/').filter((call) => call.action === 'stocktwits');
+  const stocktwitsCallsBeforeOptIn = stocktwitsCalls().length;
   await page.getByRole('button', { name: 'Refresh Stocktwits messages' }).click();
-  await waitForCondition(() => worker.findCalls('GET', '/').some((call) => call.action === 'stocktwits'), 'Stocktwits opt-in request');
+  await waitForCondition(() => stocktwitsCalls().length === stocktwitsCallsBeforeOptIn + 1 &&
+    stocktwitsCalls().at(-1)?.responseStatus === 200, 'Stocktwits opt-in request');
+  const stocktwitsLink = page.locator('#marketInsightsPanel a').filter({ hasText: 'Open Stocktwits' });
+  await stocktwitsLink.waitFor({ state: 'visible', timeout: 10_000 });
+  const safeStocktwitsLink = await stocktwitsLink.evaluate((anchor) => ({
+    href: anchor.getAttribute('href'),
+    target: anchor.getAttribute('target'),
+    rel: (anchor.getAttribute('rel') || '').split(/\s+/).filter(Boolean).sort()
+  }));
+  if (safeStocktwitsLink.href !== 'https://stocktwits.com/symbol/AAPL' ||
+      safeStocktwitsLink.target !== '_blank' ||
+      JSON.stringify(safeStocktwitsLink.rel) !== JSON.stringify(['noopener', 'noreferrer'])) {
+    throw new Error('A safe runtime Stocktwits destination lost URL validation or noopener/noreferrer attributes.');
+  }
+
+  // Manual refresh bypasses the provider cache; a hostile updated stream URL must disappear.
+  const pageUrlBeforeHostileStreamRefresh = page.url();
+  const stocktwitsCallsBeforeHostileRefresh = stocktwitsCalls().length;
+  await page.getByRole('button', { name: 'Refresh Stocktwits messages' }).click();
+  await waitForCondition(() => stocktwitsCalls().length === stocktwitsCallsBeforeHostileRefresh + 1 &&
+    stocktwitsCalls().at(-1)?.responseStatus === 200, 'Stocktwits hostile destination refresh');
+  await stocktwitsLink.waitFor({ state: 'detached', timeout: 10_000 });
+  if (await stocktwitsLink.count() !== 0 || page.url() !== pageUrlBeforeHostileStreamRefresh) {
+    throw new Error('A hostile runtime Stocktwits destination remained navigable or changed the page URL.');
+  }
 
   const visibleSettingsDesk = () => page.locator('#settingsDesk').filter({ visible: true }).first();
   const tradesNavigationButton = page.locator('[data-nav-kind="trades"]');
