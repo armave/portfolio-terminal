@@ -166,7 +166,7 @@ function checkStaticUrl(raw, context, allowlist, violations, originUsage) {
     return;
   }
   if (!['https:', 'wss:'].includes(url.protocol)) {
-    violations.push(context.file + ': unsupported external URL scheme in ' + context.attribute + '.');
+    violations.push(`${context.file}: unsupported external URL scheme ${url.protocol} for origin ${url.origin} in ${context.attribute}.`);
     return;
   }
   const entry = allowlist.origins.get(url.origin);
