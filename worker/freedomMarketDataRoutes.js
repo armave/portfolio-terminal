@@ -104,7 +104,7 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                 } catch {
                     archived = null;
                 }
-                if (!archiveReadResponse.ok || !archived || !["archived", "miss"].includes(archived.status)) {
+                if (!archiveReadResponse.ok || !archived || typeof archived.status !== "string" || !["archived", "miss"].includes(archived.status)) {
                     return jsonError("Historical FX archive is temporarily unavailable.", 503, corsHeaders);
                 }
                 if (archived.status === "archived" && archived.value) {
