@@ -97,7 +97,12 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                     logServerDiagnostic("error", "historical_fx_archive_read_failed");
                     return jsonError("Historical FX archive is temporarily unavailable.", 503, corsHeaders);
                 }
-                const archived = await archiveReadResponse.json().catch(() => null);
+                let archived = null;
+                try {
+                    archived = await archiveReadResponse.json();
+                } catch {
+                    archived = null;
+                }
                 if (!archiveReadResponse.ok || !archived || !["archived", "miss"].includes(archived.status)) {
                     return jsonError("Historical FX archive is temporarily unavailable.", 503, corsHeaders);
                 }
@@ -138,7 +143,12 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                                 body: JSON.stringify({ mode: "archive-store", key: cacheKey, value: prepared.value })
                             }
                         ));
-                        const archiveResult = await archiveResponse.json().catch(() => null);
+                        let archiveResult = null;
+                        try {
+                            archiveResult = await archiveResponse.json();
+                        } catch {
+                            archiveResult = null;
+                        }
                         archiveStored = archiveResponse.ok && archiveResult?.ok === true;
                     } catch {
                         logServerDiagnostic("warn", "historical_fx_archive_promotion_failed");
@@ -215,7 +225,12 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                                     body: JSON.stringify({ mode: "archive-store", key: cacheKey, value: data })
                                 }
                             ));
-                            const archiveResult = await archiveResponse.json().catch(() => null);
+                            let archiveResult = null;
+                        try {
+                            archiveResult = await archiveResponse.json();
+                        } catch {
+                            archiveResult = null;
+                        }
                             archiveStored = archiveResponse.ok && archiveResult?.ok === true;
                             if (!archiveStored) logServerDiagnostic("warn", "historical_fx_archive_store_failed");
                         } catch {
