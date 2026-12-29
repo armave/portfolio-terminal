@@ -338,7 +338,7 @@ function* javascriptStringLiterals(contents) {
 }
 
 function scanJavaScript(file, contents, allowlist, violations, originUsage, sinkUsage) {
-  const absoluteUrl = /\b(?:https?|wss?):\/\/[a-z0-9.-]+(?::\d+)?/gi;
+  const absoluteUrl = /\b(?:https?|wss?):\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s"'<>]*)?/gi;
   for (const literal of javascriptStringLiterals(contents)) {
     for (const match of literal.matchAll(absoluteUrl)) {
       const value = match[0];
