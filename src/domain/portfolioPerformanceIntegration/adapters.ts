@@ -92,6 +92,9 @@ export function mapExternalCashFlows(
     if (!flowCurrency) {
       return { reason: 'An external cash flow uses an unknown currency; performance is unavailable.', warnings: [] };
     }
+    if (flowCurrency !== currency && !convertAmount) {
+      return { reason: 'An external cash flow uses a different or unknown currency; historical FX conversion is not enabled.', warnings: [] };
+    }
     const reportingAmount = flowCurrency === currency
       ? amount
       : convertAmount?.(amount, flowCurrency, event.effectiveAt);

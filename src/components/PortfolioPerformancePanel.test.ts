@@ -44,7 +44,7 @@ describe('Portfolio Performance panel integration', () => {
   it('passes the selected broker Net Assets history into the performance report builder', () => {
     const source = readFileSync(new URL('./PortfolioPerformancePanel.tsx', import.meta.url), 'utf8');
     expect(source).toContain('brokerNetAssetsHistory: state.brokerNetAssetsHistory || []');
-    expect(source).toContain('buildPortfolioPerformanceReport(history)');
+    expect(source).toContain('buildPortfolioPerformanceReport(history, historicalFxBatches)');
   });
 
   it('keeps account-wide performance history visible on every admin Margin desk only', () => {

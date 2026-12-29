@@ -132,7 +132,7 @@ const PERFORMANCE_RU_COPY: Record<string, string> = {
   "Load missing historical FX rates": "Загрузить недостающие исторические курсы",
   "Retry missing historical FX rates": "Повторить загрузку недостающих исторических курсов",
   "Loading historical FX rates…": "Загрузка исторических курсов…",
-  "Historical FX date batches loaded": "Загружено пакетов исторических курсов",
+  "Historical FX date batches": "Пакетов дат исторических курсов",
   "FX requests are paced to respect the shared four-requests-per-minute broker limit. Exact same-date results are retained in the shared archive.": "Запросы выполняются с учётом общего ограничения брокера — четыре запроса в минуту. Подтверждённые курсы за ту же дату сохраняются в общем архиве.",
   "The broker cashflow history contains a corrected or conflicting source record; performance is unavailable until the revision is reconciled.": "В истории денежных потоков брокера обнаружена исправленная или конфликтующая запись. До сверки этой версии расчёт доходности недоступен.",
   "A broker income/cost row ambiguously matches multiple manual Cash Activity postings; the summary is withheld until the records are reviewed.": "Операция дохода или расхода брокера неоднозначно сопоставляется с несколькими ручными записями движения средств. Сводка скрыта до проверки записей.",
@@ -389,7 +389,7 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
             <div class="mt-3 rounded-lg border border-amber-900/50 bg-amber-950/15 p-3" data-testid="performance-historical-fx">
               <p class="text-xs font-semibold text-slate-200">{label('Historical FX is required to convert foreign-currency cashflows and trade movements into USD.')}</p>
               <p class="mt-1 text-[10px] text-slate-400">
-                {report.historicalFxRequests.length} {label('Historical FX date batches loaded')}: {fxProgress.completed}/{fxProgress.total}
+                {label('Historical FX date batches')}: {fxProgress.completed}/{fxProgress.total || report.historicalFxRequests.length}
               </p>
               <button
                 type="button"
