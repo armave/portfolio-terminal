@@ -81,11 +81,11 @@ export function loadBrowserArtifactAllowlist(input = DEFAULT_ALLOWLIST) {
   }
   const dynamicSinks = new Map();
   for (const entry of data.dynamicSinks) {
-    if (!entry || typeof entry.kind !== 'string' || typeof entry.reason !== 'string' ||
-        !entry.reason.trim() || !DYNAMIC_SINKS.some(([kind]) => kind === entry.kind) ||
-        dynamicSinks.has(entry.kind)) {
-      fail('Every approved dynamic browser sink must use a known category and a non-empty review reason.');
+    if (!entry || typeof entry.kind !== 'string' || typeof entry.reason !== 'string' || !entry.reason.trim()) {
+      fail('Every approved dynamic browser sink must include a category and a non-empty review reason.');
     }
+    if (!DYNAMIC_SINKS.some(([kind]) => kind === entry.kind)) fail('Unknown dynamic sink kind: ' + entry.kind);
+    if (dynamicSinks.has(entry.kind)) fail('Duplicate dynamic sink allowlist entry: ' + entry.kind);
     dynamicSinks.set(entry.kind, entry.reason.trim());
   }
   return { applicationBasePath: APP_PATH, origins, dynamicSinks };
