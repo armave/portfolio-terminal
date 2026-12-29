@@ -276,8 +276,14 @@ function scanHtml(file, html, allowlist, violations, originUsage) {
     if (tag === 'meta' && attrs.has('content')) {
       const key = (attrs.get('property') || attrs.get('name') || '').toLowerCase();
       if (['og:url', 'og:image', 'og:image:url', 'twitter:image'].includes(key)) {
-        checkStaticUrl(attrs.get('content'), { file, attribute: 'meta-content', kind: key === 'og:url' ? 'navigation' : 'image',
-          requiredUse: 'navigation', baseUrl }, allowlist, violations, originUsage);
+        const navigation = key === 'og:url';
+        checkStaticUrl(attrs.get('content'), {
+          file,
+          attribute: 'meta-content',
+          kind: navigation ? 'navigation' : 'image',
+          requiredUse: navigation ? 'navigation' : 'resource',
+          baseUrl
+        }, allowlist, violations, originUsage);
       }
     }
   }
@@ -345,6 +351,7 @@ function isStandardXmlNamespaceUrl(value) {
     return url.protocol === 'http:' &&
       url.hostname.toLowerCase() === 'www.w3.org' &&
       url.port === '' &&
+      !url.username && !url.password && !url.search && !url.hash &&
       ['/2000/svg', '/1999/xhtml', '/1999/xlink', '/1998/math/mathml'].includes(namespacePath);
   } catch {
     return false;
