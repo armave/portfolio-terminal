@@ -166,6 +166,7 @@ function checkStaticUrl(raw, context, allowlist, violations, originUsage) {
     return;
   }
   if (!['https:', 'wss:'].includes(url.protocol)) {
+    const namespacePath = url.hostname.toLowerCase() === 'www.w3.org' ? ' (path ' + url.pathname + ')' : '';
     violations.push(`${context.file}: unsupported external URL scheme ${url.protocol} for origin ${url.origin}${namespacePath} in ${context.attribute}.`);
     return;
   }
