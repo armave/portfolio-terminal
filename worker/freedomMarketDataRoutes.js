@@ -199,7 +199,7 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                             rate.freshness === "same-date" &&
                             rate.carriedForward === false &&
                             rate.effectiveDate === data.requestedDate &&
-                            Number.isFinite(rate.rate) && rate.rate > 0 &&
+                            typeof rate.rate === "number" && Number.isFinite(rate.rate) && rate.rate > 0 &&
                             rate.sources.length > 0 &&
                             rate.sourceTitles.length === rate.sources.length &&
                             rate.sourceTitles.every(title => typeof title === "string" && title.trim().length > 0)
