@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "applicationBasePath": "/portfolio-terminal/",
+  "origins": [
+    {
+      "origin": "https://trading-proxy.armenavetisyan-sa.workers.dev",
+      "uses": ["connect", "preconnect", "javascript-literal"],
+      "reason": "Authenticated browser API transport and its existing HTML preconnect."
+    },
+    {
+      "origin": "wss://trading-proxy.armenavetisyan-sa.workers.dev",
+      "uses": ["connect", "javascript-literal"],
+      "reason": "Authenticated browser quote/account streams use one-use Worker tickets."
+    },
+    {
+      "origin": "https://finnhub.io",
+      "uses": ["connect", "javascript-literal"],
+      "reason": "Existing direct Finnhub insights endpoint, also present in connect-src."
+    },
+    {
+      "origin": "https://finviz.com",
+      "uses": ["navigation", "javascript-literal"],
+      "reason": "User-clicked Finviz symbol research link; not an active resource or API origin."
+    },
+    {
+      "origin": "https://stocktwits.com",
+      "uses": ["navigation", "javascript-literal"],
+      "reason": "User-clicked Stocktwits symbol/community research link; not an active resource or API origin."
+    },
+    {
+      "origin": "https://tradingview.com",
+      "uses": ["navigation", "javascript-literal"],
+      "reason": "User-clicked TradingView chart/ideas links; not an active resource or API origin."
+    },
+    {
+      "origin": "https://www.nasdaqtrader.com",
+      "uses": ["source-reference", "javascript-literal"],
+      "reason": "Static Nasdaq Trader source attribution for instrument-alias reference data."
+    }
+  ],
+  "dynamicSinks": [
+    { "kind": "websocket-constructor", "reason": "Authenticated browser streams use one-use tickets and CSP connect-src restricts the destination." },
+    { "kind": "object-url-create", "reason": "Local portfolio-backup export creates a temporary blob URL for download." },
+    { "kind": "anchor-href-assignment", "reason": "Backup export assigns its temporary local blob URL to a download anchor." },
+    { "kind": "document-create-anchor", "reason": "Backup export creates a temporary anchor for a user-triggered download." },
+    { "kind": "location-replace", "reason": "PWA profile repair reloads only the current same-origin application URL." },
+    { "kind": "history-state-mutation", "reason": "PWA shortcut intent is removed from the current URL without changing origin or path." }
+  ]
+}
