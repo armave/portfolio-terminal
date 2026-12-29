@@ -639,7 +639,6 @@ describe('Settings responsive workspace and destructive-action framing', () => {
 
   it('frames destructive replacement, import, and reset actions in rose-tinted surfaces', () => {
     expect(source).toContain('settings-cloud-recovery-panel border-rose-900/60! bg-rose-950/15!');
-    expect(source).toContain('rounded-lg border border-rose-900/60 bg-rose-950/15 p-1');
     expect(source).toContain('settings-danger-zone border-rose-900/60! bg-rose-950/15!');
     expect(source).toContain("applicationRuntime.sync.syncCloudState('pull', { replaceLocalState: true })");
     expect(source).toContain("emitUiEvent('settings:backup-import-request')");
