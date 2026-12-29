@@ -76,7 +76,9 @@ export function resolvePortfolioSessionLifetime(sessionValue, role, isPreview, n
     return null;
   }
 
+  /** @type {number} */
   let issuedAt;
+  /** @type {number} */
   let expiresAt;
   if (isPreview) {
     if (role !== "guest") return null;
@@ -117,13 +119,14 @@ export function resolvePortfolioSessionLifetime(sessionValue, role, isPreview, n
  * @param {number} [now]
  * @returns {Promise<boolean>}
  */
-export async function consumePortfolioStateInternalNonce(storage, storageKey, nonce, expiresAt, maxEntries, now = Date.now()) {
+export async function consumePortfolioStateInternalNonce(storage, storageKey, nonce, expiresAt, maxEntries, now) {
   if (typeof nonce !== "string" || !nonce ||
       !Number.isSafeInteger(expiresAt) || expiresAt <= 0 ||
       !Number.isSafeInteger(maxEntries) || maxEntries < 1 ||
-      !Number.isFinite(now)) return false;
+      (now !== undefined && !Number.isFinite(now))) return false;
 
   return storage.transaction(async (transaction) => {
+    const currentTime = now === undefined ? Date.now() : now;
     const stored = await transaction.get(storageKey);
     if (stored !== undefined && (!Array.isArray(stored) || stored.length > maxEntries)) return false;
 
@@ -134,7 +137,7 @@ export async function consumePortfolioStateInternalNonce(storage, storageKey, no
       if (!isRecord(entry) || typeof entry.nonce !== "string" ||
           !isFiniteTimestamp(entry.expiresAt) ||
           !Number.isSafeInteger(entry.expiresAt) || entry.expiresAt <= 0) return false;
-      if (entry.expiresAt > now) active.push({ nonce: entry.nonce, expiresAt: entry.expiresAt });
+      if (entry.expiresAt > currentTime) active.push({ nonce: entry.nonce, expiresAt: entry.expiresAt });
     }
 
     if (active.some((entry) => entry.nonce === nonce) || active.length >= maxEntries) return false;
