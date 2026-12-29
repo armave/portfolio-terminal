@@ -24,7 +24,6 @@ function makeArtifact({ html, js, css, manifest } = {}) {
     "const svgNamespace='http://www.w3.org/2000/svg';",
     "const xlinkNamespace='http://www.w3.org/1999/xlink/';",
     "const xhtmlNamespace='http://www.w3.org/1999/xhtml';",
-    "const invalidNamespaceQuery='http://www.w3.org/1999/xhtml?version=1';",
     "const mathmlNamespace='http://www.w3.org/1998/Math/MathML';",
     "const template=" + backtick + "https://stocktwits.com/symbol/${symbol}" + backtick + ";",
     "new WebSocket('wss://trading-proxy.armenavetisyan-sa.workers.dev');",
