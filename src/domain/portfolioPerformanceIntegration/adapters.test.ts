@@ -132,6 +132,37 @@ describe('portfolio performance source adapters', () => {
     }
   });
 
+  it('converts quote-currency trade values while preserving USD account cash and debt movements', () => {
+    const buy = event('trade.buy', {
+      ticker: 'ACME',
+      quantity: 1,
+      grossAmount: 92,
+      fees: 0.92,
+      currency: 'EUR',
+      feeCurrency: 'EUR',
+      cashDelta: -100.5,
+      marginDebtDelta: 0.5
+    });
+    const convert = (amount: number, sourceCurrency: string) =>
+      sourceCurrency === 'EUR' ? amount / 0.92 : sourceCurrency === 'USD' ? amount : null;
+    const result = mapAttributionItemFlows(
+      [buy], [], START, END, 'USD',
+      (amount, sourceCurrency) => convert(amount, sourceCurrency)
+    );
+    expect(isFailure(result)).toBe(false);
+    if (!isFailure(result)) {
+      expect(result.value.get('position:ACME')).toEqual([
+        { timestamp: MID, amount: 100, type: 'contribution', currency: 'USD', quality: 'current' }
+      ]);
+      expect(result.value.get('cash')).toEqual([
+        { timestamp: MID, amount: -99.5, type: 'withdrawal', currency: 'USD', quality: 'current' }
+      ]);
+      expect(result.value.get('margin-debt')).toEqual([
+        { timestamp: MID, amount: -0.5, type: 'withdrawal', currency: 'USD', quality: 'current' }
+      ]);
+    }
+  });
+
   it('marks legacy trade currency metadata provisional and rejects unreconciled signed movements', () => {
     const legacyBuy = event('trade.buy', {
       ticker: 'AAPL',

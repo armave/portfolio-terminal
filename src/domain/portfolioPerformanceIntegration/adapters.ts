@@ -207,10 +207,10 @@ export function mapAttributionItemFlows(
       return sourceCurrency === currency ? value : convertAmount?.(value, sourceCurrency, event.effectiveAt) ?? null;
     };
     const gross = convertTradeAmount(finiteNumber(event.grossAmount), eventCurrency);
-    const cashDelta = convertTradeAmount(finiteNumber(event.cashDelta), eventCurrency);
-    const debtDelta = event.marginDebtDelta === undefined
-      ? 0
-      : convertTradeAmount(finiteNumber(event.marginDebtDelta), eventCurrency);
+    // cashDelta and marginDebtDelta are signed movements in the canonical USD
+    // account ledger. They are not denominated in the instrument quote currency.
+    const cashDelta = finiteNumber(event.cashDelta);
+    const debtDelta = event.marginDebtDelta === undefined ? 0 : finiteNumber(event.marginDebtDelta);
     const fees = event.fees === undefined
       ? 0
       : convertTradeAmount(finiteNumber(event.fees), feeCurrency);
