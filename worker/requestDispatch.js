@@ -164,7 +164,6 @@ async function resolveWorkerAccount(request, env, corsHeaders, dependencies) {
     const gatewayAdmin = (!env.PORTFOLIO_STATE_DO && isBootstrapCredential) || legacyBootstrapAccess;
     const accountRole = principal?.accountRole || (gatewayAdmin ? "admin" : null);
     const accountId = principal?.accountId || (gatewayAdmin ? "legacy-admin" : "");
-    if (!gatewayAdmin && !accountRole) return jsonError("Unauthorized gateway access.", 401, corsHeaders);
     if (!accountRole) return jsonError("Unauthorized gateway access.", 401, corsHeaders);
     return { accountRole, accountId, gatewayAdmin };
 }
