@@ -302,7 +302,7 @@ function* javascriptStringLiterals(contents) {
       index = Math.min(contents.length, index + 2);
       continue;
     }
-    if (current !== "'" && current !== '"' && current !== '\`') {
+    if (current !== "'" && current !== '"' && current !== String.fromCharCode(96)) {
       index += 1;
       continue;
     }
