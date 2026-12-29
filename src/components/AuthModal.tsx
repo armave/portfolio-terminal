@@ -3,6 +3,7 @@ import { bootstrapAdmin, getAuthStatus, loginAccount } from "../services/api";
 import { useState, useEffect, useRef } from "preact/hooks";
 import { getGatewaySecret } from "../services/storage";
 import { useDialogFocus } from "../ui/dialogFocus";
+import { InfoTooltip } from './InfoTooltip';
 import { getAppLanguage, translateText } from "../services/i18n";
 
 export interface AuthModalProps {
@@ -81,14 +82,16 @@ export function AuthModal({ isOpen, onSaveSecret }: AuthModalProps) {
   return (
     <div ref={dialogRef} class="auth-card auth-dialog-surface border-card" role="dialog" aria-modal="true" aria-labelledby="authModalTitle" aria-busy={submitting} tabIndex={-1}>
       <div class="space-y-1">
-        <h2 id="authModalTitle" class="text-sm font-bold text-emerald-400 tracking-wider uppercase">
-          {setupRequired ? translateText('Create administrator account', getAppLanguage()) : translateText('Portfolio Navigator sign in', getAppLanguage())}
-        </h2>
-        <p class="text-xs text-slate-400">
-          {setupRequired
-            ? translateText('Initial setup is one-time. Use the Worker Gateway Secret to create the first admin account.', getAppLanguage())
-            : translateText('Sign in with the account created by an administrator.', getAppLanguage())}
-        </p>
+        <div class="flex min-w-0 items-center gap-1">
+          <h2 id="authModalTitle" class="min-w-0 text-sm font-bold text-emerald-400 tracking-wider uppercase">
+            {setupRequired ? translateText('Create administrator account', getAppLanguage()) : translateText('Portfolio Navigator sign in', getAppLanguage())}
+          </h2>
+          <InfoTooltip label={setupRequired ? translateText('Create administrator account', getAppLanguage()) : translateText('Portfolio Navigator sign in', getAppLanguage())}>
+            {setupRequired
+              ? translateText('Initial setup is one-time. Use the Worker Gateway Secret to create the first admin account.', getAppLanguage())
+              : translateText('Sign in with the account created by an administrator.', getAppLanguage())}
+          </InfoTooltip>
+        </div>
       </div>
       {statusLoading ? <p class="auth-feedback auth-feedback--status text-xs text-slate-400" role="status">{translateText('Checking account setup…', getAppLanguage())}</p> : (
         <form onSubmit={handleSubmit} class="auth-form flex flex-col gap-2 pt-2">
