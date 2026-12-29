@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "applicationBasePath": "/portfolio-terminal/",
+  "origins": [
+    {
+      "origin": "https://bit.ly",
+      "uses": [
+        "source-reference",
+        "javascript-literal"
+      ],
+      "reason": "The generated PWA service-worker informational message includes the CRA-PWA documentation link; it is not an API, resource, or preconnect."
+    },
+    {
+      "origin": "https://finnhub.io",
+      "uses": [
+        "connect",
+        "javascript-literal"
+      ],
+      "reason": "Existing direct Finnhub insights endpoint, also present in connect-src."
+    },
+    {
+      "origin": "https://finviz.com",
+      "uses": [
+        "navigation",
+        "javascript-literal"
+      ],
+      "reason": "User-clicked Finviz symbol research link; not an active resource or API origin."
+    },
+    {
+      "origin": "https://rolldown.rs",
+      "uses": [
+        "source-reference",
+        "javascript-literal"
+      ],
+      "reason": "Bundled Rolldown runtime diagnostic/help strings include documentation references; this is not an application API, resource, or preconnect."
+    },
+    {
+      "origin": "https://stocktwits.com",
+      "uses": [
+        "navigation",
+        "javascript-literal"
+      ],
+      "reason": "User-clicked Stocktwits symbol/community research link; not an active resource or API origin."
+    },
+    {
+      "origin": "https://trading-proxy.armenavetisyan-sa.workers.dev",
+      "uses": [
+        "connect",
+        "preconnect",
+        "javascript-literal"
+      ],
+      "reason": "Authenticated browser API transport and its existing HTML preconnect."
+    },
+    {
+      "origin": "https://tradingview.com",
+      "uses": [
+        "navigation",
+        "javascript-literal"
+      ],
+      "reason": "User-clicked TradingView chart/ideas links; not an active resource or API origin."
+    },
+    {
+      "origin": "https://www.nasdaqtrader.com",
+      "uses": [
+        "source-reference",
+        "javascript-literal"
+      ],
+      "reason": "Static Nasdaq Trader source attribution for instrument-alias reference data."
+    },
+    {
+      "origin": "wss://trading-proxy.armenavetisyan-sa.workers.dev",
+      "uses": [
+        "connect",
+        "javascript-literal"
+      ],
+      "reason": "Authenticated browser quote/account streams use one-use Worker tickets."
+    }
+  ],
+  "dynamicSinks": [
+    {
+      "kind": "websocket-constructor",
+      "reason": "Authenticated browser streams use one-use tickets and CSP connect-src restricts the destination."
+    },
+    {
+      "kind": "object-url-create",
+      "reason": "Local portfolio-backup export creates a temporary blob URL for download."
+    },
+    {
+      "kind": "anchor-href-assignment",
+      "reason": "Backup export assigns its temporary local blob URL to a download anchor."
+    },
+    {
+      "kind": "document-create-anchor",
+      "reason": "Backup export creates a temporary anchor for a user-triggered download."
+    },
+    {
+      "kind": "location-replace",
+      "reason": "PWA profile repair reloads only the current same-origin application URL."
+    },
+    {
+      "kind": "history-state-mutation",
+      "reason": "PWA shortcut intent is removed from the current URL without changing origin or path."
+    },
+    {
+      "kind": "service-worker-register",
+      "reason": "Vite PWA registration enables the existing same-origin application service worker at the fixed application scope."
+    }
+  ]
+}

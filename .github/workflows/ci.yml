@@ -257,6 +257,10 @@ jobs:
         id: build
         run: node scripts/build.js
 
+      - name: Audit generated browser security surface
+        id: browser_security_audit
+        run: node scripts/browser-artifact-security-audit.mjs
+
       - name: Write immutable build provenance into the artifact
         env:
           BUILD_COMMIT: ${{ github.sha }}
@@ -290,6 +294,7 @@ jobs:
         if: always()
         env:
           BUILD_RESULT: ${{ steps.build.outcome || 'not-run' }}
+          BROWSER_SECURITY_AUDIT_RESULT: ${{ steps.browser_security_audit.outcome || 'not-run' }}
         run: |
           {
             echo "## Production build evidence"
@@ -298,6 +303,7 @@ jobs:
             echo "|---|---|"
             echo "| Tested checkout SHA | $(git rev-parse HEAD) |"
             echo "| Production build | $BUILD_RESULT |"
+            echo "| Generated browser security audit | $BROWSER_SECURITY_AUDIT_RESULT |"
             echo "| Workflow run | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -313,6 +319,7 @@ jobs:
               {"name":"Node.js setup","outcome":"${{ steps.setup_node.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Dependency installation (npm ci)","outcome":"${{ steps.install_dependencies.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Production build","outcome":"${{ steps.build.outcome || 'not-run' }}","category":"build"},
+              {"name":"Generated browser security audit","outcome":"${{ steps.browser_security_audit.outcome || 'not-run' }}","category":"security"},
               {"name":"Production artifact upload","outcome":"${{ steps.upload_build.outcome || 'not-run' }}","category":"infrastructure"}
             ]
           failure-artifacts: >-
