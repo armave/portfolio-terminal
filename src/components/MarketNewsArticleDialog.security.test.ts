@@ -33,8 +33,11 @@ describe('company news article untrusted text boundary', () => {
     expect(bodyElementStart).toBeGreaterThan(articleRegionStart);
     expect(bodyExpressionStart).toBeGreaterThan(bodyElementStart);
     expect(bodyElementEnd).toBeGreaterThan(bodyExpressionStart);
-    expect(dialogSource.slice(bodyExpressionStart, bodyElementEnd))
-      .toContain("{article.summary || article.description || article.content || translateText('A summary is not available from the news provider. Open the original article for the full story.', getAppLanguage())}");
+    const bodyExpression = dialogSource.slice(bodyExpressionStart, bodyElementEnd);
+    expect(bodyExpression).toContain('{article.summary || article.description || article.content');
+    expect(bodyExpression).toContain('? article.summary || article.description || article.content');
+    expect(bodyExpression).toContain('<InfoDisclosure label={translateText(\'Company news\', getAppLanguage())}>');
+    expect(bodyExpression).toContain("<p>{translateText('A summary is not available from the news provider. Open the original article for the full story.', getAppLanguage())}</p>");
   });
 
   it('does not introduce raw HTML insertion APIs in the article dialog', () => {

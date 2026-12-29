@@ -172,7 +172,7 @@ describe('Stage 10 accessibility wiring', () => {
     expect(exit).toContain('<ModalFrame');
     expect(exit).toContain('closeRef={closeRef}');
     expect(exit).not.toContain('scheduleDialogClose');
-    expect(frame).toContain('MODAL_TRANSITION_MS = 200');
+    expect(frame).toContain('MODAL_TRANSITION_MS = 240');
     expect(frame).toContain('view.requestAnimationFrame');
     expect(frame).toContain('window.setTimeout');
     expect(frame).toContain('prefers-reduced-motion: reduce');

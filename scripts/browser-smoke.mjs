@@ -2696,9 +2696,15 @@ try {
   await page.evaluate(() => new Promise((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
   ));
-  // Confirm the shared authentication dialog traps keyboard focus at its boundaries.
+  // The intro tooltip is an intentional keyboard stop before the name field.
+  // Verify that it participates in normal tab order and that both modal boundaries wrap.
+  const authIntroTooltip = page.locator('.auth-card [data-info-tooltip] > button').first();
   await page.locator('#authUserName').focus();
   await page.waitForFunction(() => document.activeElement?.id === 'authUserName', null, { timeout: 2_000 });
+  await page.keyboard.press('Shift+Tab');
+  if (!(await authIntroTooltip.evaluate((element) => element === document.activeElement))) {
+    throw new Error('Shift+Tab did not move from the first field to the preceding authentication help control.');
+  }
   await page.keyboard.press('Shift+Tab');
   const reverseTabFocus = await page.evaluate(() => {
     const active = document.activeElement;
@@ -2716,11 +2722,11 @@ try {
     };
   });
   if (reverseTabFocus.type !== 'submit') {
-    throw new Error('Shift+Tab did not wrap to the auth submit control: ' + JSON.stringify(reverseTabFocus));
+    throw new Error('Shift+Tab did not wrap from the first auth control to the submit control: ' + JSON.stringify(reverseTabFocus));
   }
   await page.keyboard.press('Tab');
-  if (await page.evaluate(() => document.activeElement?.id) !== 'authUserName') {
-    throw new Error('Tab did not wrap to the first authentication field.');
+  if (!(await authIntroTooltip.evaluate((element) => element === document.activeElement))) {
+    throw new Error('Tab did not wrap to the first authentication dialog control.');
   }
 
   await submitAuth(page, { name: 'Unknown User', password: 'invalid-smoke-password' });

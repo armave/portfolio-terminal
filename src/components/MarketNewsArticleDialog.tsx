@@ -5,6 +5,7 @@ import { getAppLanguage, translateText } from '../services/i18n';
 import { formatNewsRelativeTime, getSafeNewsArticleUrl } from '../features/quotes/marketInsightsContent';
 import { useDialogFocus } from '../ui/dialogFocus';
 import { ModalFrame } from './ModalFrame';
+import { InfoDisclosure } from './InfoDisclosure';
 
 interface MarketNewsArticleDialogProps {
   article: MarketNewsItem | null;
@@ -72,7 +73,11 @@ export function MarketNewsArticleDialog({
         tabIndex={0}
       >
         <div class="whitespace-pre-wrap break-words leading-relaxed text-slate-300">
-          {article.summary || article.description || article.content || translateText('A summary is not available from the news provider. Open the original article for the full story.', getAppLanguage())}
+          {article.summary || article.description || article.content
+            ? article.summary || article.description || article.content
+            : <InfoDisclosure label={translateText('Company news', getAppLanguage())}>
+                <p>{translateText('A summary is not available from the news provider. Open the original article for the full story.', getAppLanguage())}</p>
+              </InfoDisclosure>}
         </div>
         {safeArticleUrl && (
           <a

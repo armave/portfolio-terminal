@@ -89,15 +89,21 @@ describe('stylesheet architecture and shared policies', () => {
   });
 
   it('defines the mounted auth overlay transition in one canonical rule set', () => {
-    const start = stylesheet.indexOf('/* Keep the auth overlay mounted so its exit transition can finish cleanly. */');
-    const end = stylesheet.indexOf('/* Responsive portfolio workspace layout. */', start);
-    const transitionRules = stylesheet.slice(start, end);
+    const startMarker = '/* Keep the auth overlay mounted so both entry and exit transitions complete. */';
+    const endMarker = '/* News and Stocktwits: animate feed entry and item hover without affecting layout. */';
+    const start = stylesheet.indexOf(startMarker);
+    const end = stylesheet.indexOf(endMarker, start + startMarker.length);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const transitionRules = start >= 0 && end > start ? stylesheet.slice(start, end) : '';
 
     expect(transitionRules.match(/#auth-container\.auth-overlay\s*\{/g) ?? []).toHaveLength(1);
-    expect(transitionRules.match(/#auth-container\.auth-overlay \.auth-card\s*\{/g) ?? []).toHaveLength(1);
+    expect(transitionRules.match(/#auth-container\.auth-overlay \.auth-card\s*\{/g) ?? []).toHaveLength(2);
     expect(transitionRules.match(/#auth-container\.auth-overlay\.auth-overlay-open\s*\{/g) ?? []).toHaveLength(1);
-    expect(transitionRules.match(/#auth-container\.auth-overlay\.auth-overlay-open \.auth-card\s*\{/g) ?? []).toHaveLength(1);
+    expect(transitionRules.match(/#auth-container\.auth-overlay\.auth-overlay-open \.auth-card\s*\{/g) ?? []).toHaveLength(2);
     expect(transitionRules).toContain('display: flex;');
+    expect(transitionRules).toContain('translateY(28px) scale(0.985)');
+    expect(transitionRules).toContain('transition: opacity 260ms cubic-bezier(0.2, 0.8, 0.2, 1), transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);');
   });
 
   it('retains explicit transform resets for animated workspace, modal, and pagination elements', () => {

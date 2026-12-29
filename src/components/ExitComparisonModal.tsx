@@ -430,7 +430,7 @@ export function ExitComparisonModal({ initialTicker, storageKey, onClose }: Exit
                 {tickers.map((symbol) => <option key={symbol} value={symbol}>{symbol}</option>)}
               </select>
               <p class="mt-1 text-[10px] text-slate-500">{positionSummary}</p>
-              {referenceInfo && <p class="mt-1 max-w-xl text-[10px] leading-relaxed text-slate-400">{referenceInfo}</p>}
+              {referenceInfo && <div class="mt-1"><InfoTooltip label={translateText('Expected exit price', language)}>{referenceInfo}</InfoTooltip></div>}
             </div>
             <div class="exit-comparison-toolbar-actions flex w-full flex-wrap justify-end gap-2 sm:w-auto">
               <button type="button" onClick={swapPeriods} class="min-h-[44px] rounded-lg border border-slate-700 px-3 text-[11px] font-semibold text-slate-300 hover:border-cyan-700 hover:bg-cyan-950/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">{translateText('Swap periods', language)}</button>
@@ -453,9 +453,11 @@ export function ExitComparisonModal({ initialTicker, storageKey, onClose }: Exit
               <div>
                 <div class="flex items-center gap-1">
                   <h3 class="text-sm font-bold text-white">{translateText('Comparison results', language)}</h3>
-                  <InfoTooltip label={translateText('Comparison results', language)}>{translateText('Best period is selected by the highest net P&L after modeled fees and financing.', language)}</InfoTooltip>
+                  <InfoTooltip label={translateText('Comparison results', language)}>
+                    <p>{translateText('Best period is selected by the highest net P&L after modeled fees and financing.', language)}</p>
+                    <p class="mt-1">{translateText('All open shares · estimated after fees and financing', language)}</p>
+                  </InfoTooltip>
                 </div>
-                <p class="mt-0.5 text-[10px] text-slate-500">{translateText('All open shares · estimated after fees and financing', language)}</p>
               </div>
               {netDifference !== null && <div class="text-right">
                 <span class="block text-[10px] uppercase tracking-wider text-slate-500">{translateText('Period B vs. Period A · net P&L', language)}</span>
@@ -531,12 +533,17 @@ export function ExitComparisonModal({ initialTicker, storageKey, onClose }: Exit
           </section>
 
           <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
-            <p>{translateText('Inputs and latest results are saved automatically in this browser for this account.', language)}</p>
+            <InfoTooltip label={translateText('Last saved', language)}>
+              {translateText('Inputs and latest results are saved automatically in this browser for this account.', language)}
+            </InfoTooltip>
             {lastSavedAt !== null && <p>{translateText('Last saved', language)} · {formatSavedTime(lastSavedAt, language)}</p>}
           </div>
           <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-800 pt-2 text-[10px] text-slate-400">
-            <span class="flex items-center gap-1 font-semibold">{translateText('Estimate only · no broker order is submitted', language)}
-              <InfoTooltip label={translateText('Estimate assumptions', language)}>{translateText('The model uses your saved shares, cost basis, commission settings, account balance and estimated margin interest. Future prices are assumptions; nothing is changed and no broker order is submitted.', language)}</InfoTooltip>
+            <span class="flex items-center gap-1 font-semibold">
+              <InfoTooltip label={translateText('Estimate assumptions', language)}>
+                <p>{translateText('Estimate only · no broker order is submitted', language)}.</p>
+                <p class="mt-1">{translateText('The model uses your saved shares, cost basis, commission settings, account balance and estimated margin interest. Future prices are assumptions; nothing is changed and no broker order is submitted.', language)}</p>
+              </InfoTooltip>
             </span>
             <span class="flex items-center gap-1">{translateText('Projected cash/debt balance', language)}
               <InfoTooltip label={translateText('Projected cash/debt balance', language)}>{translateText('This is not portfolio equity; negative values represent remaining margin debt.', language)}</InfoTooltip>

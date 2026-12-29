@@ -378,9 +378,12 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
         {displayState === 'waiting' && !loading && !error && <p role="status" class="mb-3 rounded-lg border border-cyan-900/50 bg-cyan-950/20 px-3 py-3 text-xs text-cyan-200">{depthText('The live stream is connected. Waiting for the first TradeNet depth update…')}</p>}
 
         {liveSnapshot && summary && <>
-          {hasShallowBook && <p role="note" class="mb-3 rounded-lg border border-amber-800/60 bg-amber-950/20 px-3 py-3 text-xs text-amber-200">
-            {depthText('TradeNet returned only one bid price and one ask price in this snapshot. This view combines orders at identical prices and displays every distinct price level received. Contact Freedom Broker to check whether deeper market-data access is available for this symbol.')}
-          </p>}
+          {hasShallowBook && <div role="note" class="mb-3 flex items-center gap-2 rounded-lg border border-amber-800/60 bg-amber-950/20 px-3 py-2 text-xs text-amber-200">
+            <span>{depthText('TradeNet returned only one bid price and one ask price in this snapshot.')}</span>
+            <InfoTooltip label={depthText('Market Depth')}>
+              {depthText('This view combines orders at identical prices and displays every distinct price level received. Contact Freedom Broker to check whether deeper market-data access is available for this symbol.')}
+            </InfoTooltip>
+          </div>}
           <div class="mb-3 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
             <span>{liveSnapshot.symbol} · {depthText('Last depth update')} {new Date(liveSnapshot.updatedAt).toLocaleTimeString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US')} · {depthText('TradeNet feed level')}: {liveSnapshot.providerFeedLevel}</span>
             <span>
