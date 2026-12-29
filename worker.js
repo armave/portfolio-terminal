@@ -418,7 +418,7 @@ async function ensureBrokerStreamCooldownMigrated(env, corsHeaders) {
             return jsonError("TradeNet cooldown migration is temporarily unavailable.", 503, corsHeaders);
         }
         return null;
-    } catch (error) {
+    } catch {
         logServerDiagnostic("error", "tradenet_cooldown_migration_failed");
         return jsonError("TradeNet cooldown migration is temporarily unavailable.", 503, corsHeaders);
     }
@@ -769,7 +769,7 @@ async function handleWorkerRequest(request, env) {
             handleYahooDeepResearchRoute: (symbol, corsHeaders) =>
                 handleYahooDeepResearchRoute(symbol, corsHeaders, marketDataDependencies)
         });
-    } catch (error) {
+    } catch {
         logServerDiagnostic("error", "worker_request_failed");
         return jsonError("The request could not be completed. Please try again.", 500, authorization.corsHeaders);
     }
@@ -809,7 +809,7 @@ async function runScheduledBrokerNetAssetsCapture(env, scheduledTime) {
                 throw new Error("Broker Net Assets observation could not be persisted.");
             }
             results.push({ reportDate, saved: savePayload.saved === true });
-        } catch (error) {
+        } catch {
             logServerDiagnostic("error", "broker_net_assets_cron_partial_failure");
             break;
         }
@@ -838,7 +838,7 @@ const worker = {
                     saved: result.saved,
                     alreadyPresent: result.alreadyPresent
                 }));
-            } catch (error) {
+            } catch {
                 logServerDiagnostic("error", "broker_net_assets_cron_failed");
             }
         })());
@@ -846,7 +846,7 @@ const worker = {
     async fetch(request, env) {
         try {
             return applyWorkerSecurityHeaders(await handleWorkerRequest(request, env), request);
-        } catch (error) {
+        } catch {
             logServerDiagnostic("error", "worker_request_failed");
             let corsHeaders = {};
             try {
