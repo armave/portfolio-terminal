@@ -25,6 +25,20 @@ describe('financial readability styles', () => {
     expect(readabilityStyles).toContain('.margin-risk-stress-table');
   });
 
+  it('keeps the Margin Risk overview contained and progressive on phones', () => {
+    expect(stylesheet).toContain('.margin-risk-overview-disclosure > summary');
+    expect(stylesheet).toContain('min-height: 44px;');
+    const mobileStart = stylesheet.indexOf('@media (max-width: 639px) {\n  .margin-risk-overview-backdrop');
+    expect(mobileStart).toBeGreaterThanOrEqual(0);
+    const mobileStyles = stylesheet.slice(mobileStart);
+    expect(mobileStyles).toContain('align-items: flex-end;');
+    const dialogStart = mobileStyles.indexOf('.margin-risk-overview-dialog {');
+    const dialogEnd = mobileStyles.indexOf('}', dialogStart);
+    const mobileDialog = mobileStyles.slice(dialogStart, dialogEnd);
+    expect(mobileDialog).toContain('height: min(86dvh, 46rem);');
+    expect(mobileDialog).not.toContain('height: 100dvh;');
+  });
+
   it('retains a deliberate compact scale on phone-sized screens', () => {
     expect(readabilityStyles).toMatch(/@media\s*\(max-width:\s*767px\)[\s\S]*?\.portfolio-micro-row \.portfolio-metric-value\s*\{[^}]*font-size:\s*0\.8125rem/s);
     expect(readabilityStyles).toMatch(/\.portfolio-micro-market-primary \.portfolio-metric-value\s*\{[^}]*font-size:\s*0\.9375rem/s);

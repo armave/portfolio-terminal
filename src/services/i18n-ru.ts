@@ -650,6 +650,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'Stocktwits messages': 'Сообщения Stocktwits',
   'Close news article': 'Закрыть новость',
   'Gemini · Margin Intelligence': 'Gemini · Аналитика маржи',
+  'Margin Intelligence': 'Аналитика маржи',
   'Sources cited': 'Цитируемые источники',
   'Evidence': 'Доказательства',
   'Sources': 'Источники',
