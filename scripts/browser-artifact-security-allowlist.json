@@ -3,21 +3,12 @@
   "applicationBasePath": "/portfolio-terminal/",
   "origins": [
     {
-      "origin": "https://trading-proxy.armenavetisyan-sa.workers.dev",
+      "origin": "https://bit.ly",
       "uses": [
-        "connect",
-        "preconnect",
+        "source-reference",
         "javascript-literal"
       ],
-      "reason": "Authenticated browser API transport and its existing HTML preconnect."
-    },
-    {
-      "origin": "wss://trading-proxy.armenavetisyan-sa.workers.dev",
-      "uses": [
-        "connect",
-        "javascript-literal"
-      ],
-      "reason": "Authenticated browser quote/account streams use one-use Worker tickets."
+      "reason": "The generated PWA service-worker informational message includes the CRA-PWA documentation link; it is not an API, resource, or preconnect."
     },
     {
       "origin": "https://finnhub.io",
@@ -36,12 +27,29 @@
       "reason": "User-clicked Finviz symbol research link; not an active resource or API origin."
     },
     {
+      "origin": "https://rolldown.rs",
+      "uses": [
+        "source-reference",
+        "javascript-literal"
+      ],
+      "reason": "Bundled Rolldown runtime diagnostic/help strings include documentation references; this is not an application API, resource, or preconnect."
+    },
+    {
       "origin": "https://stocktwits.com",
       "uses": [
         "navigation",
         "javascript-literal"
       ],
       "reason": "User-clicked Stocktwits symbol/community research link; not an active resource or API origin."
+    },
+    {
+      "origin": "https://trading-proxy.armenavetisyan-sa.workers.dev",
+      "uses": [
+        "connect",
+        "preconnect",
+        "javascript-literal"
+      ],
+      "reason": "Authenticated browser API transport and its existing HTML preconnect."
     },
     {
       "origin": "https://tradingview.com",
@@ -58,6 +66,14 @@
         "javascript-literal"
       ],
       "reason": "Static Nasdaq Trader source attribution for instrument-alias reference data."
+    },
+    {
+      "origin": "wss://trading-proxy.armenavetisyan-sa.workers.dev",
+      "uses": [
+        "connect",
+        "javascript-literal"
+      ],
+      "reason": "Authenticated browser quote/account streams use one-use Worker tickets."
     }
   ],
   "dynamicSinks": [
