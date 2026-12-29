@@ -1,5 +1,11 @@
 // PortfolioStateDO owns the v1 account and cloud-state contract; keep this path in deploy-worker.yml.
 import { logServerDiagnostic } from "./safeServerDiagnostics.js";
+import {
+  consumePortfolioStateInternalNonce,
+  decodePortfolioStateAssertion,
+  isPortfolioSessionIndexCurrent,
+  resolvePortfolioSessionLifetime
+} from "./worker/portfolioStateAuth.js";
 import { createTenantKeyRecord, isTenantKeyRecordValid, isTenantKmsConfigured } from "./tenant-key-service.js";
 import {
   isTenantDirectoryRecord,
@@ -82,6 +88,12 @@ const AUTH_GUEST_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const AUTH_ADMIN_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const AUTH_ADMIN_PREVIEW_SESSION_TTL_MS = 30 * 60 * 1000;
 const AUTH_LEGACY_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const AUTH_SESSION_TTL_POLICY = {
+  adminSessionTtlMs: AUTH_ADMIN_SESSION_TTL_MS,
+  guestSessionTtlMs: AUTH_GUEST_SESSION_TTL_MS,
+  adminPreviewSessionTtlMs: AUTH_ADMIN_PREVIEW_SESSION_TTL_MS,
+  legacyGuestSessionTtlMs: AUTH_LEGACY_SESSION_TTL_MS
+};
 const AUTH_SESSION_MAX_PER_USER = 5;
 const AUTH_SESSION_CLEANUP_BATCH_SIZE = 100;
 const AUTH_SESSION_CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
@@ -115,15 +127,6 @@ function authJson(body, status = 200) {
 function normalizeAccountName(value) {
   return typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
 }
-function decodePortfolioStateAssertion(value) {
-  if (typeof value !== "string" || !/^[a-f0-9]{64}$/i.test(value)) return null;
-  const bytes = new Uint8Array(32);
-  for (let index = 0; index < bytes.length; index += 1) {
-    bytes[index] = Number.parseInt(value.slice(index * 2, index * 2 + 2), 16);
-  }
-  return bytes;
-}
-
 export class PortfolioStateDO {
   /**
    * @param {DurableObjectState} ctx
@@ -208,23 +211,13 @@ export class PortfolioStateDO {
   }
 
   async consumePortfolioStateInternalNonce(nonce, expiresAt) {
-    return this.ctx.storage.transaction(async (transaction) => {
-      const stored = await transaction.get(PORTFOLIO_STATE_INTERNAL_ASSERTION_NONCES_KEY);
-      if (stored !== undefined &&
-          (!Array.isArray(stored) || stored.length > PORTFOLIO_STATE_INTERNAL_ASSERTION_MAX_NONCES)) return false;
-      const now = Date.now();
-      const active = [];
-      for (const entry of stored || []) {
-        if (!entry || typeof entry.nonce !== "string" ||
-            !Number.isSafeInteger(entry.expiresAt) || entry.expiresAt <= 0) return false;
-        if (entry.expiresAt > now) active.push(entry);
-      }
-      if (active.some((entry) => entry.nonce === nonce) ||
-          active.length >= PORTFOLIO_STATE_INTERNAL_ASSERTION_MAX_NONCES) return false;
-      active.push({ nonce, expiresAt });
-      await transaction.put(PORTFOLIO_STATE_INTERNAL_ASSERTION_NONCES_KEY, active);
-      return true;
-    });
+    return consumePortfolioStateInternalNonce(
+      this.ctx.storage,
+      PORTFOLIO_STATE_INTERNAL_ASSERTION_NONCES_KEY,
+      nonce,
+      expiresAt,
+      PORTFOLIO_STATE_INTERNAL_ASSERTION_MAX_NONCES
+    );
   }
 
   async scheduleStorageMaintenance(deadline = Date.now() + 60_000) {
@@ -355,22 +348,20 @@ export class PortfolioStateDO {
         session.sessionType === "admin-preview") return false;
 
     const index = await this.ctx.storage.get(userSessionIndexKey(adminUserId));
-    if (index) {
-      const indexed = Array.isArray(index.sessions) &&
-        index.sessions.length <= AUTH_SESSION_MAX_PER_USER &&
-        index.sessions.some((entry) => entry?.key === sessionKey);
-      if (!Number.isSafeInteger(index.generation) ||
-          session.sessionVersion !== index.generation || !indexed) return false;
-    } else if (session.sessionVersion !== undefined && session.sessionVersion !== 0) {
-      return false;
-    }
+    if (!isPortfolioSessionIndexCurrent(
+      index,
+      session.sessionVersion,
+      sessionKey,
+      AUTH_SESSION_MAX_PER_USER
+    )) return false;
 
-    const issuedAt = Number.isFinite(session.issuedAt) ? session.issuedAt : NaN;
-    const policyExpiry = issuedAt + AUTH_ADMIN_SESSION_TTL_MS;
-    const expiresAt = Number.isFinite(session.expiresAt)
-      ? Math.min(session.expiresAt, policyExpiry)
-      : policyExpiry;
-    return Number.isFinite(issuedAt) && Number.isFinite(expiresAt) && expiresAt > now;
+    return resolvePortfolioSessionLifetime(
+      session,
+      "admin",
+      false,
+      now,
+      AUTH_SESSION_TTL_POLICY
+    ) !== null;
   }
 
   async issueAdminPreviewSession(guest, adminSession) {
@@ -442,17 +433,12 @@ export class PortfolioStateDO {
           userIndexCache.set(user.id, await this.ctx.storage.get(userSessionIndexKey(user.id)));
         }
         index = userIndexCache.get(user.id);
-        if (index) {
-          const indexed = Array.isArray(index.sessions) &&
-            index.sessions.length <= AUTH_SESSION_MAX_PER_USER &&
-            index.sessions.some((entry) => entry?.key === key);
-          if (!Number.isSafeInteger(index.generation) ||
-              session.sessionVersion !== index.generation || !indexed) {
-            invalid = true;
-          }
-        } else if (session.sessionVersion !== undefined && session.sessionVersion !== 0) {
-          invalid = true;
-        }
+        if (!isPortfolioSessionIndexCurrent(
+          index,
+          session.sessionVersion,
+          key,
+          AUTH_SESSION_MAX_PER_USER
+        )) invalid = true;
       }
       if (isPreviewSession && (
         !user || user.role !== "guest" ||
@@ -465,31 +451,20 @@ export class PortfolioStateDO {
       )) invalid = true;
 
       if (!invalid) {
-        const issuedAt = Number.isFinite(session.issuedAt)
-          ? session.issuedAt
-          : !isPreviewSession && user.role === "guest" && Number.isFinite(session.expiresAt)
-            ? session.expiresAt - AUTH_LEGACY_SESSION_TTL_MS
-            : NaN;
-        const ttl = isPreviewSession
-          ? AUTH_ADMIN_PREVIEW_SESSION_TTL_MS
-          : user.role === "guest" ? AUTH_GUEST_SESSION_TTL_MS : AUTH_ADMIN_SESSION_TTL_MS;
-        const policyExpiry = issuedAt + ttl;
-        const expiresAt = isPreviewSession
-          ? Number.isFinite(session.expiresAt) ? Math.min(session.expiresAt, policyExpiry) : NaN
-          : user.role === "guest"
-            ? policyExpiry
-            : Number.isFinite(session.expiresAt)
-              ? Math.min(session.expiresAt, policyExpiry)
-              : policyExpiry;
-
-        if (!Number.isFinite(issuedAt) || !Number.isFinite(expiresAt) || expiresAt <= now) {
+        const lifetime = resolvePortfolioSessionLifetime(
+          session,
+          user.role,
+          isPreviewSession,
+          now,
+          AUTH_SESSION_TTL_POLICY
+        );
+        if (!lifetime) {
           invalid = true;
-        } else if (session.issuedAt !== issuedAt || session.expiresAt !== expiresAt ||
+        } else if (session.issuedAt !== lifetime.issuedAt || session.expiresAt !== lifetime.expiresAt ||
             session.sessionVersion === undefined) {
           await this.ctx.storage.put(key, {
             ...session,
-            issuedAt,
-            expiresAt,
+            ...lifetime,
             sessionVersion: session.sessionVersion ?? 0
           });
         }
@@ -559,55 +534,31 @@ export class PortfolioStateDO {
       }
     } else {
       const index = await this.ctx.storage.get(userSessionIndexKey(user.id));
-      if (index) {
-        const indexed = Array.isArray(index.sessions) &&
-          index.sessions.length <= AUTH_SESSION_MAX_PER_USER &&
-          index.sessions.some((entry) => entry?.key === sessionKey);
-        if (!Number.isSafeInteger(index.generation) ||
-            session.sessionVersion !== index.generation || !indexed) {
-          await this.ctx.storage.delete(sessionKey);
-          await this.removeSessionFromIndex(user.id, sessionKey);
-          return null;
-        }
-      } else if (session.sessionVersion !== undefined && session.sessionVersion !== 0) {
-        // A session issued under an index cannot remain valid if its index is lost.
+      if (!isPortfolioSessionIndexCurrent(
+        index,
+        session.sessionVersion,
+        sessionKey,
+        AUTH_SESSION_MAX_PER_USER
+      )) {
         await this.ctx.storage.delete(sessionKey);
+        if (index) await this.removeSessionFromIndex(user.id, sessionKey);
         return null;
       }
     }
 
-    let issuedAt;
-    let expiresAt;
-    if (isPreviewSession) {
-      issuedAt = Number.isFinite(session.issuedAt) ? session.issuedAt : NaN;
-      const policyExpiry = issuedAt + AUTH_ADMIN_PREVIEW_SESSION_TTL_MS;
-      expiresAt = Number.isFinite(session.expiresAt)
-        ? Math.min(session.expiresAt, policyExpiry)
-        : NaN;
-    } else if (user.role === "guest") {
-      // Existing guest sessions stored a seven-day expiry. Reconstruct their
-      // original issue time and preserve the existing 30-day lifetime policy.
-      issuedAt = Number.isFinite(session.issuedAt)
-        ? session.issuedAt
-        : Number.isFinite(session.expiresAt)
-          ? session.expiresAt - AUTH_LEGACY_SESSION_TTL_MS
-          : NaN;
-      expiresAt = issuedAt + AUTH_GUEST_SESSION_TTL_MS;
-    } else {
-      // Legacy administrator records always stored issuedAt, even though their
-      // expiresAt was null. Missing/untrustworthy issue times fail closed.
-      issuedAt = Number.isFinite(session.issuedAt) ? session.issuedAt : NaN;
-      const policyExpiry = issuedAt + AUTH_ADMIN_SESSION_TTL_MS;
-      expiresAt = Number.isFinite(session.expiresAt)
-        ? Math.min(session.expiresAt, policyExpiry)
-        : policyExpiry;
-    }
-
-    if (!Number.isFinite(issuedAt) || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+    const lifetime = resolvePortfolioSessionLifetime(
+      session,
+      user.role,
+      isPreviewSession,
+      Date.now(),
+      AUTH_SESSION_TTL_POLICY
+    );
+    if (!lifetime) {
       await this.ctx.storage.delete(sessionKey);
       await this.removeSessionFromIndex(user.id, sessionKey);
       return null;
     }
+    const { issuedAt, expiresAt } = lifetime;
 
     const sessionVersion = session.sessionVersion ?? 0;
     if (session.issuedAt !== issuedAt || session.expiresAt !== expiresAt ||

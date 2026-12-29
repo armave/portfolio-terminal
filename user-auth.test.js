@@ -3,6 +3,12 @@ import { webcrypto } from "node:crypto";
 import worker from "./worker.js";
 import { PortfolioStateDO } from "./state-store.js";
 import { BrokerStreamDO } from "./worker/brokerStreamStore.js";
+import {
+  consumePortfolioStateInternalNonce,
+  decodePortfolioStateAssertion,
+  isPortfolioSessionIndexCurrent,
+  resolvePortfolioSessionLifetime
+} from "./worker/portfolioStateAuth.js";
 
 const INTERNAL_AUTH_SECRET = "durable-object-internal-test-secret-at-least-32-bytes";
 
@@ -146,6 +152,135 @@ async function sessionStorageKey(token) {
   const hex = Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
   return "auth:session:" + hex;
 }
+
+describe("checked PortfolioStateDO authentication and session contracts", () => {
+  const ttlPolicy = {
+    adminSessionTtlMs: 30 * 24 * 60 * 60 * 1000,
+    guestSessionTtlMs: 30 * 24 * 60 * 60 * 1000,
+    adminPreviewSessionTtlMs: 30 * 60 * 1000,
+    legacyGuestSessionTtlMs: 7 * 24 * 60 * 60 * 1000
+  };
+
+  it("accepts only a complete 32-byte hexadecimal internal assertion", () => {
+    const decoded = decodePortfolioStateAssertion("A".repeat(64));
+    expect(decoded).toBeInstanceOf(Uint8Array);
+    expect(decoded).toHaveLength(32);
+    expect(decoded.every((byte) => byte === 0xaa)).toBe(true);
+    expect(decodePortfolioStateAssertion("a".repeat(63))).toBeNull();
+    expect(decodePortfolioStateAssertion("a".repeat(64) + "00")).toBeNull();
+    expect(decodePortfolioStateAssertion("g".repeat(64))).toBeNull();
+    expect(decodePortfolioStateAssertion(null)).toBeNull();
+  });
+
+  it("fails closed on stale, missing, malformed and oversized session indexes", () => {
+    const sessionKey = "auth:session:abc";
+    const index = {
+      version: 1,
+      generation: 4,
+      sessions: [{ key: sessionKey, issuedAt: 100, expiresAt: 200 }]
+    };
+    expect(isPortfolioSessionIndexCurrent(index, 4, sessionKey, 5)).toBe(true);
+    expect(isPortfolioSessionIndexCurrent(index, 3, sessionKey, 5)).toBe(false);
+    expect(isPortfolioSessionIndexCurrent(index, 4, "auth:session:missing", 5)).toBe(false);
+    expect(isPortfolioSessionIndexCurrent({ ...index, sessions: Array(6).fill({ key: sessionKey }) }, 4, sessionKey, 5)).toBe(false);
+    expect(isPortfolioSessionIndexCurrent({ ...index, generation: Number.NaN }, 4, sessionKey, 5)).toBe(false);
+    expect(isPortfolioSessionIndexCurrent(null, undefined, sessionKey, 5)).toBe(true);
+    expect(isPortfolioSessionIndexCurrent(undefined, 0, sessionKey, 5)).toBe(true);
+    expect(isPortfolioSessionIndexCurrent(undefined, 1, sessionKey, 5)).toBe(false);
+  });
+
+  it("resolves the existing admin, guest-legacy and preview absolute-expiry policies", () => {
+    const now = Date.now();
+    const adminLifetime = resolvePortfolioSessionLifetime(
+      { issuedAt: now - 1_000, expiresAt: null },
+      "admin",
+      false,
+      now,
+      ttlPolicy
+    );
+    expect(adminLifetime).toEqual({
+      issuedAt: now - 1_000,
+      expiresAt: now - 1_000 + ttlPolicy.adminSessionTtlMs
+    });
+
+    const legacyGuestExpiry = now - 1_000;
+    const guestLifetime = resolvePortfolioSessionLifetime(
+      { expiresAt: legacyGuestExpiry },
+      "guest",
+      false,
+      now,
+      ttlPolicy
+    );
+    expect(guestLifetime).toEqual({
+      issuedAt: legacyGuestExpiry - ttlPolicy.legacyGuestSessionTtlMs,
+      expiresAt: legacyGuestExpiry - ttlPolicy.legacyGuestSessionTtlMs + ttlPolicy.guestSessionTtlMs
+    });
+
+    expect(resolvePortfolioSessionLifetime(
+      { issuedAt: now - 1_000, expiresAt: now + 10 * 60 * 1000 },
+      "guest",
+      true,
+      now,
+      ttlPolicy
+    )).toEqual({
+      issuedAt: now - 1_000,
+      expiresAt: now + 10 * 60 * 1000
+    });
+    expect(resolvePortfolioSessionLifetime(
+      { issuedAt: now - 1_000, expiresAt: null },
+      "guest",
+      true,
+      now,
+      ttlPolicy
+    )).toBeNull();
+    expect(resolvePortfolioSessionLifetime(
+      { issuedAt: now - ttlPolicy.adminSessionTtlMs - 1, expiresAt: null },
+      "admin",
+      false,
+      now,
+      ttlPolicy
+    )).toBeNull();
+    expect(resolvePortfolioSessionLifetime(
+      { issuedAt: "not-a-timestamp", expiresAt: null },
+      "admin",
+      false,
+      now,
+      ttlPolicy
+    )).toBeNull();
+  });
+
+  it("atomically consumes internal assertion nonces and rejects replay or corrupt ledgers", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { storage } = createStore();
+    const now = Date.now();
+    const key = "portfolio-state:test-internal-nonces";
+    const nonce = "a".repeat(32);
+
+    await expect(consumePortfolioStateInternalNonce(
+      storage, key, nonce, now + 60_000, 4_096, now
+    )).resolves.toBe(true);
+    await expect(consumePortfolioStateInternalNonce(
+      storage, key, nonce, now + 60_000, 4_096, now
+    )).resolves.toBe(false);
+    expect(await storage.get(key)).toEqual([{ nonce, expiresAt: now + 60_000 }]);
+
+    const metadataEntry = { nonce: "c".repeat(32), expiresAt: now + 30_000, source: "legacy-compatible-metadata" };
+    await storage.put(key, [metadataEntry]);
+    await expect(consumePortfolioStateInternalNonce(
+      storage, key, "d".repeat(32), now + 60_000, 4_096, now
+    )).resolves.toBe(true);
+    expect(await storage.get(key)).toEqual([
+      metadataEntry,
+      { nonce: "d".repeat(32), expiresAt: now + 60_000 }
+    ]);
+
+    await storage.put(key, [{ nonce: "corrupt", expiresAt: "not-a-number" }]);
+    await expect(consumePortfolioStateInternalNonce(
+      storage, key, "b".repeat(32), now + 60_000, 4_096, now
+    )).resolves.toBe(false);
+    expect(await storage.get(key)).toEqual([{ nonce: "corrupt", expiresAt: "not-a-number" }]);
+  });
+});
 
 describe("Durable Object account authentication", () => {
   afterEach(() => vi.unstubAllGlobals());
