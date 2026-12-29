@@ -79,6 +79,36 @@ describe('portfolio performance source adapters', () => {
     }
   });
 
+  it('preserves the legacy mixed-currency rejection when no historical FX converter is supplied', () => {
+    const foreignBuy = event('trade.buy', {
+      ticker: 'ACME',
+      quantity: 1,
+      grossAmount: 100,
+      fees: 1,
+      cashDelta: -101,
+      marginDebtDelta: 0,
+      currency: 'EUR'
+    });
+    const tradeResult = mapAttributionItemFlows([foreignBuy], [], START, END, 'USD');
+    expect(isFailure(tradeResult)).toBe(true);
+    if (isFailure(tradeResult)) {
+      expect(tradeResult.reason).toContain('different or unknown currency');
+    }
+
+    const incomeResult = mapIncomeCostAdjustments([{
+      id: 'foreign-dividend',
+      date: new Date(MID).toISOString(),
+      type: 'Dividend',
+      amount: 1,
+      currency: 'EUR',
+      raw: { operation_type: 'Dividend' }
+    }], [], START, END, 'USD');
+    expect(isFailure(incomeResult)).toBe(true);
+    if (isFailure(incomeResult)) {
+      expect(incomeResult.reason).toContain('different/unknown currency');
+    }
+  });
+
   it('reconciles buy-side attribution movements without converting internal transfers into external flows', () => {
     const buy = event('trade.buy', {
       ticker: 'AAPL',

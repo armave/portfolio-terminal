@@ -196,6 +196,12 @@ export function mapAttributionItemFlows(
     if (!feeCurrency) {
       return { reason: 'A trade event has an unknown fee currency; attribution is unavailable.', warnings };
     }
+    if (!convertAmount && eventCurrency !== currency) {
+      return { reason: 'A trade event uses a different or unknown currency; attribution is unavailable.', warnings };
+    }
+    if (!convertAmount && feeCurrency !== currency) {
+      return { reason: 'A trade event has an explicit fee currency that differs from the portfolio currency; attribution is unavailable.', warnings };
+    }
     const convertTradeAmount = (value: number | null, sourceCurrency: string): number | null => {
       if (value === null) return null;
       return sourceCurrency === currency ? value : convertAmount?.(value, sourceCurrency, event.effectiveAt) ?? null;
@@ -424,6 +430,9 @@ export function mapIncomeCostAdjustments(
     const rowCurrency = currencyCode(sourceCurrency);
     if (amount === null || !rowCurrency) {
       return 'An income or cost cashflow has an invalid amount or unknown currency.';
+    }
+    if (!convertAmount && rowCurrency !== currency) {
+      return 'An income or cost cashflow has an invalid amount or a different/unknown currency.';
     }
     const reportingAmount = rowCurrency === currency
       ? amount
