@@ -608,3 +608,29 @@
   min-height: 44px;
 }
 
+
+/* Secondary Buy More metrics remain available without competing with core inputs/results. */
+.buy-more-secondary-metrics {
+  min-width: 0;
+  padding: 0.15rem 0.65rem 0.5rem;
+  border: 1px solid rgba(100, 116, 139, 0.34);
+  border-radius: 0.7rem;
+  background: rgba(15, 23, 42, 0.34);
+}
+
+.buy-more-secondary-metrics > summary {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.buy-more-secondary-metrics[open] > summary {
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid rgba(100, 116, 139, 0.24);
+}

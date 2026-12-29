@@ -83,6 +83,14 @@ describe('Buy More saved-result structural equality', () => {
     summary: 'Scenario summary'
   };
 
+  it('keeps secondary position and purchase metrics collapsed until requested', () => {
+    const source = readFileSync(new URL('./BuyMoreModal.tsx', import.meta.url), 'utf8');
+    expect(source.match(/<details class="buy-more-secondary-metrics">/g) ?? []).toHaveLength(2);
+    expect(source).toContain("<summary>{translateText('Market quote', language)} · {translateText('Target price', language)}</summary>");
+    expect(source).toContain("<summary>{translateText('Purchase value · excl fees', language)} · {translateText('Projection price', language)}</summary>");
+    expect(source).not.toContain('<details class="buy-more-secondary-metrics" open>');
+  });
+
   it('compares columns, rows, note and summary without serializing objects', () => {
     expect(resultsMatch(result, { ...result, savedAt: 2_000 })).toBe(true);
     expect(resultsMatch(result, { ...result, columns: ['Metric', 'Price'] })).toBe(false);

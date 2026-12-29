@@ -318,28 +318,52 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
 
         {position && <BrokerScenarioCapacityNotice />}
 
-        {position && <section class="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label={translateText('Current position', language)}>
-          {[
-            { label: 'Current shares', value: formatQuantity(currentShares, language) },
-            { label: 'Average entry', value: averageEntry === null ? '—' : formatUSD(averageEntry) },
-            { label: 'Market quote', value: marketQuote === null ? '—' : formatUSD(marketQuote) },
-            { label: 'Target price', value: targetPrice === null ? '—' : formatUSD(targetPrice) }
-          ].map(metric => <div key={metric.label} class="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2.5">
-            <div class="text-[10px] font-medium text-slate-500">{translateText(metric.label, language)}</div>
-            <div class="mt-1 truncate text-sm font-semibold text-slate-100 tabular-nums">{metric.value}</div>
-          </div>)}
+        {position && <section class="space-y-2" aria-label={translateText('Current position', language)}>
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              { label: 'Current shares', value: formatQuantity(currentShares, language) },
+              { label: 'Average entry', value: averageEntry === null ? '—' : formatUSD(averageEntry) }
+            ].map(metric => <div key={metric.label} class="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2.5">
+              <div class="text-[10px] font-medium text-slate-500">{translateText(metric.label, language)}</div>
+              <div class="mt-1 truncate text-sm font-semibold text-slate-100 tabular-nums">{metric.value}</div>
+            </div>)}
+          </div>
+          <details class="buy-more-secondary-metrics">
+            <summary>{translateText('Market quote', language)} · {translateText('Target price', language)}</summary>
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                { label: 'Market quote', value: marketQuote === null ? '—' : formatUSD(marketQuote) },
+                { label: 'Target price', value: targetPrice === null ? '—' : formatUSD(targetPrice) }
+              ].map(metric => <div key={metric.label} class="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2.5">
+                <div class="text-[10px] font-medium text-slate-500">{translateText(metric.label, language)}</div>
+                <div class="mt-1 truncate text-sm font-semibold text-slate-100 tabular-nums">{metric.value}</div>
+              </div>)}
+            </div>
+          </details>
         </section>}
 
-        {position && inputsValid && <section class="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label={translateText('After purchase', language)}>
-          {[
-            { label: 'Purchase value · excl fees', value: formatUSD(purchaseValue!) },
-            { label: 'Projected shares', value: formatQuantity(projectedShares!, language) },
-            { label: 'Projected average entry', value: projectedAverage === null ? '—' : formatUSD(projectedAverage) },
-            { label: 'Projection price', value: projectionPrice === null ? '—' : formatUSD(projectionPrice) }
-          ].map(metric => <div key={metric.label} class="min-w-0 rounded-lg border border-purple-900/60 bg-purple-950/20 px-3 py-2.5">
-            <div class="text-[10px] font-medium text-purple-200/70">{translateText(metric.label, language)}</div>
-            <div class="mt-1 truncate text-sm font-semibold text-purple-100 tabular-nums">{metric.value}</div>
-          </div>)}
+        {position && inputsValid && <section class="space-y-2" aria-label={translateText('After purchase', language)}>
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              { label: 'Projected shares', value: formatQuantity(projectedShares!, language) },
+              { label: 'Projected average entry', value: projectedAverage === null ? '—' : formatUSD(projectedAverage) }
+            ].map(metric => <div key={metric.label} class="min-w-0 rounded-lg border border-purple-900/60 bg-purple-950/20 px-3 py-2.5">
+              <div class="text-[10px] font-medium text-purple-200/70">{translateText(metric.label, language)}</div>
+              <div class="mt-1 truncate text-sm font-semibold text-purple-100 tabular-nums">{metric.value}</div>
+            </div>)}
+          </div>
+          <details class="buy-more-secondary-metrics">
+            <summary>{translateText('Purchase value · excl fees', language)} · {translateText('Projection price', language)}</summary>
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                { label: 'Purchase value · excl fees', value: formatUSD(purchaseValue!) },
+                { label: 'Projection price', value: projectionPrice === null ? '—' : formatUSD(projectionPrice) }
+              ].map(metric => <div key={metric.label} class="min-w-0 rounded-lg border border-purple-900/60 bg-purple-950/20 px-3 py-2.5">
+                <div class="text-[10px] font-medium text-purple-200/70">{translateText(metric.label, language)}</div>
+                <div class="mt-1 truncate text-sm font-semibold text-purple-100 tabular-nums">{metric.value}</div>
+              </div>)}
+            </div>
+          </details>
         </section>}
 
         {position && !inputsValid && <p role="status" class="rounded-lg border border-amber-900/60 bg-amber-950/20 px-3 py-2.5 text-xs text-amber-200">
@@ -352,7 +376,7 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
               {translateText('Projected equity', language)}: {projectedEquityRatioText} · {translateText('App planning floor', language)}: {(preview.requiredEquityRatio! * 100).toFixed(1)}% · {translateText('Broker maintenance', language)}: {(state.brokerAssumptions.maintenanceEquityRatio * 100).toFixed(1)}%
             </p>
             <p class="mt-1">{translateText('Maximum additional shares at this price', language)}: {formatQuantity(preview.maxSafeShares!, language)}</p>
-            <p class="mt-1 text-[11px] text-rose-200/80">{translateText('The planning floor is a conservative app-side buffer, not the broker’s official buying-power limit.', language)}</p>
+            <div class="mt-1"><InfoTooltip label={translateText('App planning floor', language)}>{translateText('The planning floor is a conservative app-side buffer, not the broker’s official buying-power limit.', language)}</InfoTooltip></div>
           </> : <p>{translateText(resultError, language)}</p>}
           {marginLimitError && preview.maxSafeShares! > 0 && <div class="mt-2 flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => setSharesInput(String(preview.maxSafeShares!))}
@@ -364,8 +388,10 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
         {displayedResult && <section class="space-y-3" aria-label={translateText('Buy More results', language)}>
           <div class="flex flex-wrap items-end justify-between gap-2">
             <div>
-              <h3 class="text-sm font-bold text-white">{translateText('Buy More results', language)}</h3>
-              <p class="mt-1 text-[10px] text-slate-500">{displayedResult.note ? translateText(displayedResult.note, language) : ''}</p>
+              <div class="flex items-center gap-1">
+                <h3 class="text-sm font-bold text-white">{translateText('Buy More results', language)}</h3>
+                {displayedResult.note && <InfoTooltip label={translateText('Buy More results', language)}>{translateText(displayedResult.note, language)}</InfoTooltip>}
+              </div>
             </div>
             {resultData && <span class="rounded-full border border-emerald-800/60 bg-emerald-950/20 px-2.5 py-1 text-[10px] font-semibold text-emerald-300">{translateText('Updated live', language)}</span>}
           </div>
@@ -421,15 +447,17 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
           {translateText('This is the last saved estimate. Current inputs or portfolio data do not support a fresh calculation.', language)}
         </p>}
         <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
-          <p>{translateText('Inputs and latest results are saved automatically in this browser for this account.', language)}</p>
+          <InfoTooltip label={translateText('Last saved', language)}>
+            {translateText('Inputs and latest results are saved automatically in this browser for this account.', language)}
+          </InfoTooltip>
           {savedResult && <p>{translateText('Last saved', language)} · {formatSavedTime(savedResult.savedAt, language)}</p>}
         </div>
-        <div class="space-y-2">
-          <p class="text-[10px] font-semibold text-slate-400">{translateText('Estimate only · no broker order is placed', language)}</p>
-          <InfoDisclosure label={translateText('Estimate assumptions', language)}>
-            <p>{translateText('The model uses your saved shares, cost basis, commission settings, account balance and estimated margin interest. Future prices are assumptions; nothing is changed and no broker order is submitted.', language)}</p>
-          </InfoDisclosure>
-        </div>
+        <InfoDisclosure label={translateText('Estimate assumptions', language)}>
+          <p>
+            {translateText('Estimate only · no broker order is placed', language)}.
+            {' '}{translateText('The model uses your saved shares, cost basis, commission settings, account balance and estimated margin interest. Future prices are assumptions; nothing is changed and no broker order is submitted.', language)}
+          </p>
+        </InfoDisclosure>
       </div>
     </ModalFrame>,
     document.body
