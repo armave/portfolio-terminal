@@ -72,6 +72,12 @@ describe('progressive disclosure coverage', () => {
     expect(risk).toContain('<InfoDisclosure');
     expect(risk).toContain("translateText('Stress scenario assumptions', language)");
     expect(risk).toContain('This sensitivity is illustrative, not a broker call price or liquidation forecast.');
+    expect(risk).toContain('<details class="margin-risk-overview-disclosure">');
+    expect(risk).toContain('<details class="margin-risk-overview-disclosure margin-risk-stress-disclosure">');
+    expect(risk).toContain("riskSnapshot.longExposure");
+    expect(risk).toContain("riskSnapshot.initialMarginRequirement.amount");
+    expect(risk).not.toContain('class="margin-risk-overview-disclosure" open');
+    expect(risk).not.toContain('class="margin-risk-overview-disclosure margin-risk-stress-disclosure" open');
     expect(summary).toContain('<InfoTooltip label={translateText(\'STOP-OUT BUFFER\', language)}>{stopOutTitle}</InfoTooltip>');
     expect(insights).toContain('<InfoTooltip label={marketEventLabel(\'Corporate actions\')}>');
     expect(settings).toContain("<InfoDisclosure label={translateText('Synchronization details'");
