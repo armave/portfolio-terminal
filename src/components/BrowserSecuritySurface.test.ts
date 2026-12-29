@@ -101,6 +101,7 @@ describe('browser security source boundaries', () => {
     expect(operationsSmoke).toContain("? 'https://stocktwits.com/symbol/AAPL'");
     expect(operationsSmoke).toContain("'javascript:alert(1)'");
     expect(operationsSmoke).toContain("'Stocktwits hostile destination refresh'");
+    expect(operationsSmoke).toContain("page.locator('#marketInsightsPanel a')");
     expect(operationsSmoke).toContain("stocktwitsLink.waitFor({ state: 'detached'");
   });
 

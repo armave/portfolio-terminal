@@ -1809,12 +1809,12 @@ try {
   await page.getByRole('button', { name: 'Refresh Stocktwits messages' }).click();
   await waitForCondition(() => stocktwitsCalls().length === stocktwitsCallsBeforeOptIn + 1 &&
     stocktwitsCalls().at(-1)?.responseStatus === 200, 'Stocktwits opt-in request');
-  const stocktwitsLink = page.locator('#marketInsightsContent a').filter({ hasText: 'Open Stocktwits' });
+  const stocktwitsLink = page.locator('#marketInsightsPanel a').filter({ hasText: 'Open Stocktwits' });
   await stocktwitsLink.waitFor({ state: 'visible', timeout: 10_000 });
   const safeStocktwitsLink = await stocktwitsLink.evaluate((anchor) => ({
     href: anchor.getAttribute('href'),
     target: anchor.getAttribute('target'),
-    rel: (anchor.getAttribute('rel') || '').split(/\\s+/).filter(Boolean).sort()
+    rel: (anchor.getAttribute('rel') || '').split(/\s+/).filter(Boolean).sort()
   }));
   if (safeStocktwitsLink.href !== 'https://stocktwits.com/symbol/AAPL' ||
       safeStocktwitsLink.target !== '_blank' ||

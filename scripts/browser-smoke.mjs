@@ -2153,7 +2153,7 @@ try {
       id: anchor.id,
       href: anchor.getAttribute('href'),
       target: anchor.getAttribute('target'),
-      rel: (anchor.getAttribute('rel') || '').split(/\\s+/).filter(Boolean).sort()
+      rel: (anchor.getAttribute('rel') || '').split(/\s+/).filter(Boolean).sort()
     })).sort((left, right) => left.id.localeCompare(right.id))
   );
   const expectedResearchDestinations = [
