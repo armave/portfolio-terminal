@@ -208,6 +208,7 @@ export function SettingsSyncBackupSection({ account, refreshInterval, handleInte
                 class="h-10 bg-rose-950/60 hover:bg-rose-900 border border-rose-800 text-rose-300 text-xs font-bold px-2.5 py-1 rounded transition flex items-center justify-center text-center"
               >{translateText('Reset')}</button>
           </div>
+        </details>
           </div>
         </details>
       </section>}
