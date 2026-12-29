@@ -576,10 +576,15 @@ describe('Settings semantic markup', () => {
 
 
 describe('device-persisted Settings disclosures', () => {
-  it('makes Portfolio planning settings collapsible and remembers its device-local state', () => {
+  it('makes Portfolio planning and Backup & recovery collapsible with device-local state', () => {
     const source = readSettingsSource();
     expect(source).toContain("useDeviceDisclosure('settings.portfolio-planning')");
     expect(source).toContain('open={portfolioPlanningOpen}');
+    expect(source).toContain("useDeviceDisclosure('settings.backup-recovery')");
+    expect(source).toContain('backupRecoveryOpen={backupRecoveryOpen}');
+    expect(source).toContain('setBackupRecoveryOpen={setBackupRecoveryOpen}');
+    expect(source).toContain('open={backupRecoveryOpen}');
+    expect(source).toContain('class="settings-backup-disclosure grid min-w-0 gap-3"');
     expect(source).toContain("translateText('Planning controls')");
     expect(source).toContain("useDeviceDisclosure('settings.user-management')");
     expect(source).toContain("useDeviceDisclosure('settings.broker-rules')");
@@ -622,6 +627,14 @@ describe('Settings responsive workspace and destructive-action framing', () => {
   it('safely leaves active-section navigation usable when IntersectionObserver is unavailable', () => {
     expect(source).toContain("if (typeof IntersectionObserver === 'undefined') return;");
     expect(source).toContain('setActiveSettingsSection(sectionId);');
+  });
+
+  it('aligns Export and Import as equal-height full-width controls in one row', () => {
+    expect(source).toContain('settings-backup-actions grid grid-cols-2 items-stretch gap-2');
+    expect(source.match(/class="settings-backup-action-button h-11 w-full min-w-0/g) ?? []).toHaveLength(2);
+    const actions = source.match(/<div class="settings-backup-actions[\s\S]*?<\/div>/)?.[0] ?? '';
+    expect((actions.match(/<button\b/g) ?? [])).toHaveLength(2);
+    expect(actions).not.toContain('rounded-lg border border-rose-900/60 bg-rose-950/15 p-1');
   });
 
   it('frames destructive replacement, import, and reset actions in rose-tinted surfaces', () => {

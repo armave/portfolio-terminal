@@ -19,11 +19,13 @@ interface SettingsSyncBackupSectionProps {
   manualSyncResult: ManualPortfolioSyncResult | null;
   manualSyncCompletedAt: number | null;
   canManageBackups: boolean;
+  backupRecoveryOpen: boolean;
+  setBackupRecoveryOpen: (open: boolean) => void;
   dangerZoneOpen: boolean;
   setDangerZoneOpen: (open: boolean) => void;
 }
 
-export function SettingsSyncBackupSection({ account, refreshInterval, handleIntervalChange, hasCloudConflict, cloudSyncStatus, syncingPortfolio, handleManualPortfolioSync, manualSyncResult, manualSyncCompletedAt, canManageBackups, dangerZoneOpen, setDangerZoneOpen }: SettingsSyncBackupSectionProps) {
+export function SettingsSyncBackupSection({ account, refreshInterval, handleIntervalChange, hasCloudConflict, cloudSyncStatus, syncingPortfolio, handleManualPortfolioSync, manualSyncResult, manualSyncCompletedAt, canManageBackups, backupRecoveryOpen, setBackupRecoveryOpen, dangerZoneOpen, setDangerZoneOpen }: SettingsSyncBackupSectionProps) {
   const applicationRuntime = useApplicationRuntime();
   return (
     <>
@@ -114,10 +116,19 @@ export function SettingsSyncBackupSection({ account, refreshInterval, handleInte
       </section>
 
       {canManageBackups && <section id="settings-recovery-section" class="settings-section" aria-labelledby="settingsRecoveryTitle">
-        <div class="settings-section-heading">
-          <h2 id="settingsRecoveryTitle">{translateText('Backup & recovery')}</h2>
-          <p>{translateText('Export a JSON snapshot or validate and import a previous backup. Recovery actions that replace local data are clearly separated from routine synchronization.')}</p>
-        </div>
+        <details
+          class="settings-backup-disclosure grid min-w-0 gap-3"
+          open={backupRecoveryOpen}
+          onToggle={(event) => setBackupRecoveryOpen((event.currentTarget as HTMLDetailsElement).open)}
+        >
+          <summary class="settings-section-heading flex min-w-0 cursor-pointer list-none items-center justify-between gap-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
+            <div class="min-w-0 flex-1">
+              <h2 id="settingsRecoveryTitle">{translateText('Backup & recovery')}</h2>
+              <p>{translateText('Export a JSON snapshot or validate and import a previous backup. Recovery actions that replace local data are clearly separated from routine synchronization.')}</p>
+            </div>
+            <span aria-hidden="true" class="shrink-0 text-sm font-bold text-slate-400">{backupRecoveryOpen ? '−' : '+'}</span>
+          </summary>
+          <div class="space-y-3">
                     {hasCloudConflict && <section
               id="settingsCloudConflictRecovery"
               aria-labelledby="settingsCloudConflictTitle"
@@ -160,23 +171,21 @@ export function SettingsSyncBackupSection({ account, refreshInterval, handleInte
             <h3>{translateText('Backup & import')}</h3>
             <p>{translateText('Export a portable snapshot, or import a validated backup after reviewing its preview and confirming the replacement.')}</p>
           </div>
-                      {canManageBackups && <div class="settings-backup-actions grid grid-cols-2 gap-2 border-t border-slate-800 pt-3">
+                      {canManageBackups && <div class="settings-backup-actions grid grid-cols-2 items-stretch gap-2 border-t border-slate-800 pt-3">
               <button
                 type="button"
                 onClick={() => { void applicationRuntime.sync.exportBackup(); }}
                 aria-label={translateText('Export portfolio backup as JSON')}
                 title={translateText('Export portfolio state to JSON file')}
-                class="h-10 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-300 text-xs font-bold px-2.5 py-1 rounded transition flex items-center justify-center text-center"
+                class="settings-backup-action-button h-11 w-full min-w-0 rounded border border-slate-600 bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-300 transition hover:bg-slate-700 inline-flex items-center justify-center text-center"
               >{translateText('Export')}</button>
-              <div class="min-w-0 rounded-lg border border-rose-900/60 bg-rose-950/15 p-1">
-                <button
-                  type="button"
-                  onClick={() => emitUiEvent('settings:backup-import-request')}
-                  title={translateText('Validate and confirm a portfolio backup import; cloud sync depends on KV configuration')}
-                  aria-label={translateText('Import portfolio backup from JSON')}
-                  class="min-h-11 w-full rounded border border-rose-800 bg-rose-950/35 px-2.5 py-1 text-xs font-bold text-rose-200 transition hover:bg-rose-900/50"
-                >{translateText('Import')}</button>
-              </div>
+              <button
+                type="button"
+                onClick={() => emitUiEvent('settings:backup-import-request')}
+                title={translateText('Validate and confirm a portfolio backup import; cloud sync depends on KV configuration')}
+                aria-label={translateText('Import portfolio backup from JSON')}
+                class="settings-backup-action-button h-11 w-full min-w-0 rounded border border-rose-800 bg-rose-950/35 px-2.5 py-1 text-xs font-bold text-rose-200 transition hover:bg-rose-900/50 inline-flex items-center justify-center text-center"
+              >{translateText('Import')}</button>
 
             </div>}
                       {canManageBackups && <div class="settings-data-safety-note flex w-full items-start gap-2 rounded-lg border border-amber-900/60 bg-amber-950/20 px-3 py-3 text-[10px] leading-relaxed text-amber-100/90" role="note" aria-label={translateText('Portfolio data safety warning')}>
@@ -198,6 +207,7 @@ export function SettingsSyncBackupSection({ account, refreshInterval, handleInte
                 aria-label={translateText('Reset local and cloud portfolio data')}
                 class="h-10 bg-rose-950/60 hover:bg-rose-900 border border-rose-800 text-rose-300 text-xs font-bold px-2.5 py-1 rounded transition flex items-center justify-center text-center"
               >{translateText('Reset')}</button>
+          </div>
           </div>
         </details>
       </section>}
