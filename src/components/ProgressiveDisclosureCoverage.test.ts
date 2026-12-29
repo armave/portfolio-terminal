@@ -57,6 +57,38 @@ describe('progressive disclosure coverage', () => {
     expect(depth).toContain('No live Market Depth data is available.');
   });
 
+  it('keeps explanatory notes in modal tooltips or collapsed disclosures', () => {
+    const auth = read('./AuthModal.tsx');
+    const brokerCapacity = read('./BrokerScenarioCapacityNotice.tsx');
+    const exit = read('./ExitComparisonModal.tsx');
+    const buyMore = read('./BuyMoreModal.tsx');
+    const ai = read('./MarginIntelligenceModal.tsx');
+    const depth = read('./MarketDepthModal.tsx');
+    const risk = read('./MarginRiskOverviewModal.tsx');
+    const news = read('./MarketNewsArticleDialog.tsx');
+
+    expect(auth).toContain('<InfoTooltip label={setupRequired ?');
+    expect(auth).toContain('Initial setup is one-time. Use the Worker Gateway Secret');
+    expect(brokerCapacity).toContain('<InfoTooltip label={translateText(\'Broker capacity not verified\', language)}>');
+    expect(brokerCapacity).toContain('Broker account buying power and instrument buy/sell quantity limits');
+    expect(brokerCapacity).not.toContain('class="mt-1 text-[11px] leading-relaxed text-slate-400"');
+    expect(exit).toContain("<InfoTooltip label={translateText('Expected exit price', language)}>");
+    expect(exit).toContain('Inputs and latest results are saved automatically in this browser for this account.');
+    expect(exit).toContain('Estimate only · no broker order is submitted');
+    expect(exit).not.toContain('class="mt-1 max-w-xl text-[10px] leading-relaxed text-slate-400"');
+    expect(buyMore).toContain("<InfoTooltip label={translateText('App planning floor', language)}>");
+    expect(buyMore).toContain('Inputs and latest results are saved automatically in this browser for this account.');
+    expect(buyMore).toContain('Estimate only · no broker order is placed');
+    expect(ai).toContain('<InfoTooltip label={translateText(\'AI data use and storage\'');
+    expect(ai).toContain('AI-generated analysis can be wrong or incomplete.');
+    expect(depth).toContain('<InfoTooltip label={depthText(\'Market Depth\')}>');
+    expect(depth).toContain('Contact Freedom Broker to check whether deeper market-data access is available');
+    expect(risk).toContain("<InfoTooltip label={translateText('Margin risk overview', language)}>");
+    expect(risk).toContain("<InfoTooltip label={translateText('Data quality', language)}>");
+    expect(news).toContain('<InfoDisclosure label={translateText(\'Company news\', getAppLanguage())}>');
+    expect(news).toContain('A summary is not available from the news provider.');
+  });
+
   it('uses marked disclosures for long Settings explanations', () => {
     const settings = [
       read('./SettingsDesk.tsx'),
