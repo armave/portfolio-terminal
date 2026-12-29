@@ -2541,7 +2541,7 @@ export class PortfolioStateDO {
       const requestedSource = value.requestedSource ?? null;
       const rates = value.rates;
       const validDate = typeof requestedDate === "string" &&
-        /^\\d{4}-\\d{2}-\\d{2}$/.test(requestedDate) &&
+        /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) &&
         Number.isFinite(Date.parse(requestedDate + "T00:00:00.000Z")) &&
         new Date(requestedDate + "T00:00:00.000Z").toISOString().slice(0, 10) === requestedDate;
       const serialized = JSON.stringify(value);
