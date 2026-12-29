@@ -19,14 +19,14 @@ function makeArtifact({ html, js, css, manifest } = {}) {
     "const api='https://trading-proxy.armenavetisyan-sa.workers.dev/api/state';",
     "const finnhub='https://finnhub.io/api/v1';",
     "const research='https://finviz.com/stock';",
-    "const template=" + backtick + "https://stocktwits.com/symbol/\${symbol}" + backtick + ";",
+    "const template=" + backtick + "https://stocktwits.com/symbol/${symbol}" + backtick + ";",
     "new WebSocket('wss://trading-proxy.armenavetisyan-sa.workers.dev');",
     'URL.createObjectURL(new Blob());',
     "const a=document.createElement('a');",
     'a.href=URL.createObjectURL(new Blob());',
     "window.history.replaceState({},'',location.href);",
     "window.location.replace('/portfolio-terminal/');"
-  ].join('\\n');
+  ].join('\n');
   writeFileSync(path.join(root, 'assets', 'app.js'), js ?? defaultJs);
   if (css !== null) writeFileSync(path.join(root, 'assets', 'app.css'), css ?? "body{background-image:url('../ico.svg')}");
   writeFileSync(path.join(root, 'ico.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0"/></svg>');
