@@ -80,7 +80,11 @@ export function ModalFrame({
     prefersReducedMotionRef.current = prefersReducedMotion;
     closeRef.current = requestClose;
     syncCompactViewport();
-    compactViewportQuery?.addEventListener?.('change', syncCompactViewport);
+    if (compactViewportQuery?.addEventListener) {
+      compactViewportQuery.addEventListener('change', syncCompactViewport);
+    } else {
+      compactViewportQuery?.addListener?.(syncCompactViewport);
+    }
 
     let firstAnimationFrame: number | null = null;
     let secondAnimationFrame: number | null = null;
@@ -102,7 +106,11 @@ export function ModalFrame({
     return () => {
       if (firstAnimationFrame !== null) view?.cancelAnimationFrame(firstAnimationFrame);
       if (secondAnimationFrame !== null) view?.cancelAnimationFrame(secondAnimationFrame);
-      compactViewportQuery?.removeEventListener?.('change', syncCompactViewport);
+      if (compactViewportQuery?.removeEventListener) {
+        compactViewportQuery.removeEventListener('change', syncCompactViewport);
+      } else {
+        compactViewportQuery?.removeListener?.(syncCompactViewport);
+      }
       if (closeTimerRef.current !== null) {
         view?.clearTimeout(closeTimerRef.current);
         closeTimerRef.current = null;
