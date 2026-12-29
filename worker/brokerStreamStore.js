@@ -30,7 +30,7 @@ import {
 /** @typedef {{order_id:string, trade:Array<{id:string, [key:string]:unknown}>, [key:string]:unknown}} FreedomStreamOrder */
 /** @typedef {{eventName:"portfolio"|"orders",payload:unknown}} FreedomPendingAccountEvent */
 /**
- * @typedef {{ get: (key: string) => Promise<unknown>, put: (key: string, value: unknown) => Promise<void> }} BrokerStreamMigrationTransaction
+ * @typedef {{ get: (key: string) => Promise<unknown>, put: (key: string, value: unknown) => Promise<void>, delete: (key: string) => Promise<boolean> }} BrokerStreamMigrationTransaction
  */
 /**
  * @typedef {{
@@ -72,8 +72,12 @@ function authJson(body, status = 200) {
 }
 const COOLDOWN_MIGRATION_KEY = "migration:broker-stream-cooldown-from-portfolio-v1:v1";
 /** @typedef {import("../src/types/portfolio").BrokerNetAssetsObservation} BrokerNetAssetsObservation */
-const BROKER_NET_ASSETS_HISTORY_KEY = "broker:net-assets-history:v1";
-const MAX_BROKER_NET_ASSETS_OBSERVATIONS = 1_095;
+/** The v1 key is retained only as the source for the one-time migration. */
+const BROKER_NET_ASSETS_HISTORY_LEGACY_KEY = "broker:net-assets-history:v1";
+const BROKER_NET_ASSETS_HISTORY_INDEX_KEY = "broker:net-assets-history:index:v2";
+const BROKER_NET_ASSETS_HISTORY_PARTITION_PREFIX = "broker:net-assets-history:year:v2:";
+const MAX_BROKER_NET_ASSETS_HISTORY_YEARS = 1_000;
+const MAX_BROKER_NET_ASSETS_OBSERVATIONS_PER_YEAR = 366;
 
 /** @param {unknown} value @returns {value is BrokerNetAssetsObservation} */
 function isBrokerNetAssetsObservation(value) {
@@ -93,16 +97,113 @@ function isBrokerNetAssetsObservation(value) {
 }
 
 function normalizeBrokerNetAssetsHistory(value) {
-  if (!Array.isArray(value)) return [];
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error("Stored broker Net Assets history is malformed.");
   const byDate = new Map();
   for (const observation of value) {
-    if (isBrokerNetAssetsObservation(observation) && !byDate.has(observation.reportDate)) {
-      byDate.set(observation.reportDate, observation);
+    if (!isBrokerNetAssetsObservation(observation)) {
+      throw new Error("Stored broker Net Assets history contains an invalid observation.");
     }
+    if (!byDate.has(observation.reportDate)) byDate.set(observation.reportDate, observation);
   }
-  return [...byDate.values()]
-    .sort((left, right) => left.reportDate.localeCompare(right.reportDate))
-    .slice(-MAX_BROKER_NET_ASSETS_OBSERVATIONS);
+  return [...byDate.values()].sort((left, right) => left.reportDate.localeCompare(right.reportDate));
+}
+
+function normalizeBrokerNetAssetsHistoryYears(value) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_BROKER_NET_ASSETS_HISTORY_YEARS) {
+    throw new Error("Stored broker Net Assets history index is malformed.");
+  }
+  const years = new Set();
+  for (const year of value) {
+    if (typeof year !== "string" || !/^\d{4}$/.test(year) ||
+        !Number.isInteger(Number(year)) || Number(year) < 0 || Number(year) > 9999) {
+      throw new Error("Stored broker Net Assets history index contains an invalid year.");
+    }
+    years.add(year);
+  }
+  return [...years].sort();
+}
+
+/** @param {string} year */
+function brokerNetAssetsHistoryPartitionKey(year) {
+  return BROKER_NET_ASSETS_HISTORY_PARTITION_PREFIX + year;
+}
+
+/** @param {unknown} value @param {string} year */
+function normalizeBrokerNetAssetsHistoryPartition(value, year) {
+  const observations = normalizeBrokerNetAssetsHistory(value);
+  if (observations.length > MAX_BROKER_NET_ASSETS_OBSERVATIONS_PER_YEAR ||
+      observations.some(item => item.reportDate.slice(0, 4) !== year)) {
+    throw new Error("Stored broker Net Assets history partition is inconsistent.");
+  }
+  return observations;
+}
+
+/**
+ * Move the legacy monolithic series into year-bounded partitions in one
+ * transaction. If validation or any write fails, the transaction rolls back
+ * and the original v1 key remains available for recovery.
+ *
+ * @param {BrokerStreamMigrationTransaction} transaction
+ * @returns {Promise<string[]>}
+ */
+async function migrateLegacyBrokerNetAssetsHistory(transaction) {
+  const years = normalizeBrokerNetAssetsHistoryYears(
+    await transaction.get(BROKER_NET_ASSETS_HISTORY_INDEX_KEY)
+  );
+  const legacyValue = await transaction.get(BROKER_NET_ASSETS_HISTORY_LEGACY_KEY);
+  if (legacyValue === undefined) return years;
+
+  const partitions = new Map();
+  for (const year of years) {
+    const partitionValue = await transaction.get(brokerNetAssetsHistoryPartitionKey(year));
+    if (partitionValue === undefined) {
+      throw new Error("A broker Net Assets history partition referenced by the index is missing.");
+    }
+    partitions.set(year, normalizeBrokerNetAssetsHistoryPartition(partitionValue, year));
+  }
+
+  const legacyHistory = normalizeBrokerNetAssetsHistory(legacyValue);
+  for (const observation of legacyHistory) {
+    const year = observation.reportDate.slice(0, 4);
+    const partition = partitions.get(year) || [];
+    if (!partition.some(item => item.reportDate === observation.reportDate)) {
+      partition.push(observation);
+    }
+    partitions.set(year, partition);
+  }
+
+  const nextYears = [...partitions.keys()].sort();
+  if (nextYears.length > MAX_BROKER_NET_ASSETS_HISTORY_YEARS) {
+    throw new Error("Broker Net Assets history exceeds the supported year index.");
+  }
+  for (const [year, observations] of partitions) {
+    await transaction.put(
+      brokerNetAssetsHistoryPartitionKey(year),
+      normalizeBrokerNetAssetsHistoryPartition(observations, year)
+    );
+  }
+  await transaction.put(BROKER_NET_ASSETS_HISTORY_INDEX_KEY, nextYears);
+  await transaction.delete(BROKER_NET_ASSETS_HISTORY_LEGACY_KEY);
+  return nextYears;
+}
+
+/**
+ * @param {BrokerStreamMigrationTransaction} transaction
+ * @returns {Promise<BrokerNetAssetsObservation[]>}
+ */
+async function readBrokerNetAssetsHistory(transaction) {
+  const years = await migrateLegacyBrokerNetAssetsHistory(transaction);
+  const observations = [];
+  for (const year of years) {
+    const partitionValue = await transaction.get(brokerNetAssetsHistoryPartitionKey(year));
+    if (partitionValue === undefined) {
+      throw new Error("A broker Net Assets history partition referenced by the index is missing.");
+    }
+    observations.push(...normalizeBrokerNetAssetsHistoryPartition(partitionValue, year));
+  }
+  return observations.sort((left, right) => left.reportDate.localeCompare(right.reportDate));
 }
 
 /**
@@ -1826,10 +1927,12 @@ export class BrokerStreamDO extends PortfolioStateDO {
   async handleBrokerNetAssetsHistoryRequest(request) {
     const storage = /** @type {BrokerStreamStorage} */ (this.ctx.storage);
     if (request.method === "GET") {
-      const observations = normalizeBrokerNetAssetsHistory(
-        await storage.get(BROKER_NET_ASSETS_HISTORY_KEY)
-      );
-      return this.brokerJson({ ok: true, observations });
+      try {
+        const observations = await storage.transaction(readBrokerNetAssetsHistory);
+        return this.brokerJson({ ok: true, observations });
+      } catch {
+        return this.brokerJson({ error: "Broker Net Assets history storage is unavailable." }, 503);
+      }
     }
     if (request.method !== "POST") {
       return this.brokerJson({ error: "Method not allowed." }, 405);
@@ -1840,18 +1943,34 @@ export class BrokerStreamDO extends PortfolioStateDO {
     }
 
     const observation = parsed.observation;
-    const result = await storage.transaction(async transaction => {
-      const existing = normalizeBrokerNetAssetsHistory(
-        await transaction.get(BROKER_NET_ASSETS_HISTORY_KEY)
-      );
-      const previous = existing.find(item => item.reportDate === observation.reportDate);
-      if (previous) return { saved: false, observation: previous };
+    try {
+      const result = await storage.transaction(async transaction => {
+        const years = await migrateLegacyBrokerNetAssetsHistory(transaction);
+        const year = observation.reportDate.slice(0, 4);
+        const partitionKey = brokerNetAssetsHistoryPartitionKey(year);
+        const partitionValue = await transaction.get(partitionKey);
+        if (years.includes(year) && partitionValue === undefined) {
+          throw new Error("A broker Net Assets history partition referenced by the index is missing.");
+        }
+        const existing = normalizeBrokerNetAssetsHistoryPartition(partitionValue, year);
+        const previous = existing.find(item => item.reportDate === observation.reportDate);
+        if (previous) return { saved: false, observation: previous };
 
-      const next = normalizeBrokerNetAssetsHistory([...existing, observation]);
-      await transaction.put(BROKER_NET_ASSETS_HISTORY_KEY, next);
-      return { saved: true, observation };
-    });
-    return this.brokerJson({ ok: true, ...result });
+        const next = normalizeBrokerNetAssetsHistoryPartition([...existing, observation], year);
+        await transaction.put(partitionKey, next);
+        if (!years.includes(year)) {
+          const nextYears = [...years, year].sort();
+          if (nextYears.length > MAX_BROKER_NET_ASSETS_HISTORY_YEARS) {
+            throw new Error("Broker Net Assets history exceeds the supported year index.");
+          }
+          await transaction.put(BROKER_NET_ASSETS_HISTORY_INDEX_KEY, nextYears);
+        }
+        return { saved: true, observation };
+      });
+      return this.brokerJson({ ok: true, ...result });
+    } catch {
+      return this.brokerJson({ error: "Broker Net Assets history storage is unavailable." }, 503);
+    }
   }
 
   /**

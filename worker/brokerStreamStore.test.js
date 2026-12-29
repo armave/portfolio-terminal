@@ -236,7 +236,93 @@ describe("BrokerStreamDO cooldown migration boundary", () => {
     const history = await call(durableObject, path);
     expect(history.status).toBe(200);
     expect(await history.json()).toEqual({ ok: true, observations: [earlierObservation, observation] });
-    expect(storage.values.get("broker:net-assets-history:v1")).toEqual([earlierObservation, observation]);
+    expect(storage.values.get("broker:net-assets-history:index:v2")).toEqual(["2026"]);
+    expect(storage.values.get("broker:net-assets-history:year:v2:2026")).toEqual([earlierObservation, observation]);
+    expect(storage.values.has("broker:net-assets-history:v1")).toBe(false);
+  });
+
+  it("atomically migrates the legacy single-key history into year partitions", async () => {
+    const { storage, durableObject } = createBrokerStreamDO();
+    const observations = [
+      {
+        reportDate: "2025-12-31",
+        timestamp: Date.parse("2025-12-31T00:00:00.000Z"),
+        netAssets: 10_000,
+        currency: "USD",
+        source: "tradenet-broker-report",
+        reportType: "account_at_end",
+        timePeriod: "23:59:59",
+        receivedAt: 1_800_000_000_000
+      },
+      {
+        reportDate: "2026-01-02",
+        timestamp: Date.parse("2026-01-02T00:00:00.000Z"),
+        netAssets: 11_000,
+        currency: "USD",
+        source: "tradenet-broker-report",
+        reportType: "account_at_end",
+        timePeriod: "23:59:59",
+        receivedAt: 1_800_000_000_001
+      }
+    ];
+    storage.values.set("broker:net-assets-history:v1", observations);
+
+    const response = await call(durableObject, "/internal/freedom-net-assets-observations");
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ ok: true, observations });
+    expect(storage.values.get("broker:net-assets-history:index:v2")).toEqual(["2025", "2026"]);
+    expect(storage.values.get("broker:net-assets-history:year:v2:2025")).toEqual([observations[0]]);
+    expect(storage.values.get("broker:net-assets-history:year:v2:2026")).toEqual([observations[1]]);
+    expect(storage.values.has("broker:net-assets-history:v1")).toBe(false);
+  });
+
+  it("returns complete partitioned broker history beyond the legacy 1,095-date limit", async () => {
+    const { storage, durableObject } = createBrokerStreamDO();
+    const partitions = new Map();
+    const expected = [];
+    const dayMs = 86_400_000;
+    for (let index = 0; index < 1_500; index += 1) {
+      const reportDate = new Date(Date.UTC(2020, 0, 1) + index * dayMs).toISOString().slice(0, 10);
+      const observation = {
+        reportDate,
+        timestamp: Date.parse(reportDate + "T00:00:00.000Z"),
+        netAssets: index,
+        currency: "USD",
+        source: "tradenet-broker-report",
+        reportType: "account_at_end",
+        timePeriod: "23:59:59",
+        receivedAt: index + 1
+      };
+      expected.push(observation);
+      const year = reportDate.slice(0, 4);
+      const yearRows = partitions.get(year) || [];
+      yearRows.push(observation);
+      partitions.set(year, yearRows);
+    }
+    const years = [...partitions.keys()].sort();
+    storage.values.set("broker:net-assets-history:index:v2", years);
+    for (const [year, observations] of partitions) {
+      storage.values.set("broker:net-assets-history:year:v2:" + year, observations);
+    }
+
+    const response = await call(durableObject, "/internal/freedom-net-assets-observations");
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.observations).toHaveLength(1_500);
+    expect(payload.observations).toEqual(expected);
+    expect(payload.observations[0].reportDate).toBe("2020-01-01");
+  });
+
+  it("fails closed and preserves a malformed indexed partition", async () => {
+    const { storage, durableObject } = createBrokerStreamDO();
+    const malformedPartition = { unexpected: true };
+    storage.values.set("broker:net-assets-history:index:v2", ["2026"]);
+    storage.values.set("broker:net-assets-history:year:v2:2026", malformedPartition);
+
+    const response = await call(durableObject, "/internal/freedom-net-assets-observations");
+    expect(response.status).toBe(503);
+    expect(storage.values.get("broker:net-assets-history:year:v2:2026")).toBe(malformedPartition);
+    expect(storage.values.get("broker:net-assets-history:index:v2")).toEqual(["2026"]);
   });
 
   it("rejects non-USD, malformed and non-finite broker observations without persisting them", async () => {
@@ -265,6 +351,7 @@ describe("BrokerStreamDO cooldown migration boundary", () => {
       expect(response.status).toBe(400);
     }
     expect(storage.values.has("broker:net-assets-history:v1")).toBe(false);
+    expect(storage.values.has("broker:net-assets-history:index:v2")).toBe(false);
     expect((await call(durableObject, "/internal/freedom-net-assets-observations", undefined, "PUT")).status).toBe(405);
   });
 
