@@ -34,7 +34,7 @@ This directory contains maintained product and engineering references, current o
 - [TradeNet account risk controls](TRADE_NET_ACCOUNT_CONTROLS_IMPLEMENTATION.md) — read-only account/instrument-constraint specification, including the distinction between app-side scenario estimates and currently unverified broker buying power/quantity caps.
 - [Request orchestration](request-orchestration-r03-r05-2026-11-13.md) — shared scheduler priorities, request lifecycle, history synchronization and regression gates.
 - [Shared table pagination](table-pagination-pattern.md) — the supported reusable pagination pattern.
-- [Shared UI components](shared-ui-components.md) — operation activity feedback, data-quality notices, notification viewport and their ownership contracts.
+- [Shared UI components](shared-ui-components.md) — shared modal presentation, progressive disclosure, operation activity feedback, data-quality notices and notification viewport ownership contracts.
 - [Trades history UX](trades-history-ux.md) — broker freshness, refresh semantics, sorting, and explicit exact/bounded/unknown financial data-quality presentation.
 - [Trades history synchronization ownership](trades-history-sync-ownership.md) — account/session-scoped reconciliation, coalescing, request-owned progress, checkpoint safety, and persistence boundaries.
 - [Compare Exits UX](exit-comparison-ux.md) — scenario cost breakdown, quote provenance, signed cash/debt interpretation, exact dates, and responsive results presentation.
