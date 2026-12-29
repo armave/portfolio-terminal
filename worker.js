@@ -1,3 +1,5 @@
+// @ts-check
+
 import { sanitizeFreedomMarketDepth } from "./src/services/freedomMarketDepth.js";
 import { logServerDiagnostic } from "./safeServerDiagnostics.js";
 import { MAX_TICKERS, applyWorkerSecurityHeaders, isValidDateOnly, jsonError, resolveCorsHeaders, validSymbolList } from "./worker/httpSecurity.js";
@@ -27,10 +29,21 @@ import {
     handleYahooQuoteRoute
 } from "./worker/marketDataDispatch.js";
 
+/**
+ * @typedef {{ fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> }} WorkerDurableObjectStub
+ * @typedef {{ ttlMs?: number, staleIfErrorMs?: number, persist?: boolean, kv?: KVNamespace, includeCacheMetadata?: boolean }} WorkerProviderCacheOptions
+ * @typedef {{ provider?: unknown, durationMs?: unknown, success?: unknown }} ProviderMetricFields
+ */
+
 // Production rollback keeps the December 3 Worker routes and Durable Object contract.
 // Keep the live stream and one-shot diagnostic on the same global-position book model.
 export { sanitizeFreedomMarketDepth };
 
+/**
+ * @param {unknown} candidate
+ * @param {unknown} expected
+ * @returns {Promise<boolean>}
+ */
 async function constantTimeSecretEquals(candidate, expected) {
     if (typeof candidate !== "string" || typeof expected !== "string") return false;
     const encoder = new TextEncoder();
@@ -48,6 +61,7 @@ async function constantTimeSecretEquals(candidate, expected) {
 }
 
 const MAX_REQUEST_BYTES = 20 * 1024 * 1024;
+/** @type {Record<string, number>} */
 const PROVIDER_CACHE_TTL_MS = {
     yahoo_quote: 8_000,
     yahoo_deep: 6 * 60 * 60 * 1000,
@@ -61,6 +75,7 @@ const PROVIDER_CACHE_TTL_MS = {
     finnhub_calendar: 24 * 60 * 60 * 1000,
     finnhub_market_status: 15_000
 };
+/** @type {Record<string, number>} */
 const PROVIDER_COOLDOWN_MS = {
     yahoo_quote: 3_000,
     yahoo_deep: 15_000,
@@ -74,21 +89,28 @@ const PROVIDER_COOLDOWN_MS = {
     finnhub_calendar: 30_000,
     finnhub_market_status: 5_000
 };
+/** @type {Map<string, number>} */
 const providerCooldowns = new Map();
+/** @type {Map<string, number>} */
 const providerSymbolCooldowns = new Map();
 
 const SAFE_PROVIDER_METRIC_NAMES = new Set(["cache_hit", "cache_failure", "provider_cooldown", "provider_request", "provider_failure"]);
 const SAFE_PROVIDER_METRIC_PROVIDERS = new Set(["freedom_quote", "finnhub", "finnhub_news", "stocktwits", "twelvedata", "finnhub_history", "finnhub_calendar", "finnhub_market_status", "finnhub_events", "yahoo_quote", "yahoo_deep", "gemini"]);
 
+/**
+ * @param {string} metric
+ * @param {ProviderMetricFields} [fields={}]
+ * @returns {void}
+ */
 function providerMetric(metric, fields = {}) {
     // Metrics are intentionally non-identifying: never spread caller fields.
     const values = fields && typeof fields === "object" && !Array.isArray(fields) ? fields : {};
     const entry = {
         type: "provider_metric",
         metric: SAFE_PROVIDER_METRIC_NAMES.has(metric) ? metric : "unknown",
-        provider: SAFE_PROVIDER_METRIC_PROVIDERS.has(values.provider) ? values.provider : "unknown"
+        provider: typeof values.provider === "string" && SAFE_PROVIDER_METRIC_PROVIDERS.has(values.provider) ? values.provider : "unknown"
     };
-    if (Number.isFinite(values.durationMs) && values.durationMs >= 0) entry.durationMs = values.durationMs;
+    if (typeof values.durationMs === "number" && Number.isFinite(values.durationMs) && values.durationMs >= 0) entry.durationMs = values.durationMs;
     if (typeof values.success === "boolean") entry.success = values.success;
     console.info(JSON.stringify(entry));
 }
@@ -107,24 +129,48 @@ export function clearProviderResponseStateForTests() {
     providerSymbolCooldowns.clear();
 }
 
+/**
+ * Read only the bounded retry metadata needed for provider cooldowns.
+ * @param {unknown} error
+ * @param {number} fallbackMs
+ * @returns {number}
+ */
 function providerRetryAfterMs(error, fallbackMs) {
-    const raw = error?.headers?.get?.("Retry-After");
+    const errorRecord = error && typeof error === "object"
+        ? /** @type {Record<string, unknown>} */ (error)
+        : {};
+    const headers = errorRecord.headers;
+    const raw = headers && typeof headers === "object" && "get" in headers && typeof headers.get === "function"
+        ? headers.get("Retry-After")
+        : null;
     if (typeof raw === "string" && raw.trim()) {
         const seconds = Number(raw);
         const parsed = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(raw) - Date.now();
         if (Number.isFinite(parsed)) return Math.max(1000, Math.min(60_000, parsed));
     }
-    const supplied = Number(error?.retryAfterMs);
+    const supplied = Number(errorRecord.retryAfterMs);
     if (Number.isFinite(supplied) && supplied > 0) return Math.max(1000, Math.min(60_000, supplied));
     return Math.max(1000, Math.min(60_000, fallbackMs));
 }
 
+/**
+ * @param {unknown} error
+ * @returns {boolean}
+ */
 function isProviderWideFailure(error) {
-    const status = Number(error?.status);
+    const errorRecord = error && typeof error === "object"
+        ? /** @type {Record<string, unknown>} */ (error)
+        : {};
+    const status = Number(errorRecord.status);
     return status === 401 || status === 403 || status === 408 || status === 425 ||
         status === 429 || status >= 500 || error instanceof TypeError;
 }
 
+/**
+ * @param {string} provider
+ * @param {number} retryAfterMs
+ * @returns {Error & { status: number, retryAfterSeconds: number }}
+ */
 function providerCooldownError(provider, retryAfterMs) {
     return Object.assign(
         new Error(`${provider} provider temporarily cooling down after an upstream failure.`),
@@ -132,13 +178,20 @@ function providerCooldownError(provider, retryAfterMs) {
     );
 }
 
+/**
+ * @param {string} provider
+ * @param {string} key
+ * @param {() => Promise<unknown>} fetcher
+ * @param {WorkerProviderCacheOptions} [options={}]
+ * @returns {Promise<unknown>}
+ */
 async function withProviderCache(provider, key, fetcher, options = {}) {
     const cacheKey = `${provider}:${key}`;
     const now = Date.now();
-    const ttlMs = Number.isSafeInteger(options.ttlMs) && options.ttlMs > 0
+    const ttlMs = typeof options.ttlMs === "number" && Number.isSafeInteger(options.ttlMs) && options.ttlMs > 0
         ? options.ttlMs
         : (PROVIDER_CACHE_TTL_MS[provider] || 5_000);
-    const staleIfErrorMs = Number.isSafeInteger(options.staleIfErrorMs) && options.staleIfErrorMs > 0
+    const staleIfErrorMs = typeof options.staleIfErrorMs === "number" && Number.isSafeInteger(options.staleIfErrorMs) && options.staleIfErrorMs > 0
         ? options.staleIfErrorMs
         : 0;
     const cacheOptions = {
@@ -192,11 +245,12 @@ async function withProviderCache(provider, key, fetcher, options = {}) {
         } else {
             providerSymbolCooldowns.set(cacheKey, expiresAt);
             if (providerSymbolCooldowns.size > 500) {
-                providerSymbolCooldowns.delete(providerSymbolCooldowns.keys().next().value);
+                const oldestKey = providerSymbolCooldowns.keys().next().value;
+                if (oldestKey !== undefined) providerSymbolCooldowns.delete(oldestKey);
             }
         }
         if (error && typeof error === "object") {
-            error.retryAfterSeconds = Math.max(1, Math.ceil(cooldownMs / 1000));
+            Object.assign(error, { retryAfterSeconds: Math.max(1, Math.ceil(cooldownMs / 1000)) });
         }
         providerMetric("provider_failure", { provider, durationMs: Date.now() - startedAt });
         if (cacheKeyEntry && staleIfErrorMs > 0 && cacheKeyEntry.staleUntil > Date.now()) {
@@ -212,10 +266,16 @@ async function withProviderCache(provider, key, fetcher, options = {}) {
 const PORTFOLIO_STATE_INTERNAL_BODY_MAX_BYTES = 1024 * 1024;
 const GUEST_ACCOUNT_RATE_LIMIT_PERIOD_SECONDS = 60;
 
+/** @param {ArrayBuffer} bytes @returns {string} */
 function bytesToHex(bytes) {
     return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/**
+ * @param {Request} request
+ * @param {Env} env
+ * @returns {Promise<Request>}
+ */
 async function signPortfolioStateInternalRequest(request, env) {
     const secret = typeof env?.TENANT_INTERNAL_AUTH_SECRET === "string"
         ? env.TENANT_INTERNAL_AUTH_SECRET
@@ -247,6 +307,10 @@ async function signPortfolioStateInternalRequest(request, env) {
     return new Request(request, { headers });
 }
 
+/**
+ * @param {Env} env
+ * @returns {WorkerDurableObjectStub | null}
+ */
 function getPortfolioStateStub(env) {
     const namespace = env?.PORTFOLIO_STATE_DO;
     if (!namespace || typeof namespace.idFromName !== "function" || typeof namespace.get !== "function") return null;
@@ -264,6 +328,10 @@ function getPortfolioStateStub(env) {
     };
 }
 
+/**
+ * @param {Env} env
+ * @returns {WorkerDurableObjectStub | null}
+ */
 function getBrokerStreamStub(env) {
     const namespace = env?.BROKER_STREAM_DO;
     if (!namespace || typeof namespace.idFromName !== "function" || typeof namespace.get !== "function") {
@@ -285,6 +353,11 @@ function getBrokerStreamStub(env) {
  * Transfer a sanitized, persisted provider cooldown from the legacy v1 DO to
  * the new broker-stream DO before the latter can issue any TradeNet login.
  * The destination migration is transactional and idempotent.
+ */
+/**
+ * @param {Env} env
+ * @param {Record<string, string>} corsHeaders
+ * @returns {Promise<Response | null>}
  */
 async function ensureBrokerStreamCooldownMigrated(env, corsHeaders) {
     const localOrTest = env?.ENVIRONMENT === undefined ||
@@ -354,6 +427,15 @@ const freedomRouteHandlers = createFreedomRouteHandlers({
     logServerDiagnostic
 });
 
+/**
+ * @param {Request} request
+ * @param {Env} env
+ * @param {string} action
+ * @param {string} role
+ * @param {string} accountId
+ * @param {Record<string, string>} corsHeaders
+ * @returns {Promise<Response | null>}
+ */
 async function enforceAccountRateLimit(request, env, action, role, accountId, corsHeaders) {
     const required = env.PROXY_RATE_LIMITER_REQUIRED === "true";
     const limiter = role === "guest" ? env.GUEST_ACCOUNT_RATE_LIMITER : env.PROXY_RATE_LIMITER;
@@ -380,6 +462,12 @@ async function enforceAccountRateLimit(request, env, action, role, accountId, co
     }
 }
 
+/**
+ * The authenticated Durable Object response is the authority for the principal role.
+ * @param {WorkerDurableObjectStub} authStub
+ * @param {Request} request
+ * @returns {Promise<{ id: string, role?: string } | null>}
+ */
 async function resolveAuthPrincipal(authStub, request) {
     const headers = new Headers({ "Content-Type": "application/json" });
     const appAuth = request.headers.get("X-App-Auth");
@@ -401,6 +489,12 @@ async function resolveAuthPrincipal(authStub, request) {
     }
 }
 
+/**
+ * @param {RequestInfo | URL} input
+ * @param {RequestInit} [init={}]
+ * @param {number} [timeoutMs=8000]
+ * @returns {Promise<Response>}
+ */
 export async function fetchWithTimeout(input, init = {}, timeoutMs = 8000) {
     const controller = new AbortController();
     const externalSignal = init.signal;
@@ -467,6 +561,10 @@ export async function fetchWithTimeout(input, init = {}, timeoutMs = 8000) {
 
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
 
+/**
+ * @param {unknown} value
+ * @returns {string}
+ */
 export function normalizeMarketState(value) {
     const marketState = typeof value === "string" ? value : "CLOSED";
     if (marketState === "PREPRE") return "PRE";
@@ -476,6 +574,10 @@ export function normalizeMarketState(value) {
 
 /**
  * Obtains an ephemeral Yahoo session cookie and authorization crumb.
+ */
+/**
+ * Obtain a short-lived public Yahoo session pair for one provider request.
+ * @returns {Promise<{ cookie: string, crumb: string }>}
  */
 async function getYahooCredentials() {
     // Step 1: Hit fc.yahoo.com to acquire the initial session cookie
@@ -546,6 +648,11 @@ async function getYahooCredentials() {
  * reconstruct the reported total.
  */
 
+/**
+ * @param {Request} request
+ * @param {Env} env
+ * @returns {Promise<Response>}
+ */
 async function handleWorkerRequest(request, env) {
     const authRouteDependencies = {
         authEdgeRateLimitedPaths: AUTH_EDGE_RATE_LIMITED_PATHS,
@@ -645,6 +752,12 @@ async function handleWorkerRequest(request, env) {
     }
 }
 
+/**
+ * Capture only missing completed broker Net Assets report dates.
+ * @param {Env} env
+ * @param {number} scheduledTime
+ * @returns {Promise<{ reportDate: string, saved: boolean, alreadyPresent: boolean, capturedDates: string[] }>}
+ */
 async function runScheduledBrokerNetAssetsCapture(env, scheduledTime) {
     if (!env?.BROKER_STREAM_DO) throw new Error("BROKER_STREAM_DO binding is required for scheduled broker history.");
     const brokerStub = getBrokerStreamStub(env);
