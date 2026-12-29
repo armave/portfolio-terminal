@@ -74,6 +74,15 @@ describe('progressive disclosure coverage', () => {
     expect(risk).toContain('This sensitivity is illustrative, not a broker call price or liquidation forecast.');
     expect(risk).toContain('<details class="margin-risk-overview-disclosure">');
     expect(risk).toContain('<details class="margin-risk-overview-disclosure margin-risk-stress-disclosure">');
+    const summaryStart = risk.indexOf('<div class="margin-risk-overview-grid">');
+    const summaryEnd = risk.indexOf('</div>', summaryStart);
+    const primarySummary = risk.slice(summaryStart, summaryEnd);
+    expect((primarySummary.match(/<OverviewItem/g) ?? [])).toHaveLength(4);
+    expect(primarySummary).toContain("translateText('Risk status', language)");
+    expect(primarySummary).toContain("translateText('Data quality', language)");
+    expect(primarySummary).not.toContain("Configured maintenance threshold");
+    expect(risk).toContain("value={collateralText}");
+    expect(risk).toContain("translateText('Configured maintenance threshold', language)");
     expect(risk).toContain("riskSnapshot.longExposure");
     expect(risk).toContain("riskSnapshot.initialMarginRequirement.amount");
     expect(risk).not.toContain('class="margin-risk-overview-disclosure" open');
