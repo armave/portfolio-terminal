@@ -356,3 +356,10 @@ Combined refreshes portfolio quotes/checkpoints; Balance refreshes quotes and br
 Section-level validation must cover the existing demand-driven owners: Performance history, Market Insights tabs, Settings user management, broker reconciliation, and Cash Activity. The hidden Trades desk must not keep broker execution/history subscriptions active or initiate its automatic history/cashflow reconciliation while another page is active. Financially coupled portfolio state remains atomic; no field-level financial merging or partial snapshot replacement is introduced.
 
 Automated tests cover page/role/section requirement mapping, in-flight coalescing, independent freshness, failure retry, visibility revalidation, session-generation isolation, guest projection-before-quotes ordering, startup quote-only gating, and Manual Sync retaining its existing comprehensive behavior. Mock-based CI is not a physical two-device or live broker acceptance test.
+
+
+## Incremental PortfolioStateDO authentication type checking
+
+The v1 Durable Object delegates its pure authentication/session invariants to the per-file `// @ts-check` module `worker/portfolioStateAuth.js`. This checked boundary owns fixed-size internal assertion decoding, bounded session-index generation/membership validation, the existing administrator/guest/preview absolute-expiry policy, and atomic one-use internal nonce consumption.
+
+`state-store.js` remains the v1 orchestration and persistence owner. This slice does not enable global `checkJs`, change the stored session/index or nonce shapes, change session lifetimes, alter authorization roles, or move account/session mutations outside their existing Durable Object transactions. The legacy Durable Object class and its remaining transaction-owning methods are still not body-checked; further migration must stay incremental and preserve the existing storage/API contracts. The existing `user-auth.test.js` and Worker deployment validation continue to exercise the integrated class behavior.
