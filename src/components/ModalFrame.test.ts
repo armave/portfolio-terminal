@@ -10,8 +10,13 @@ describe('shared modal frame', () => {
     const frame = readSource('./ModalFrame.tsx');
 
     expect(frame).toContain("type ModalPhase = 'opening' | 'open' | 'closing'");
-    expect(frame).toContain('MODAL_TRANSITION_MS = 200');
+    expect(frame).toContain('MODAL_TRANSITION_MS = 240');
     expect(frame).toContain('view.requestAnimationFrame');
+    expect(frame).toContain('secondAnimationFrame = view.requestAnimationFrame');
+    expect(frame).toContain("matchMedia?.('(max-width: 639px)')");
+    expect(frame).toContain("mobileMotion === 'sheet'");
+    expect(frame).toContain('translate3d(0, 100%, 0)');
+    expect(frame).toContain('translate3d(0, 24px, 0) scale(0.985)');
     expect(frame).toContain('window.setTimeout');
     expect(frame).toContain('prefers-reduced-motion: reduce');
     expect(frame).toContain('data-modal-state={phase}');
@@ -37,6 +42,7 @@ describe('shared modal frame', () => {
   it('routes all migrated modal close controls through the shared frame lifecycle', () => {
     const modalPaths = [
       './ExitComparisonModal.tsx',
+      './BuyMoreModal.tsx',
       './MarginIntelligenceModal.tsx',
       './MarketDepthModal.tsx',
       './MarginRiskOverviewModal.tsx',
@@ -61,6 +67,7 @@ describe('shared modal frame', () => {
   it('keeps focus management and content in their owning modules', () => {
     const modalPaths = [
       './ExitComparisonModal.tsx',
+      './BuyMoreModal.tsx',
       './MarginIntelligenceModal.tsx',
       './MarketDepthModal.tsx',
       './MarginRiskOverviewModal.tsx',
@@ -121,6 +128,14 @@ describe('shared modal frame', () => {
       expect(frame).toContain(`env(safe-area-inset-${side})`);
     });
     expect(frame).toContain("overscrollBehavior: 'contain'");
+  });
+
+  it('keeps authentication in the modal audit while retaining its separate controlled lifecycle', () => {
+    const auth = readSource('./AuthModal.tsx');
+    expect(auth).toContain('role="dialog"');
+    expect(auth).toContain('aria-modal="true"');
+    expect(auth).toContain('useDialogFocus(dialogRef, { active: isOpen');
+    expect(auth).not.toContain('<ModalFrame');
   });
 
   it('describes each scenario dialog through the shared frame', () => {
