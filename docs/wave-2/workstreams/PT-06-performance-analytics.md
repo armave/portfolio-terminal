@@ -32,7 +32,7 @@ PT-01 calculation contracts are merged. PT-02 transaction/cash-flow events (PR #
 - [x] Implement separate dividend/fee/commission/interest summaries and document the no-double-count rule.
 - [ ] Reconcile these summaries to actual PT-02 transaction/source events.
 - [x] Generic keyed item attribution must reconcile opening/closing values, item flows, and profit to portfolio Modified Dietz return within the configured tolerance.
-- [x] Incomplete observations/flows return unavailable; provisional inputs produce provisional results; mixed currencies are rejected. Runtime mapping from PT-04/PT-07 quality metadata remains pending.
+- [x] Incomplete observations/flows return unavailable; provisional inputs produce provisional results. Dated foreign-currency cashflows, trade security values and explicit non-USD fees are normalized into USD only with a complete exact-date, source-provenanced TradeNet rate; missing rates remain unavailable. Broker/app valuation observations remain USD-only.
 - [x] New calculation functions are pure and do not mutate portfolio state or accounting fields.
 
 ## Required validation
@@ -79,4 +79,4 @@ Not yet integrated (intentionally waits for other parallel Wave 2 streams):
 - Security/account-level attribution wiring from actual position and cash records.
 - Benchmark-provider wiring (the pure total-return comparison function is implemented), dashboard UI, and persisted/reporting integration.
 
-This merged slice is a calculation foundation, not a finished user-facing performance dashboard. PT-02 and PT-04 contracts are now present on `dev`; runtime mapping from transaction history and reconciled snapshots, PT-07 market/FX adapters, persistent valuation history, benchmark-provider integration, and UI remain follow-on scope. Exact-head automated validation is required for every synchronized kernel change. No production/live broker performance result is claimed; keep issue #334 open until integration and remaining acceptance criteria are complete.
+The `dev` implementation now includes the user-facing performance panel, persistent valuation history, broker Net Assets observations, transaction/cashflow adapters, and the exact-date TradeNet FX adapter for dated non-USD flow/trade inputs. The deterministic TWR/XIRR kernels remain pure and unchanged. Consolidated non-USD portfolio valuation and production benchmark-provider integration remain out of scope. Exact-head automated validation is required for every synchronized kernel change. No production/live broker performance result is claimed; authenticated TradeNet FX QA and remaining product acceptance are separate release checks.

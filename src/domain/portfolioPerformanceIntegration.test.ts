@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { appendDailyPerformanceValuation, capturePortfolioPerformanceValuation, isPortfolioPerformanceValuationSnapshot } from './portfolioPerformanceCapture';
 import { buildPortfolioPerformanceReport } from './portfolioPerformanceIntegration';
 import type { PortfolioState, PortfolioPerformanceValuationSnapshot } from '../types/portfolio';
+import type { HistoricalFxRateBatch } from '../services/historicalFxRateContracts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const BASE = Date.parse('2026-01-01T12:00:00.000Z');
@@ -610,7 +611,71 @@ describe('buildPortfolioPerformanceReport', () => {
       }]
     } as unknown as Pick<PortfolioState, 'performanceValuations' | 'transactionEvents' | 'cashflows'>);
     expect(mixed.status).toBe('unavailable');
-    expect(mixed.reason).toContain('different or unknown currency');
+    expect(mixed.reason).toContain('Historical FX coverage is incomplete');
+  });
+
+  it('converts foreign-currency external flows and income costs only with exact same-date USD-base rates', () => {
+    const timestamp = BASE + DAY / 2;
+    const state = {
+      performanceValuations: [snapshot(BASE, 1000), snapshot(BASE + DAY, 1100)],
+      transactionEvents: [{
+        id: 'amd-deposit', schemaVersion: 1, type: 'cash.deposit',
+        actor: { type: 'broker' }, source: 'freedom-tradenet-cashflow',
+        effectiveAt: timestamp, recordedAt: timestamp,
+        currency: 'AMD', externalCashFlowAmount: 50,
+        externalReferenceId: 'cashflow-amd-1'
+      }],
+      cashflows: [{
+        id: 'freedom-dividend-eur-1',
+        date: new Date(timestamp).toISOString(),
+        type: 'Dividend',
+        amount: 9.2,
+        currency: 'EUR',
+        description: 'Foreign-currency dividend',
+        raw: { operation_type: 'Dividend' }
+      }]
+    } as unknown as Pick<PortfolioState, 'performanceValuations' | 'transactionEvents' | 'cashflows'>;
+
+    const withoutRates = buildPortfolioPerformanceReport(state);
+    expect(withoutRates.status).toBe('unavailable');
+    expect(withoutRates.historicalFxRequests).toEqual([{
+      baseCurrency: 'USD',
+      currencies: ['AMD', 'EUR'],
+      requestedDate: '2026-01-02'
+    }]);
+
+    const receivedAt = timestamp + 1_000;
+    const batch: HistoricalFxRateBatch = {
+      provider: 'TRADENET',
+      baseCurrency: 'USD',
+      requestedDate: '2026-01-02',
+      requestedSource: null,
+      receivedAt,
+      quality: 'complete',
+      issues: [],
+      rates: [{
+        baseCurrency: 'USD', quoteCurrency: 'AMD', direction: 'BASE_TO_QUOTE',
+        requestedDate: '2026-01-02', effectiveDate: '2026-01-02', rate: 500,
+        sources: ['CBR'], sourceTitles: ['Central Bank of Armenia'], receivedAt,
+        status: 'available', quality: 'complete', freshness: 'same-date',
+        carriedForward: false, issues: []
+      }, {
+        baseCurrency: 'USD', quoteCurrency: 'EUR', direction: 'BASE_TO_QUOTE',
+        requestedDate: '2026-01-02', effectiveDate: '2026-01-02', rate: 0.92,
+        sources: ['ECB'], sourceTitles: ['European Central Bank'], receivedAt,
+        status: 'available', quality: 'complete', freshness: 'same-date',
+        carriedForward: false, issues: []
+      }]
+    };
+    const report = buildPortfolioPerformanceReport(state, [batch]);
+    expect(report.status).not.toBe('unavailable');
+    expect(report.currency).toBe('USD');
+    expect(report.timeWeighted?.status).not.toBe('unavailable');
+    expect(report.incomeCosts?.status).toBe('available');
+    if (report.incomeCosts && report.incomeCosts.status !== 'unavailable') {
+      expect(report.incomeCosts.value.dividends).toBeCloseTo(10, 10);
+    }
+    expect(report.historicalFxRequests).toBeUndefined();
   });
 
   it('counts one broker income row when the same dividend was already posted manually', () => {
