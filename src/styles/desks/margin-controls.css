@@ -239,7 +239,9 @@
 
   .margin-risk-overview-dialog {
     width: 100%;
+    height: min(86vh, 46rem);
     height: min(86dvh, 46rem);
+    max-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 1.5rem);
     max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 1.5rem);
     min-height: 0;
     border: 1px solid rgba(148, 163, 184, .28);
