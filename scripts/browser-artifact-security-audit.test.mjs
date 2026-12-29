@@ -55,7 +55,7 @@ describe('generated browser artifact security audit', () => {
     expect(result.violations).toEqual([]);
     expect(result.report.filesAudited).toContain('index.html');
     expect(result.report.origins.map((row) => row.origin)).toEqual([
-      'https://bit.ly', 'https://finviz.com', 'https://finnhub.io',
+      'https://bit.ly', 'https://finnhub.io', 'https://finviz.com',
       'https://rolldown.rs', 'https://stocktwits.com',
       'https://trading-proxy.armenavetisyan-sa.workers.dev',
       'wss://trading-proxy.armenavetisyan-sa.workers.dev'
