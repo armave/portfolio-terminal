@@ -194,11 +194,12 @@ async function withProviderCache(provider, key, fetcher, options = {}) {
     const staleIfErrorMs = typeof options.staleIfErrorMs === "number" && Number.isSafeInteger(options.staleIfErrorMs) && options.staleIfErrorMs > 0
         ? options.staleIfErrorMs
         : 0;
+    const cacheKv = /** @type {KVNamespace | undefined} */ (options.kv);
     const cacheOptions = {
         ttlMs,
         staleIfErrorMs,
         persist: options.persist === true,
-        ...(options.persist === true && options.kv ? { kv: options.kv } : {})
+        ...(options.persist === true && cacheKv ? { kv: cacheKv } : {})
     };
     const cached = await providerResponseCache.get(provider, key, cacheOptions);
     const includeCacheMetadata = options.includeCacheMetadata === true;
