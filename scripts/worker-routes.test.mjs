@@ -58,6 +58,23 @@ describe("Worker authentication and health routes", () => {
     expect(response.headers.get("X-DO")).toBe("kept");
     expect(response.headers.get("X-Test-Cors")).toBe("enabled");
   });
+  it("returns a safe unavailable response when the auth Durable Object stub cannot be created", async () => {
+    const { deps } = authSetup({ getPortfolioStateStub: vi.fn(() => null) });
+    const response = await handleAuthRoute(
+      new Request("https://worker.test/api/auth/login", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
+      }),
+      { PORTFOLIO_STATE_DO: {} },
+      cors,
+      deps
+    );
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({
+      error: "Account service unavailable. Check the Cloudflare Worker logs."
+    });
+    expect(deps.resolveAuthPrincipal).not.toHaveBeenCalled();
+  });
+
   it("verifies bootstrap credentials, removes them from JSON, and injects workspace encryption key", async () => {
     const { stub, deps } = authSetup();
     let forwarded;

@@ -1,5 +1,10 @@
 // PortfolioStateDO owns the v1 account and cloud-state contract; keep this path in deploy-worker.yml.
 import { logServerDiagnostic } from "./safeServerDiagnostics.js";
+import {
+  isPortfolioSessionIndexCurrent,
+  resolvePortfolioSessionLifetime,
+  verifyPortfolioStateInternalRequest
+} from "./worker/portfolioStateAuth.js";
 import { createTenantKeyRecord, isTenantKeyRecordValid, isTenantKmsConfigured } from "./tenant-key-service.js";
 import {
   isTenantDirectoryRecord,
@@ -58,6 +63,9 @@ const HISTORICAL_FX_RATE_TIMES_KEY = "market-data:historical-fx:request-times:v1
 const HISTORICAL_FX_RATE_LIMIT_WINDOW_MS = 60_000;
 const HISTORICAL_FX_RATE_LIMIT_MAX_REQUESTS = 4;
 const HISTORICAL_FX_CACHE_MAX_ENTRIES = 100;
+const HISTORICAL_FX_ARCHIVE_PREFIX = "market-data:historical-fx:archive:v1:";
+const HISTORICAL_FX_ARCHIVE_INDEX_KEY = "market-data:historical-fx:archive-index:v1";
+const HISTORICAL_FX_ARCHIVE_MAX_ENTRIES = 1095;
 const PORTFOLIO_STATE_INTERNAL_ASSERTION_TTL_MS = 60_000;
 const PORTFOLIO_STATE_INTERNAL_ASSERTION_NONCES_KEY = "portfolio-state:internal-assertion-nonces:v1";
 const PORTFOLIO_STATE_INTERNAL_ASSERTION_MAX_NONCES = 4_096;
@@ -82,6 +90,12 @@ const AUTH_GUEST_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const AUTH_ADMIN_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const AUTH_ADMIN_PREVIEW_SESSION_TTL_MS = 30 * 60 * 1000;
 const AUTH_LEGACY_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const AUTH_SESSION_TTL_POLICY = {
+  adminSessionTtlMs: AUTH_ADMIN_SESSION_TTL_MS,
+  guestSessionTtlMs: AUTH_GUEST_SESSION_TTL_MS,
+  adminPreviewSessionTtlMs: AUTH_ADMIN_PREVIEW_SESSION_TTL_MS,
+  legacyGuestSessionTtlMs: AUTH_LEGACY_SESSION_TTL_MS
+};
 const AUTH_SESSION_MAX_PER_USER = 5;
 const AUTH_SESSION_CLEANUP_BATCH_SIZE = 100;
 const AUTH_SESSION_CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
@@ -115,15 +129,6 @@ function authJson(body, status = 200) {
 function normalizeAccountName(value) {
   return typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
 }
-function decodePortfolioStateAssertion(value) {
-  if (typeof value !== "string" || !/^[a-f0-9]{64}$/i.test(value)) return null;
-  const bytes = new Uint8Array(32);
-  for (let index = 0; index < bytes.length; index += 1) {
-    bytes[index] = Number.parseInt(value.slice(index * 2, index * 2 + 2), 16);
-  }
-  return bytes;
-}
-
 export class PortfolioStateDO {
   /**
    * @param {DurableObjectState} ctx
@@ -177,53 +182,14 @@ export class PortfolioStateDO {
   }
 
   async authorizeInternalRequest(request) {
-    const secret = typeof this.env?.TENANT_INTERNAL_AUTH_SECRET === "string" ? this.env.TENANT_INTERNAL_AUTH_SECRET : "";
-    if (secret.length < 32) return false;
-    const url = new URL(request.url);
-    if (!url.pathname.startsWith("/internal/")) return false;
-    const timestamp = Number(request.headers.get("X-Portfolio-State-Timestamp"));
-    const nonce = request.headers.get("X-Portfolio-State-Nonce");
-    const supplied = decodePortfolioStateAssertion(request.headers.get("X-Portfolio-State-Assertion"));
-    const now = Date.now();
-    if (!Number.isSafeInteger(timestamp) || Math.abs(now - timestamp) > PORTFOLIO_STATE_INTERNAL_ASSERTION_TTL_MS ||
-        !/^[a-f0-9]{32}$/i.test(nonce || "") || !supplied) return false;
-    let body;
-    try { body = await request.clone().arrayBuffer(); } catch { return false; }
-    if (body.byteLength > PORTFOLIO_STATE_INTERNAL_BODY_MAX_BYTES) return false;
-    const bodyDigest = toHex(await crypto.subtle.digest("SHA-256", body));
-    const canonical = [
-      request.method.toUpperCase(), url.pathname, url.search,
-      bodyDigest, String(timestamp), nonce
-    ].join("\n");
-    let key;
-    try {
-      key = await crypto.subtle.importKey("raw", authEncoder.encode(secret),
-        { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-    } catch { return false; }
-    let valid = false;
-    try { valid = await crypto.subtle.verify("HMAC", key, supplied, authEncoder.encode(canonical)); }
-    catch { return false; }
-    if (!valid) return false;
-    return this.consumePortfolioStateInternalNonce(nonce, Math.max(now, timestamp) + PORTFOLIO_STATE_INTERNAL_ASSERTION_TTL_MS);
-  }
-
-  async consumePortfolioStateInternalNonce(nonce, expiresAt) {
-    return this.ctx.storage.transaction(async (transaction) => {
-      const stored = await transaction.get(PORTFOLIO_STATE_INTERNAL_ASSERTION_NONCES_KEY);
-      if (stored !== undefined &&
-          (!Array.isArray(stored) || stored.length > PORTFOLIO_STATE_INTERNAL_ASSERTION_MAX_NONCES)) return false;
-      const now = Date.now();
-      const active = [];
-      for (const entry of stored || []) {
-        if (!entry || typeof entry.nonce !== "string" ||
-            !Number.isSafeInteger(entry.expiresAt) || entry.expiresAt <= 0) return false;
-        if (entry.expiresAt > now) active.push(entry);
-      }
-      if (active.some((entry) => entry.nonce === nonce) ||
-          active.length >= PORTFOLIO_STATE_INTERNAL_ASSERTION_MAX_NONCES) return false;
-      active.push({ nonce, expiresAt });
-      await transaction.put(PORTFOLIO_STATE_INTERNAL_ASSERTION_NONCES_KEY, active);
-      return true;
+    return verifyPortfolioStateInternalRequest({
+      request,
+      secret: this.env?.TENANT_INTERNAL_AUTH_SECRET,
+      assertionTtlMs: PORTFOLIO_STATE_INTERNAL_ASSERTION_TTL_MS,
+      maxBodyBytes: PORTFOLIO_STATE_INTERNAL_BODY_MAX_BYTES,
+      storage: this.ctx.storage,
+      storageKey: PORTFOLIO_STATE_INTERNAL_ASSERTION_NONCES_KEY,
+      maxNonceEntries: PORTFOLIO_STATE_INTERNAL_ASSERTION_MAX_NONCES
     });
   }
 
@@ -355,22 +321,20 @@ export class PortfolioStateDO {
         session.sessionType === "admin-preview") return false;
 
     const index = await this.ctx.storage.get(userSessionIndexKey(adminUserId));
-    if (index) {
-      const indexed = Array.isArray(index.sessions) &&
-        index.sessions.length <= AUTH_SESSION_MAX_PER_USER &&
-        index.sessions.some((entry) => entry?.key === sessionKey);
-      if (!Number.isSafeInteger(index.generation) ||
-          session.sessionVersion !== index.generation || !indexed) return false;
-    } else if (session.sessionVersion !== undefined && session.sessionVersion !== 0) {
-      return false;
-    }
+    if (!isPortfolioSessionIndexCurrent(
+      index,
+      session.sessionVersion,
+      sessionKey,
+      AUTH_SESSION_MAX_PER_USER
+    )) return false;
 
-    const issuedAt = Number.isFinite(session.issuedAt) ? session.issuedAt : NaN;
-    const policyExpiry = issuedAt + AUTH_ADMIN_SESSION_TTL_MS;
-    const expiresAt = Number.isFinite(session.expiresAt)
-      ? Math.min(session.expiresAt, policyExpiry)
-      : policyExpiry;
-    return Number.isFinite(issuedAt) && Number.isFinite(expiresAt) && expiresAt > now;
+    return resolvePortfolioSessionLifetime(
+      session,
+      "admin",
+      false,
+      now,
+      AUTH_SESSION_TTL_POLICY
+    ) !== null;
   }
 
   async issueAdminPreviewSession(guest, adminSession) {
@@ -442,17 +406,12 @@ export class PortfolioStateDO {
           userIndexCache.set(user.id, await this.ctx.storage.get(userSessionIndexKey(user.id)));
         }
         index = userIndexCache.get(user.id);
-        if (index) {
-          const indexed = Array.isArray(index.sessions) &&
-            index.sessions.length <= AUTH_SESSION_MAX_PER_USER &&
-            index.sessions.some((entry) => entry?.key === key);
-          if (!Number.isSafeInteger(index.generation) ||
-              session.sessionVersion !== index.generation || !indexed) {
-            invalid = true;
-          }
-        } else if (session.sessionVersion !== undefined && session.sessionVersion !== 0) {
-          invalid = true;
-        }
+        if (!isPortfolioSessionIndexCurrent(
+          index,
+          session.sessionVersion,
+          key,
+          AUTH_SESSION_MAX_PER_USER
+        )) invalid = true;
       }
       if (isPreviewSession && (
         !user || user.role !== "guest" ||
@@ -465,31 +424,20 @@ export class PortfolioStateDO {
       )) invalid = true;
 
       if (!invalid) {
-        const issuedAt = Number.isFinite(session.issuedAt)
-          ? session.issuedAt
-          : !isPreviewSession && user.role === "guest" && Number.isFinite(session.expiresAt)
-            ? session.expiresAt - AUTH_LEGACY_SESSION_TTL_MS
-            : NaN;
-        const ttl = isPreviewSession
-          ? AUTH_ADMIN_PREVIEW_SESSION_TTL_MS
-          : user.role === "guest" ? AUTH_GUEST_SESSION_TTL_MS : AUTH_ADMIN_SESSION_TTL_MS;
-        const policyExpiry = issuedAt + ttl;
-        const expiresAt = isPreviewSession
-          ? Number.isFinite(session.expiresAt) ? Math.min(session.expiresAt, policyExpiry) : NaN
-          : user.role === "guest"
-            ? policyExpiry
-            : Number.isFinite(session.expiresAt)
-              ? Math.min(session.expiresAt, policyExpiry)
-              : policyExpiry;
-
-        if (!Number.isFinite(issuedAt) || !Number.isFinite(expiresAt) || expiresAt <= now) {
+        const lifetime = resolvePortfolioSessionLifetime(
+          session,
+          user.role,
+          isPreviewSession,
+          now,
+          AUTH_SESSION_TTL_POLICY
+        );
+        if (!lifetime) {
           invalid = true;
-        } else if (session.issuedAt !== issuedAt || session.expiresAt !== expiresAt ||
+        } else if (session.issuedAt !== lifetime.issuedAt || session.expiresAt !== lifetime.expiresAt ||
             session.sessionVersion === undefined) {
           await this.ctx.storage.put(key, {
             ...session,
-            issuedAt,
-            expiresAt,
+            ...lifetime,
             sessionVersion: session.sessionVersion ?? 0
           });
         }
@@ -559,55 +507,31 @@ export class PortfolioStateDO {
       }
     } else {
       const index = await this.ctx.storage.get(userSessionIndexKey(user.id));
-      if (index) {
-        const indexed = Array.isArray(index.sessions) &&
-          index.sessions.length <= AUTH_SESSION_MAX_PER_USER &&
-          index.sessions.some((entry) => entry?.key === sessionKey);
-        if (!Number.isSafeInteger(index.generation) ||
-            session.sessionVersion !== index.generation || !indexed) {
-          await this.ctx.storage.delete(sessionKey);
-          await this.removeSessionFromIndex(user.id, sessionKey);
-          return null;
-        }
-      } else if (session.sessionVersion !== undefined && session.sessionVersion !== 0) {
-        // A session issued under an index cannot remain valid if its index is lost.
+      if (!isPortfolioSessionIndexCurrent(
+        index,
+        session.sessionVersion,
+        sessionKey,
+        AUTH_SESSION_MAX_PER_USER
+      )) {
         await this.ctx.storage.delete(sessionKey);
+        if (index) await this.removeSessionFromIndex(user.id, sessionKey);
         return null;
       }
     }
 
-    let issuedAt;
-    let expiresAt;
-    if (isPreviewSession) {
-      issuedAt = Number.isFinite(session.issuedAt) ? session.issuedAt : NaN;
-      const policyExpiry = issuedAt + AUTH_ADMIN_PREVIEW_SESSION_TTL_MS;
-      expiresAt = Number.isFinite(session.expiresAt)
-        ? Math.min(session.expiresAt, policyExpiry)
-        : NaN;
-    } else if (user.role === "guest") {
-      // Existing guest sessions stored a seven-day expiry. Reconstruct their
-      // original issue time and preserve the existing 30-day lifetime policy.
-      issuedAt = Number.isFinite(session.issuedAt)
-        ? session.issuedAt
-        : Number.isFinite(session.expiresAt)
-          ? session.expiresAt - AUTH_LEGACY_SESSION_TTL_MS
-          : NaN;
-      expiresAt = issuedAt + AUTH_GUEST_SESSION_TTL_MS;
-    } else {
-      // Legacy administrator records always stored issuedAt, even though their
-      // expiresAt was null. Missing/untrustworthy issue times fail closed.
-      issuedAt = Number.isFinite(session.issuedAt) ? session.issuedAt : NaN;
-      const policyExpiry = issuedAt + AUTH_ADMIN_SESSION_TTL_MS;
-      expiresAt = Number.isFinite(session.expiresAt)
-        ? Math.min(session.expiresAt, policyExpiry)
-        : policyExpiry;
-    }
-
-    if (!Number.isFinite(issuedAt) || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+    const lifetime = resolvePortfolioSessionLifetime(
+      session,
+      user.role,
+      isPreviewSession,
+      Date.now(),
+      AUTH_SESSION_TTL_POLICY
+    );
+    if (!lifetime) {
       await this.ctx.storage.delete(sessionKey);
       await this.removeSessionFromIndex(user.id, sessionKey);
       return null;
     }
+    const { issuedAt, expiresAt } = lifetime;
 
     const sessionVersion = session.sessionVersion ?? 0;
     if (session.issuedAt !== issuedAt || session.expiresAt !== expiresAt ||
@@ -2526,6 +2450,14 @@ export class PortfolioStateDO {
     }
 
     const cacheStorageKey = HISTORICAL_FX_CACHE_PREFIX + body.key;
+    const archiveStorageKey = HISTORICAL_FX_ARCHIVE_PREFIX + body.key;
+    if (body.mode === "archive-read") {
+      const archived = await this.ctx.storage.get(archiveStorageKey);
+      if (archived?.value && typeof archived.value === "object" && !Array.isArray(archived.value)) {
+        return authJson({ status: "archived", value: archived.value });
+      }
+      return authJson({ status: "miss" });
+    }
     if (body.mode === "prepare") {
       const result = await this.ctx.storage.transaction(async (transaction) => {
         const now = Date.now();
@@ -2597,6 +2529,81 @@ export class PortfolioStateDO {
         await transaction.put(HISTORICAL_FX_CACHE_INDEX_KEY, activeIndex);
       });
       return authJson({ ok: true });
+    }
+
+    if (body.mode === "archive-store") {
+      const value = body.value;
+      if (!value || typeof value !== "object" || Array.isArray(value)) {
+        return authJson({ error: "Invalid historical FX archive value." }, 400);
+      }
+      const requestedDate = value.requestedDate;
+      const baseCurrency = value.baseCurrency;
+      const requestedSource = value.requestedSource ?? null;
+      const rates = value.rates;
+      const validDate = typeof requestedDate === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) &&
+        Number.isFinite(Date.parse(requestedDate + "T00:00:00.000Z")) &&
+        new Date(requestedDate + "T00:00:00.000Z").toISOString().slice(0, 10) === requestedDate;
+      const serialized = JSON.stringify(value);
+      const validRateRows = Array.isArray(rates) && rates.length >= 1 && rates.length <= 20 &&
+        rates.every((rate) => rate && typeof rate === "object" && !Array.isArray(rate) &&
+          rate.baseCurrency === baseCurrency &&
+          typeof rate.quoteCurrency === "string" && /^[A-Z]{3}$/.test(rate.quoteCurrency) &&
+          rate.quoteCurrency !== baseCurrency &&
+          rate.direction === "BASE_TO_QUOTE" &&
+          rate.requestedDate === requestedDate &&
+          rate.effectiveDate === requestedDate &&
+          typeof rate.rate === "number" && Number.isFinite(rate.rate) && rate.rate > 0 &&
+          rate.status === "available" &&
+          rate.quality === "complete" &&
+          rate.freshness === "same-date" &&
+          rate.carriedForward === false &&
+          Array.isArray(rate.sources) && rate.sources.length > 0 &&
+          rate.sources.every((source) => typeof source === "string" && /^[A-Z0-9_-]{1,24}$/.test(source)) &&
+          Array.isArray(rate.sourceTitles) && rate.sourceTitles.length === rate.sources.length &&
+          rate.sourceTitles.every((title) => typeof title === "string" && title.trim().length > 0 && title.length <= 160) &&
+          (requestedSource === null || rate.sources.includes(requestedSource)));
+      if (serialized.length > 32 * 1024 ||
+          value.provider !== "TRADENET" ||
+          value.quality !== "complete" ||
+          !Number.isSafeInteger(value.receivedAt) || value.receivedAt <= 0 ||
+          !/^[A-Z]{3}$/.test(baseCurrency || "") ||
+          !validDate ||
+          (requestedSource !== null && (typeof requestedSource !== "string" || !/^[A-Z0-9_-]{1,24}$/.test(requestedSource))) ||
+          !validRateRows ||
+          new Set(rates.map((rate) => rate.quoteCurrency)).size !== rates.length) {
+        return authJson({ error: "Only complete, exact-date, source-provenanced historical FX batches can be archived." }, 400);
+      }
+      const result = await this.ctx.storage.transaction(async (transaction) => {
+        const existing = await transaction.get(archiveStorageKey);
+        if (existing?.value && typeof existing.value === "object" && !Array.isArray(existing.value)) {
+          return "already-stored";
+        }
+        const storedIndex = await transaction.get(HISTORICAL_FX_ARCHIVE_INDEX_KEY);
+        const activeIndex = Array.isArray(storedIndex)
+          ? storedIndex.filter((entry) =>
+              entry && typeof entry.key === "string" &&
+              /^[a-f0-9]{64}$/.test(entry.key) &&
+              typeof entry.requestedDate === "string" &&
+              Number.isSafeInteger(entry.archivedAt))
+          : [];
+        const archivedAt = Date.now();
+        await transaction.put(archiveStorageKey, { value, archivedAt });
+        const existingIndexEntry = activeIndex.find((entry) => entry.key === body.key);
+        if (!existingIndexEntry) {
+          activeIndex.push({ key: body.key, requestedDate, archivedAt });
+        }
+        activeIndex.sort((left, right) =>
+          left.requestedDate.localeCompare(right.requestedDate) || left.archivedAt - right.archivedAt
+        );
+        while (activeIndex.length > HISTORICAL_FX_ARCHIVE_MAX_ENTRIES) {
+          const removed = activeIndex.shift();
+          if (removed?.key) await transaction.delete(HISTORICAL_FX_ARCHIVE_PREFIX + removed.key);
+        }
+        await transaction.put(HISTORICAL_FX_ARCHIVE_INDEX_KEY, activeIndex);
+        return existingIndexEntry ? "already-indexed" : "stored";
+      });
+      return authJson({ ok: true, status: result });
     }
 
     return authJson({ error: "Unsupported historical FX cache operation." }, 400);

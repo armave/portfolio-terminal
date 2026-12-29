@@ -3,12 +3,14 @@
 import { jsonError } from "./httpSecurity.js";
 
 /** @typedef {{ isTenantPath: boolean, isTenantStateRoute: boolean, isAllowedTenantRoute: boolean, allowedMethods: string[] }} TenantRoutePolicy */
+/** @typedef {import("../src/types/workerContracts").WorkerAccountRole} WorkerAccountRole */
+/** @typedef {import("../src/types/workerContracts").FreedomRouteHandlers} FreedomRouteHandlers */
 /** @typedef {{ fetch: (request: Request) => Promise<Response> }} AuthStub */
 
 /** @typedef {{
  * authEdgeRateLimitedPaths: Set<string>,
  * enforceAuthEdgeRateLimit: (request: Request, env: Env, pathname: string, corsHeaders: Record<string, string>) => Promise<Response | null>,
- * getPortfolioStateStub: (env: Env) => AuthStub,
+ * getPortfolioStateStub: (env: Env) => AuthStub | null,
  * resolveAuthPrincipal: (authStub: AuthStub, request: Request) => Promise<{ id: string, role?: string } | null>,
  * enforceAccountRateLimit: (request: Request, env: Env, action: string, role: string, accountId: string, corsHeaders: Record<string, string>) => Promise<Response | null>,
  * constantTimeSecretEquals: (candidate: unknown, expected: string) => Promise<boolean>,
@@ -39,7 +41,7 @@ import { jsonError } from "./httpSecurity.js";
  * validateTenantRoutePolicy: (policy: TenantRoutePolicy, method: string, corsHeaders: Record<string, string>) => Response | null,
  * validSymbolList: (symbol: string) => boolean,
  * enforceAccountRateLimit: (request: Request, env: Env, action: string, role: string, accountId: string, corsHeaders: Record<string, string>) => Promise<Response | null>,
- * handleFreedomStreamTicketRoute: (request: Request, env: Env, url: URL, action: string | null, accountRole: string, accountId: string, corsHeaders: Record<string, string>) => Promise<Response | null>
+ * handleFreedomStreamTicketRoute: (request: Request, env: Env, url: URL, action: string | null, accountRole: WorkerAccountRole, accountId: string, corsHeaders: Record<string, string>) => Promise<Response | null>
  * }} WorkerAuthorizationDependencies
  */
 
@@ -48,7 +50,7 @@ import { jsonError } from "./httpSecurity.js";
  * action: string | null,
  * pathname: string,
  * symbol: string,
- * accountRole: string,
+ * accountRole: WorkerAccountRole,
  * accountId: string
  * }} AuthorizedWorkerRequestContext
  */
@@ -119,7 +121,7 @@ async function isLegacyBootstrapWindow(env, credential, dependencies) {
  * @param {Env} env
  * @param {string} clientSecret
  * @param {WorkerAuthorizationDependencies} dependencies
- * @returns {Promise<{ accountRole: string, accountId: string } | null>}
+ * @returns {Promise<{ accountRole: WorkerAccountRole, accountId: string } | null>}
  */
 async function readAuthenticatedAccount(env, clientSecret, dependencies) {
     if (!env.PORTFOLIO_STATE_DO || !clientSecret) return null;
@@ -132,10 +134,12 @@ async function readAuthenticatedAccount(env, clientSecret, dependencies) {
     }));
     if (!response.ok) return null;
     const principal = await response.json().catch(() => null);
-    return {
-        accountRole: principal?.user?.role || "",
-        accountId: typeof principal?.user?.id === "string" ? principal.user.id : ""
-    };
+    const accountRole = principal?.user?.role;
+    const accountId = principal?.user?.id;
+    // A verified principal must carry a supported role; an absent account ID remains
+    // distinct so route-specific authorization can preserve its established 403 response.
+    if (accountRole !== "admin" && accountRole !== "guest") return null;
+    return { accountRole, accountId: typeof accountId === "string" ? accountId : "" };
 }
 
 /**
@@ -144,7 +148,7 @@ async function readAuthenticatedAccount(env, clientSecret, dependencies) {
  * @param {Env} env
  * @param {Record<string, string>} corsHeaders
  * @param {WorkerAuthorizationDependencies} dependencies
- * @returns {Promise<{ accountRole: string, accountId: string, gatewayAdmin: boolean } | Response>}
+ * @returns {Promise<{ accountRole: WorkerAccountRole, accountId: string, gatewayAdmin: boolean } | Response>}
  */
 async function resolveWorkerAccount(request, env, corsHeaders, dependencies) {
     const authHeader = request.headers.get("Authorization") || "";
@@ -157,9 +161,9 @@ async function resolveWorkerAccount(request, env, corsHeaders, dependencies) {
     const principal = await readAuthenticatedAccount(env, clientSecret, dependencies);
     // Bootstrap remains valid for installations without account storage, or before the first admin exists.
     const gatewayAdmin = (!env.PORTFOLIO_STATE_DO && isBootstrapCredential) || legacyBootstrapAccess;
-    const accountRole = principal?.accountRole || (gatewayAdmin ? "admin" : "");
+    const accountRole = principal?.accountRole || (gatewayAdmin ? "admin" : null);
     const accountId = principal?.accountId || (gatewayAdmin ? "legacy-admin" : "");
-    if (!gatewayAdmin && !accountRole) return jsonError("Unauthorized gateway access.", 401, corsHeaders);
+    if (!accountRole) return jsonError("Unauthorized gateway access.", 401, corsHeaders);
     return { accountRole, accountId, gatewayAdmin };
 }
 
@@ -404,9 +408,7 @@ export async function readBoundedWorkerRequest(request, corsHeaders, maxRequestB
 }
 
 /** @typedef {{
- * freedomRouteHandlers: {
- *   handleFreedomRoute: (request: Request, env: Env, incomingUrl: URL, action: string | null, symbol: string, accountRole: string, accountId: string, corsHeaders: Record<string, string>) => Promise<Response | null>
- * },
+ * freedomRouteHandlers: FreedomRouteHandlers,
  * handleTenantPortfolioStateRoute: (request: Request, env: Env, corsHeaders: Record<string, string>) => Promise<Response | null>,
  * handleStateAndDirectoryRoute: (request: Request, env: Env, pathname: string, action: string | null, corsHeaders: Record<string, string>) => Promise<Response | null>,
  * handleMarketProxyRoute: (request: Request, env: Env, url: URL, action: string | null, symbol: string, corsHeaders: Record<string, string>) => Promise<Response | null>,
