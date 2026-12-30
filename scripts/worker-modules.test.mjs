@@ -15,7 +15,8 @@ import {
   classifyTradeNetLoginPayloadFailure,
   createTradeNetPasswordLoginRequest,
   getTradeNetLoginProviderRetryAfterMilliseconds,
-  isTradeNetLoginBlockedMessage
+  isTradeNetLoginBlockedMessage,
+  readTradeNetLoginResponse
 } from '../worker/tradenetLogin.js';
 import {
   createTradeNetSafeError,
@@ -53,6 +54,99 @@ describe('shared TradeNet login classification', () => {
     });
     expect(String(request.init.body)).not.toContain('"cmd"');
     expect(String(request.init.body)).not.toContain('"params"');
+  });
+
+  it('classifies upstream login response shape without retaining body text', async () => {
+    const html = await readTradeNetLoginResponse(new Response(
+      '<!doctype html><html><body>Access denied password=do-not-return</body></html>',
+      {
+        status: 403,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'CF-Mitigated': 'challenge',
+          'CF-Ray': 'a71fac816c702af4-EVN',
+          'Server': 'cloudflare'
+        }
+      }
+    ));
+    expect(html.payload).toBeNull();
+    expect(html.diagnostics).toEqual({
+      responseContentType: 'html',
+      responseBodyFormat: 'html',
+      cloudflareMitigated: 'challenge',
+      cloudflareRay: 'a71fac816c702af4-EVN',
+      upstreamServer: 'cloudflare'
+    });
+    const safeHtml = sanitizeTradeNetDiagnostics({
+      phase: 'login_response_validation',
+      loginHttpStatus: 403,
+      payloadReceived: false,
+      ...html.diagnostics,
+      responseBody: 'password=must-not-escape'
+    });
+    expect(safeHtml).toMatchObject({
+      responseContentType: 'html',
+      responseBodyFormat: 'html',
+      cloudflareMitigated: 'challenge',
+      cloudflareRay: 'a71fac816c702af4-EVN',
+      upstreamServer: 'cloudflare'
+    });
+    expect(JSON.stringify(safeHtml)).not.toContain('do-not-return');
+    expect(JSON.stringify(safeHtml)).not.toContain('must-not-escape');
+
+    const validJson = await readTradeNetLoginResponse(new Response(
+      JSON.stringify({ success: true, logged: true, SID: 'synthetic-session-id', real: true }),
+      { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8' } }
+    ));
+    expect(validJson.payload).toMatchObject({
+      success: true,
+      logged: true,
+      SID: 'synthetic-session-id',
+      real: true
+    });
+    expect(validJson.diagnostics.responseBodyFormat).toBe('json');
+    expect(JSON.stringify(validJson.diagnostics)).not.toContain('synthetic-session-id');
+
+    const empty = await readTradeNetLoginResponse(new Response(null, {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' }
+    }));
+    expect(empty.payload).toBeNull();
+    expect(empty.diagnostics).toMatchObject({
+      responseContentType: 'json',
+      responseBodyFormat: 'empty'
+    });
+
+    const malformed = await readTradeNetLoginResponse(new Response(
+      '{"password":"never-return-this"',
+      { status: 403, headers: { 'Content-Type': 'application/json; charset=utf-8' } }
+    ));
+    expect(malformed.payload).toBeNull();
+    expect(malformed.diagnostics).toMatchObject({
+      responseContentType: 'json',
+      responseBodyFormat: 'invalid_json'
+    });
+    expect(JSON.stringify(malformed.diagnostics)).not.toContain('never-return-this');
+
+    const plainText = await readTradeNetLoginResponse(new Response(
+      'Access denied token=never-return-this',
+      { status: 403, headers: { 'Content-Type': 'text/plain' } }
+    ));
+    expect(plainText.payload).toBeNull();
+    expect(plainText.diagnostics).toMatchObject({
+      responseContentType: 'text',
+      responseBodyFormat: 'non_json'
+    });
+
+    const oversized = await readTradeNetLoginResponse(new Response(
+      '{"body":"' + 'x'.repeat(5_000) + '"}',
+      { status: 403, headers: { 'Content-Type': 'application/json' } }
+    ));
+    expect(oversized.payload).toBeNull();
+    expect(oversized.diagnostics).toMatchObject({
+      responseContentType: 'json',
+      responseBodyFormat: 'truncated'
+    });
   });
 
   it('detects blocked-account wording without retaining provider text', () => {
