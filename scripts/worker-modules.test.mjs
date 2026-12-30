@@ -31,7 +31,9 @@ import {
   createTradeNetWebSocketHandshakeError,
   getTradeNetWebSocketHandshakeStatus,
   isTradeNetCloudflareHtmlForbidden,
+  isTradeNetProductionSession,
   isTradeNetProductionSessionForLogin,
+  openTradeNetApiKeyWebSocket,
   openTradeNetWebSocket
 } from '../worker/tradenetWs.js';
 import { createProviderResponseCache, withProviderCacheMetadata } from '../worker/providerResponseCache.js';
@@ -554,6 +556,51 @@ describe('TradeNet WebSocket shared upgrade helper', () => {
     await expect(createTradeNetApiKeyWebSocketUrl(publicKey, privateKey, 0)).rejects.toThrow();
   });
 
+  it('opens an API-key authenticated WebSocket with only the public signature tuple', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    const controller = new AbortController();
+    const response = { status: 101, webSocket: { readyState: 1 } };
+    const fetchMock = vi.fn(async () => response);
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(openTradeNetApiKeyWebSocket(
+      'fixture-public-key',
+      'fixture-private-key',
+      controller.signal
+    )).resolves.toBe(response);
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [requestUrl, requestInit] = fetchMock.mock.calls[0];
+    const parsedUrl = new URL(requestUrl);
+    expect(parsedUrl.origin).toBe('https://wss.tradernet.com');
+    expect(parsedUrl.searchParams.get('X-NtApi-PublicKey')).toBe('fixture-public-key');
+    expect(parsedUrl.searchParams.get('X-NtApi-Sig')).toMatch(/^[a-f0-9]{64}$/);
+    expect(parsedUrl.searchParams.get('X-NtApi-Timestamp')).toMatch(/^\d+$/);
+    expect(parsedUrl.searchParams.has('SID')).toBe(false);
+    expect(requestUrl).not.toContain('fixture-private-key');
+    expect(requestInit).toMatchObject({
+      headers: { Upgrade: 'websocket' },
+      signal: controller.signal
+    });
+  });
+
+  it('preserves the prior SID production-mode validation contract', () => {
+    expect(isTradeNetProductionSession({
+      isDemo: false, mode: 'prod', real: true
+    })).toBe(true);
+    expect(isTradeNetProductionSession(null)).toBe(false);
+    expect(isTradeNetProductionSession([])).toBe(false);
+    expect(isTradeNetProductionSession({
+      isDemo: true, mode: 'prod', real: true
+    })).toBe(false);
+    expect(isTradeNetProductionSession({
+      isDemo: false, mode: 'demo', real: true
+    })).toBe(false);
+    expect(isTradeNetProductionSession({
+      isDemo: false, mode: 'prod', real: false
+    })).toBe(false);
+  });
+
   it('accepts only production WebSocket identities matching the configured login', () => {
     const identity = {
       isDemo: false,
@@ -563,6 +610,15 @@ describe('TradeNet WebSocket shared upgrade helper', () => {
       login: 'broker-user'
     };
     expect(isTradeNetProductionSessionForLogin(identity, 'BROKER@example.com')).toBe(true);
+    expect(isTradeNetProductionSessionForLogin({
+      isDemo: false, mode: 'prod', clientLogin: 'broker@example.com'
+    }, 'broker@example.com')).toBe(true);
+    expect(isTradeNetProductionSessionForLogin({
+      isDemo: false, mode: 'prod', login: 'broker@example.com'
+    }, 'broker@example.com')).toBe(true);
+    expect(isTradeNetProductionSessionForLogin({
+      isDemo: false, mode: 'prod', real: false, authLogin: 'broker@example.com'
+    }, 'broker@example.com')).toBe(false);
     expect(isTradeNetProductionSessionForLogin(identity, 'other@example.com')).toBe(false);
     expect(isTradeNetProductionSessionForLogin({ ...identity, isDemo: true }, 'broker@example.com')).toBe(false);
     expect(isTradeNetProductionSessionForLogin({ ...identity, mode: 'demo' }, 'broker@example.com')).toBe(false);
@@ -587,6 +643,18 @@ describe('TradeNet WebSocket shared upgrade helper', () => {
       status: 401,
       headers: { 'Content-Type': 'text/html', Server: 'cloudflare' }
     }))).toBe(false);
+    expect(isTradeNetCloudflareHtmlForbidden(new Response('<html></html>', {
+      status: 403,
+      headers: { 'Content-Type': 'text/html', 'CF-Mitigated': 'challenge' }
+    }))).toBe(true);
+    expect(isTradeNetCloudflareHtmlForbidden(new Response('<html></html>', {
+      status: 403,
+      headers: { 'Content-Type': 'text/html', Server: 'other' }
+    }))).toBe(false);
+    expect(isTradeNetCloudflareHtmlForbidden(new Response('<html></html>', {
+      status: 403,
+      headers: { Server: 'cloudflare' }
+    }))).toBe(false);
   });
 
   it('normalizes handshake status and preserves authentication status on rejection', () => {
@@ -594,6 +662,7 @@ describe('TradeNet WebSocket shared upgrade helper', () => {
     expect(getTradeNetWebSocketHandshakeStatus(Number.NaN)).toBeNull();
     expect(createTradeNetWebSocketHandshakeError(403).status).toBe(403);
     expect(createTradeNetWebSocketHandshakeError(429).status).toBe(502);
+    expect(createTradeNetWebSocketHandshakeError(null).status).toBe(502);
   });
 });
 
