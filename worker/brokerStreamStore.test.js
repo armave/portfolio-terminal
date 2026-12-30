@@ -644,8 +644,9 @@ describe("BrokerStreamDO stream lifecycle ownership", () => {
     vi.stubGlobal("fetch", fetchMock);
     try {
       const connecting = durableObject.connectFreedomQuoteUpstream(["AAPL.US"]);
-      await settleMicrotasks();
-      expect(durableObject.freedomQuoteUpstreamWaiter).not.toBeNull();
+      await vi.waitFor(() => {
+        expect(durableObject.freedomQuoteUpstreamWaiter).not.toBeNull();
+      });
 
       const [requestUrl, requestInit] = fetchMock.mock.calls[0];
       const parsedUrl = new URL(requestUrl);
