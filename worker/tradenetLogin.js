@@ -115,13 +115,8 @@ export async function readTradeNetLoginResponse(response) {
   let responseBodyFormat;
   /** @type {Record<string, unknown>|null} */
   let payload = null;
-  if (!reader && !response.body && typeof response.json === "function" && !headers?.get) {
-    try {
-      payload = asLoginPayload(await response.json());
-      responseBodyFormat = "json";
-    } catch {
-      responseBodyFormat = "unreadable";
-    }
+  if (!reader && !response.body && !headers?.get) {
+    responseBodyFormat = "unreadable";
   } else if (unreadable) {
     responseBodyFormat = "unreadable";
   } else if (!bodyText.length || !bodyText.trim()) {
