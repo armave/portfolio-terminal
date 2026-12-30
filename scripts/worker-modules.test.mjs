@@ -145,6 +145,12 @@ describe('shared TradeNet login classification', () => {
     });
     expect(JSON.stringify(malformed.diagnostics)).not.toContain('never-return-this');
 
+    const sniffedHtml = await readTradeNetLoginResponse(new Response(
+      '<html><body>challenge page</body></html>',
+      { status: 403, headers: { 'Content-Type': 'text/plain' } }
+    ));
+    expect(sniffedHtml.diagnostics.responseBodyFormat).toBe('html');
+
     const plainText = await readTradeNetLoginResponse(new Response(
       'Access denied token=never-return-this',
       { status: 403, headers: { 'Content-Type': 'text/plain' } }
