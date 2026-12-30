@@ -94,6 +94,23 @@ describe('shared TradeNet login classification', () => {
     expect(JSON.stringify(safeHtml)).not.toContain('do-not-return');
     expect(JSON.stringify(safeHtml)).not.toContain('must-not-escape');
 
+    const outerFailure = classifyTradeNetLoginPayloadFailure(403, html.payload, { responseOk: false });
+    Object.assign(outerFailure.diagnostics, {
+      upstreamHttpStatus: 403,
+      ...html.diagnostics
+    });
+    const publicFailure = getTradeNetErrorResponse(outerFailure);
+    expect(publicFailure.status).toBe(401);
+    expect(publicFailure.diagnostics).toMatchObject({
+      loginHttpStatus: 403,
+      upstreamHttpStatus: 403,
+      responseContentType: 'html',
+      responseBodyFormat: 'html',
+      cloudflareMitigated: 'challenge',
+      cloudflareRay: 'a71fac816c702af4-EVN',
+      upstreamServer: 'cloudflare'
+    });
+
     const validJson = await readTradeNetLoginResponse(new Response(
       JSON.stringify({ success: true, logged: true, SID: 'synthetic-session-id', real: true }),
       { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8' } }
