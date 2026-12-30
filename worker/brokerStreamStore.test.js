@@ -652,7 +652,7 @@ describe("BrokerStreamDO stream lifecycle ownership", () => {
       const parsedUrl = new URL(requestUrl);
       expect(parsedUrl.searchParams.get("X-NtApi-PublicKey")).toBe("fixture-public-key");
       expect(parsedUrl.searchParams.get("X-NtApi-Sig")).toMatch(/^[a-f0-9]{64}$/);
-      expect(parsedUrl.searchParams.get("X-NtApi-Timestamp")).toMatch(/^\\d+$/);
+      expect(parsedUrl.searchParams.get("X-NtApi-Timestamp")).toMatch(/^\d+$/);
       expect(parsedUrl.searchParams.has("SID")).toBe(false);
       expect(requestUrl).not.toContain("fixture-private-key");
       expect(requestInit.headers).toEqual({ Upgrade: "websocket" });
