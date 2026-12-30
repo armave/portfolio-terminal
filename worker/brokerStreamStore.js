@@ -14,6 +14,11 @@ import {
   readTradeNetLoginResponse
 } from "./tradenetLogin.js";
 import {
+  createTradeNetApiKeyWebSocketUrl,
+  isTradeNetCloudflareHtmlForbidden,
+  isTradeNetProductionSessionForLogin
+} from "./tradenetWs.js";
+import {
   clearFreedomSocketData as clearFreedomSocketDataImpl,
   scheduleFreedomSocketFlush as scheduleFreedomSocketFlushImpl,
   flushFreedomSocketData as flushFreedomSocketDataImpl,
@@ -319,6 +324,30 @@ export class BrokerStreamDO extends PortfolioStateDO {
       });
     }
 
+    if (isTradeNetCloudflareHtmlForbidden(response) ||
+        (!response.ok && response.status === 403 &&
+          responseDiagnostics.responseBodyFormat === "html" &&
+          responseDiagnostics.upstreamServer === "cloudflare")) {
+      // This is an intermediary HTML denial, not a normal TradeNet JSON
+      // credential rejection. With no provider retry window, pause all SID
+      // password-login attempts until broker support confirms recovery.
+      await this.writeFreedomTradeNetLoginCooldown("edge_denied", null);
+      throw createTradeNetSafeError("access_forbidden", 403, {
+        phase: "login_response_validation",
+        loginResponseReceived: true,
+        loginHttpStatus: response.status,
+        upstreamHttpStatus: response.status,
+        payloadReceived: false,
+        success: false,
+        logged: false,
+        sidPresent: false,
+        productionSession: null,
+        providerErrorFieldPresent: false,
+        verificationChallengeIndicated: false,
+        ...responseDiagnostics
+      });
+    }
+
     if (!response.ok || !payload || payload.success !== true ||
         payload.logged !== true || typeof payload.SID !== "string" ||
         payload.SID.length < 10 || payload.real !== true) {
@@ -357,19 +386,33 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const cooldown = await this.readFreedomTradeNetLoginCooldown();
     if (cooldown) {
       const loginBlocked = cooldown.kind === "login_blocked";
+      const edgeDenied = cooldown.kind === "edge_denied";
       const retryAfterSeconds = typeof cooldown.until === "number" && Number.isFinite(cooldown.until)
         ? Math.max(1, Math.ceil((cooldown.until - now) / 1000))
         : null;
-      const error = createTradeNetSafeError(loginBlocked ? "login_locked" : "rate_limited", loginBlocked ? 423 : 429);
+      const error = createTradeNetSafeError(
+        loginBlocked ? "login_locked" : edgeDenied ? "access_forbidden" : "rate_limited",
+        loginBlocked ? 423 : edgeDenied ? 403 : 429
+      );
       error.diagnostics = {
-        phase: loginBlocked ? "login_blocked_cooldown" : "login_rate_limit_cooldown",
-        ...(loginBlocked ? {} : {
+        phase: edgeDenied ? "login_edge_denied_cooldown"
+          : loginBlocked ? "login_blocked_cooldown" : "login_rate_limit_cooldown",
+        ...(edgeDenied ? {
+          loginResponseReceived: true,
+          loginHttpStatus: 403,
+          upstreamHttpStatus: 403,
+          payloadReceived: false,
+          responseContentType: "html",
+          responseBodyFormat: "html",
+          upstreamServer: "cloudflare"
+        } : {}),
+        ...(loginBlocked ? {} : edgeDenied ? {} : {
           providerErrorCode: 429,
           providerErrorMessage: "TradeNet login request was rate limited."
         }),
         ...(retryAfterSeconds !== null
           ? { retryAfterSeconds, retryWindowSource: "tradenet" }
-          : { retryWindowSource: "not_provided" }),
+          : edgeDenied ? {} : { retryWindowSource: "not_provided" }),
         cachedSessionAvailable: false
       };
       throw error;
@@ -394,6 +437,40 @@ export class BrokerStreamDO extends PortfolioStateDO {
         this.freedomTradeNetLoginPromise = null;
       }
     }
+  }
+
+  /**
+   * Use API-key HMAC for quote and order-book WebSockets. Only a structured
+   * API-key rejection may fall back to the SID session path; an HTML Cloudflare
+   * 403 must never trigger another password-login attempt.
+   * @returns {Promise<{response:Response & {webSocket?:WebSocket|null},sid:string|null}>}
+   */
+  async connectFreedomTradeNetMarketDataWebSocket() {
+    const publicKey = this.env.FREEDOM_PUBLIC_KEY;
+    const privateKey = this.env.FREEDOM_PRIVATE_KEY;
+    if (publicKey && privateKey) {
+      const apiKeyUrl = await createTradeNetApiKeyWebSocketUrl(publicKey, privateKey);
+      const apiKeyResponse = await fetchFreedomTradeNetWebSocket(apiKeyUrl);
+      if (apiKeyResponse.status === 101 && apiKeyResponse.webSocket) {
+        return { response: apiKeyResponse, sid: null };
+      }
+      if (isTradeNetCloudflareHtmlForbidden(apiKeyResponse)) {
+        await this.writeFreedomTradeNetLoginCooldown("edge_denied", null);
+        return { response: apiKeyResponse, sid: null };
+      }
+      if (![401, 403].includes(apiKeyResponse.status)) {
+        return { response: apiKeyResponse, sid: null };
+      }
+    }
+
+    const sid = await this.getFreedomTradeNetSession();
+    const url = new URL("https://wss.tradernet.com/");
+    url.searchParams.set("SID", sid);
+    const response = await fetchFreedomTradeNetWebSocket(url.toString());
+    if (response.status === 401 || response.status === 403) {
+      this.invalidateFreedomTradeNetSession(sid);
+    }
+    return { response, sid };
   }
 
   async cleanupExpiredFreedomStreamTickets(now = Date.now()) {
@@ -815,13 +892,11 @@ export class BrokerStreamDO extends PortfolioStateDO {
   }
 
   async connectFreedomMarketDepthUpstream(session) {
-    const sid = await this.getFreedomTradeNetSession();
+    const { response, sid } = await this.connectFreedomTradeNetMarketDataWebSocket();
     if (this.freedomDepthStreams.get(session.streamId) !== session) {
+      try { response.webSocket?.close(1000, "Market Depth session closed before TradeNet connected"); } catch { /* ignore */ }
       throw new Error("Market Depth session was closed before TradeNet connected.");
     }
-    const url = new URL("https://wss.tradernet.com/");
-    url.searchParams.set("SID", sid);
-    const response = await fetchFreedomTradeNetWebSocket(url.toString());
     const socket = response.webSocket;
     // The browser can close while the upstream upgrade is in flight. Do not
     // attach a late TradeNet socket to a session that no longer has a client.
@@ -830,7 +905,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
       throw new Error("Market Depth session was closed before TradeNet connected.");
     }
     if (response.status !== 101 || !socket) {
-      if (response.status === 401 || response.status === 403) this.invalidateFreedomTradeNetSession(sid);
+      if (sid && (response.status === 401 || response.status === 403)) this.invalidateFreedomTradeNetSession(sid);
       const error = /** @type {TradeNetRouteError} */ (new Error("TradeNet rejected the Market Depth WebSocket connection."));
       error.status = response.status === 401 || response.status === 403 ? response.status : 502;
       throw error;
@@ -908,8 +983,8 @@ export class BrokerStreamDO extends PortfolioStateDO {
     if (eventName === "userData") {
       const userData = packet[1];
       const mode = String(userData?.mode || "").trim().toLowerCase();
-      if (userData?.isDemo === true || userData?.real === false || mode !== "prod") {
-        this.invalidateFreedomTradeNetSession(sid);
+      if (!isTradeNetProductionSessionForLogin(userData, this.env.FREEDOM_LOGIN || "")) {
+        if (sid) this.invalidateFreedomTradeNetSession(sid);
         const error = createTradeNetSafeError("market_depth_non_production_session");
         session.waiter?.reject(error);
         this.sendFreedomMarketDepthError(session, error);
@@ -1435,10 +1510,9 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const eventName = packet[0];
     if (eventName === "userData") {
       const userData = packet[1];
-      const mode = String(userData?.mode || "").trim().toLowerCase();
-      if (userData?.isDemo === true || userData?.real === false || mode !== "prod") {
+      if (!isTradeNetProductionSessionForLogin(userData, this.env.FREEDOM_LOGIN || "")) {
         this.invalidateFreedomTradeNetSession(sid);
-        const error = new Error("TradeNet authenticated a demo or non-production account stream.");
+        const error = new Error("TradeNet authenticated a non-production or unexpected account identity.");
         this.freedomAccountUpstreamWaiter?.reject(error);
         this.freedomAccountUpstreamReady = false;
         try { socket.close(1008, "Production TradeNet session required"); } catch { /* ignore */ }
@@ -1604,13 +1678,10 @@ export class BrokerStreamDO extends PortfolioStateDO {
   }
 
   async connectFreedomQuoteUpstream(symbols) {
-    const sid = await this.getFreedomTradeNetSession();
-    const url = new URL("https://wss.tradernet.com/");
-    url.searchParams.set("SID", sid);
-    const response = await fetchFreedomTradeNetWebSocket(url.toString());
+    const { response, sid } = await this.connectFreedomTradeNetMarketDataWebSocket();
     const socket = response.webSocket;
     if (response.status !== 101 || !socket) {
-      if (response.status === 401 || response.status === 403) this.invalidateFreedomTradeNetSession(sid);
+      if (sid && (response.status === 401 || response.status === 403)) this.invalidateFreedomTradeNetSession(sid);
       const error = /** @type {TradeNetRouteError} */ (new Error("TradeNet rejected the persistent quote WebSocket connection."));
       error.status = response.status === 401 || response.status === 403 ? response.status : 502;
       throw error;
@@ -1701,9 +1772,9 @@ export class BrokerStreamDO extends PortfolioStateDO {
     if (eventName === "userData") {
       const userData = packet[1];
       const mode = String(userData?.mode || "").trim().toLowerCase();
-      if (userData?.isDemo === true || userData?.real === false || mode !== "prod") {
-        this.invalidateFreedomTradeNetSession(sid);
-        const error = new Error("TradeNet authenticated a demo or non-production quote session.");
+      if (!isTradeNetProductionSessionForLogin(userData, this.env.FREEDOM_LOGIN || "")) {
+        if (sid) this.invalidateFreedomTradeNetSession(sid);
+        const error = new Error("TradeNet authenticated a non-production or unexpected quote identity.");
         this.freedomQuoteUpstreamWaiter?.reject(error);
         this.freedomQuoteUpstreamReady = false;
         try { socket.close(1008, "Production TradeNet session required"); } catch { /* ignore */ }
