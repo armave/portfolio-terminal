@@ -10,7 +10,8 @@ import { createTradeNetSafeError, getTradeNetErrorResponse } from "./tradenetErr
 import {
   classifyTradeNetLoginPayloadFailure,
   createTradeNetPasswordLoginRequest,
-  getTradeNetLoginProviderRetryAfterMilliseconds
+  getTradeNetLoginProviderRetryAfterMilliseconds,
+  readTradeNetLoginResponse
 } from "./tradenetLogin.js";
 import {
   clearFreedomSocketData as clearFreedomSocketDataImpl,
@@ -305,30 +306,32 @@ export class BrokerStreamDO extends PortfolioStateDO {
         { phase: "login_request", reason: timedOut ? "timeout" : "network_error" }
       );
     }
-    let payload;
-    try {
-      payload = await response.json();
-    } catch (error) {
-      if (response.ok) {
-        throw createTradeNetSafeError("login_response_invalid", 502, {
-          phase: "login_response",
-          reason: error instanceof SyntaxError ? "invalid_json" : "response_body_error"
-        });
-      }
-      payload = null;
+    const { payload, diagnostics: responseDiagnostics } = await readTradeNetLoginResponse(response);
+
+    if (response.ok && responseDiagnostics.responseBodyFormat !== "json") {
+      throw createTradeNetSafeError("login_response_invalid", 502, {
+        phase: "login_response",
+        loginHttpStatus: response.status,
+        upstreamHttpStatus: response.status,
+        ...responseDiagnostics
+      });
     }
 
-    const failed = !response.ok || !payload || payload.success !== true ||
-      payload.logged !== true || typeof payload.SID !== "string" ||
-      payload.SID.length < 10 || payload.real !== true;
-
-    if (failed) {
+    if (!response.ok || !payload || payload.success !== true ||
+        payload.logged !== true || typeof payload.SID !== "string" ||
+        payload.SID.length < 10 || payload.real !== true) {
       const retryAfterMs = getTradeNetLoginProviderRetryAfterMilliseconds(response, payload);
       const error = classifyTradeNetLoginPayloadFailure(response.status, payload, {
         responseOk: response.ok,
         detectRateLimit: true,
         retryAfterMs
       });
+      if (error.diagnostics && typeof error.diagnostics === "object") {
+        Object.assign(error.diagnostics, {
+          upstreamHttpStatus: response.status,
+          ...responseDiagnostics
+        });
+      }
       if (error.code === "login_locked") {
         await this.writeFreedomTradeNetLoginCooldown("login_blocked", retryAfterMs);
       } else if (error.code === "rate_limited") {
@@ -337,8 +340,9 @@ export class BrokerStreamDO extends PortfolioStateDO {
       throw error;
     }
 
+    const sid = payload.SID;
     await this.clearFreedomTradeNetLoginCooldown();
-    return payload.SID;
+    return sid;
   }
 
   async getFreedomTradeNetSession() {
