@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { webcrypto } from 'node:crypto';
 import { createTenantAuthorizationAssertion } from '../worker/auth.js';
 import {
   ALLOWED_GEMINI_MODELS,
@@ -26,8 +27,11 @@ import {
 } from '../worker/tradenetErrors.js';
 import { AUTH_EDGE_RATE_LIMITED_PATHS, enforceAuthEdgeRateLimit, isTrustedCloudflareClientIp } from '../worker/rateLimit.js';
 import {
+  createTradeNetApiKeyWebSocketUrl,
   createTradeNetWebSocketHandshakeError,
   getTradeNetWebSocketHandshakeStatus,
+  isTradeNetCloudflareHtmlForbidden,
+  isTradeNetProductionSessionForLogin,
   openTradeNetWebSocket
 } from '../worker/tradenetWs.js';
 import { createProviderResponseCache, withProviderCacheMetadata } from '../worker/providerResponseCache.js';
@@ -516,6 +520,73 @@ describe('TradeNet WebSocket shared upgrade helper', () => {
     expect(parsed.searchParams.get('SID')).toBe('session-id-for-test');
     expect(init.headers).toEqual({ Upgrade: 'websocket' });
     expect(init.signal).toBe(controller.signal);
+  });
+
+  it('signs the API-key WebSocket URL using HMAC-SHA256 of Unix seconds only', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    const publicKey = 'fixture-public-key';
+    const privateKey = 'fixture-private-key';
+    const timestamp = 1_800_000_000;
+    const url = new URL(await createTradeNetApiKeyWebSocketUrl(publicKey, privateKey, timestamp));
+    const key = await webcrypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(privateKey),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign']
+    );
+    const signature = await webcrypto.subtle.sign(
+      'HMAC',
+      key,
+      new TextEncoder().encode(String(timestamp))
+    );
+    const expected = Array.from(new Uint8Array(signature))
+      .map(byte => byte.toString(16).padStart(2, '0'))
+      .join('');
+
+    expect(url.origin).toBe('https://wss.tradernet.com');
+    expect(url.searchParams.get('X-NtApi-PublicKey')).toBe(publicKey);
+    expect(url.searchParams.get('X-NtApi-Timestamp')).toBe(String(timestamp));
+    expect(url.searchParams.get('X-NtApi-Sig')).toBe(expected);
+    expect(url.searchParams.has('SID')).toBe(false);
+    expect(url.toString()).not.toContain(privateKey);
+    await expect(createTradeNetApiKeyWebSocketUrl('', privateKey, timestamp)).rejects.toThrow();
+    await expect(createTradeNetApiKeyWebSocketUrl(publicKey, privateKey, 0)).rejects.toThrow();
+  });
+
+  it('accepts only production WebSocket identities matching the configured login', () => {
+    const identity = {
+      isDemo: false,
+      mode: 'prod',
+      authLogin: 'broker@example.com',
+      clientLogin: 'broker@example.com',
+      login: 'broker-user'
+    };
+    expect(isTradeNetProductionSessionForLogin(identity, 'BROKER@example.com')).toBe(true);
+    expect(isTradeNetProductionSessionForLogin(identity, 'other@example.com')).toBe(false);
+    expect(isTradeNetProductionSessionForLogin({ ...identity, isDemo: true }, 'broker@example.com')).toBe(false);
+    expect(isTradeNetProductionSessionForLogin({ ...identity, mode: 'demo' }, 'broker@example.com')).toBe(false);
+    expect(isTradeNetProductionSessionForLogin({ isDemo: false, mode: 'prod' }, 'broker@example.com')).toBe(false);
+    expect(isTradeNetProductionSessionForLogin(identity, '')).toBe(false);
+  });
+
+  it('identifies Cloudflare HTML 403 responses without treating JSON errors as edge blocks', () => {
+    expect(isTradeNetCloudflareHtmlForbidden(new Response('<html></html>', {
+      status: 403,
+      headers: { 'Content-Type': 'text/html', Server: 'cloudflare' }
+    }))).toBe(true);
+    expect(isTradeNetCloudflareHtmlForbidden(new Response('{"error":"forbidden"}', {
+      status: 403,
+      headers: { 'Content-Type': 'application/json', Server: 'cloudflare' }
+    }))).toBe(false);
+    expect(isTradeNetCloudflareHtmlForbidden(new Response('<html></html>', {
+      status: 403,
+      headers: { 'Content-Type': 'text/html', 'CF-Ray': 'aabbccdd-EVN' }
+    }))).toBe(true);
+    expect(isTradeNetCloudflareHtmlForbidden(new Response('<html></html>', {
+      status: 401,
+      headers: { 'Content-Type': 'text/html', Server: 'cloudflare' }
+    }))).toBe(false);
   });
 
   it('normalizes handshake status and preserves authentication status on rejection', () => {
