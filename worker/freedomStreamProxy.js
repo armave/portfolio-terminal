@@ -70,19 +70,25 @@ async function createFreedomDiagnosticSessionDirect(env) {
     }
     if (!response.ok) {
         const error = classifyTradeNetLoginHttpFailure(response.status, payload);
-        Object.assign(error.diagnostics, {
+        const existingDiagnostics = error.diagnostics && typeof error.diagnostics === "object" &&
+            !Array.isArray(error.diagnostics) ? error.diagnostics : {};
+        error.diagnostics = {
+            ...existingDiagnostics,
             upstreamHttpStatus: response.status,
             ...responseDiagnostics
-        });
+        };
         throw error;
     }
     if (!payload || payload.success !== true || payload.logged !== true ||
         typeof payload.SID !== "string" || payload.SID.length < 10 || payload.real !== true) {
         const error = classifyTradeNetLoginPayloadFailure(response.status, payload);
-        Object.assign(error.diagnostics, {
+        const existingDiagnostics = error.diagnostics && typeof error.diagnostics === "object" &&
+            !Array.isArray(error.diagnostics) ? error.diagnostics : {};
+        error.diagnostics = {
+            ...existingDiagnostics,
             upstreamHttpStatus: response.status,
             ...responseDiagnostics
-        });
+        };
         throw error;
     }
     return payload.SID;
