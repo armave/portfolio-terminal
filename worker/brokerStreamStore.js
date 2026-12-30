@@ -982,7 +982,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const eventName = packet[0];
     if (eventName === "userData") {
       const userData = packet[1];
-      if (!isTradeNetProductionSessionForLogin(userData, this.env.FREEDOM_LOGIN || ""))
+      if (!isTradeNetProductionSessionForLogin(userData, this.env.FREEDOM_LOGIN || "")) {
         if (sid) this.invalidateFreedomTradeNetSession(sid);
         const error = createTradeNetSafeError("market_depth_non_production_session");
         session.waiter?.reject(error);
@@ -1770,7 +1770,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const eventName = packet[0];
     if (eventName === "userData") {
       const userData = packet[1];
-      if (!isTradeNetProductionSessionForLogin(userData, this.env.FREEDOM_LOGIN || ""))
+      if (!isTradeNetProductionSessionForLogin(userData, this.env.FREEDOM_LOGIN || "")) {
         if (sid) this.invalidateFreedomTradeNetSession(sid);
         const error = new Error("TradeNet authenticated a non-production or unexpected quote identity.");
         this.freedomQuoteUpstreamWaiter?.reject(error);
