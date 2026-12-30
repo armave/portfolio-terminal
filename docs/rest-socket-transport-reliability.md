@@ -88,6 +88,12 @@ A provider-side 423 login lockout pauses only browser stream-ticket issuance and
 
 When an authenticated upstream reconnects, the Durable Object clears its replay cache before new subscribers are accepted. Existing browser stores retain their last-known-good data with its original observation time, but a new client cannot mistake a previous session's cached portfolio/orders event for a fresh snapshot. The stream becomes healthy only after both fresh channel events arrive.
 
+### TradeNet API-key WebSocket streams and Cloudflare edge denial
+
+TradeNet's general WebSocket contract supports API-key HMAC authentication for real-time quotes and order-book data. The Worker uses that route for persistent quote and Market Depth streams plus market-status/quote/order-book diagnostics, requiring production `userData` to match the configured broker login. The private portfolio and orders subscriptions remain SID-authenticated: the portfolio contract expressly requires SID, and orders are not available without SID. Signed API-key REST fallback remains independent of the SID session.
+
+A Cloudflare HTML 403 is not a TradeNet JSON credential error or a provider 423 lockout. The Worker records an `edge_denied` no-expiry state and does not keep retrying password login. It never attempts a SID/password fallback after an HTML Cloudflare 403 on an API-key WebSocket handshake. Structured API-key 401/403 responses may use the existing SID fallback; private portfolio/orders still use SID as their documented authentication method.
+
 ## TradeNet login lockout
 
 The private account/orders, quote and Market Depth streams and REST-backed market-status/portfolio-snapshot diagnostics share one canonical TradeNet session owner: the v3 `broker_stream` Durable Object (`BrokerStreamDO`). Its cached session, in-flight login, one-use socket tickets and cooldown are isolated from `PortfolioStateDO` v1, which remains the authentication/shared-workspace state owner. `PortfolioTenantDO` v2 remains unchanged. New browser stream tickets and upgrades route only through `BROKER_STREAM_DO`.

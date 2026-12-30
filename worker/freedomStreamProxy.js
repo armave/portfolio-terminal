@@ -13,6 +13,10 @@ import {
 import {
   createTradeNetWebSocketHandshakeError,
   getTradeNetWebSocketHandshakeStatus,
+  isTradeNetCloudflareHtmlForbidden,
+  isTradeNetProductionSession,
+  isTradeNetProductionSessionForLogin,
+  openTradeNetApiKeyWebSocket,
   openTradeNetWebSocket
 } from "./tradenetWs.js";
 
@@ -203,9 +207,46 @@ async function invalidateFreedomDiagnosticSession(env, sid) {
     }
 }
 
+/**
+ * Use API-key WebSocket authentication for non-portfolio subscriptions. The
+ * portfolio event is SID-only in TradeNet's current API V3 contract. A
+ * Cloudflare HTML 403 is terminal for this request and must not trigger password
+ * login; only a structured API-key 401/403 may use the SID fallback.
+ * @param {Env} env
+ * @param {string} eventName
+ * @param {AbortSignal} signal
+ * @param {Record<string,string>} corsHeaders
+ * @returns {Promise<{response:Response & {webSocket?:WebSocket|null},sid:string|null}>}
+ */
+async function openTradeNetDiagnosticSocket(env, eventName, signal, corsHeaders) {
+    // TradeNet allows API-key WebSocket auth for quotes, orderBook and
+    // market statuses. Portfolio and orders subscriptions require a SID.
+    const supportsApiKey = ["quotes", "b", "markets"].includes(eventName);
+    if (supportsApiKey && env.FREEDOM_PUBLIC_KEY && env.FREEDOM_PRIVATE_KEY && env.FREEDOM_LOGIN) {
+        const apiKeyResponse = await openTradeNetApiKeyWebSocket(
+            env.FREEDOM_PUBLIC_KEY,
+            env.FREEDOM_PRIVATE_KEY,
+            signal
+        );
+        if (apiKeyResponse.status === 101 && apiKeyResponse.webSocket) {
+            return { response: apiKeyResponse, sid: null };
+        }
+        if (isTradeNetCloudflareHtmlForbidden(apiKeyResponse) ||
+            ![401, 403].includes(apiKeyResponse.status)) {
+            return { response: apiKeyResponse, sid: null };
+        }
+    }
+
+    const sid = await createFreedomDiagnosticSession(env, corsHeaders);
+    return {
+        response: await openTradeNetWebSocket(sid, signal),
+        sid
+    };
+}
+
 /** @param {Env} env @param {Record<string,string>} corsHeaders @returns {Promise<FreedomOrdersResult>} */
 async function diagnoseFreedomOrdersStream(env, corsHeaders) {
-    const sid = await createFreedomDiagnosticSession(env, corsHeaders);
+    /** @type {string|null} */ let sid = null;
     const startedAt = Date.now();
     /** @type {ReturnType<typeof sanitizeFreedomActiveOrders>["orders"]} */ let sanitizedOrders = { order: [] };
     /** @type {ReturnType<typeof sanitizeFreedomActiveOrders>["trades"]} */ let sanitizedTrades = { trade: [] };
@@ -257,13 +298,15 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
             const result = snapshot();
             try { socket?.close(1000, "TradeNet diagnostic finished"); } catch { /* ignore close races */ }
             if (error) {
-                if ([401, 403].includes(Number(error.status)) ||
+                if (sid && ([401, 403].includes(Number(error.status)) ||
                     diagnostics.phase === "demo_session" ||
-                    diagnostics.serverErrorCategory === "auth_or_session_rejected") {
+                    diagnostics.serverErrorCategory === "auth_or_session_rejected")) {
                     error.freedomDiagnosticSid = sid;
                 }
                 const { ordersSnapshot: _ordersSnapshot, ...safeDiagnostics } = result;
-                error.diagnostics = safeDiagnostics;
+                const priorDiagnostics = error.diagnostics && typeof error.diagnostics === "object" &&
+                    !Array.isArray(error.diagnostics) ? error.diagnostics : {};
+                error.diagnostics = { ...safeDiagnostics, ...priorDiagnostics };
                 reject(error);
             } else {
                 resolve(result);
@@ -277,7 +320,12 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
             finish(null);
         }, timeoutMs);
 
-        openTradeNetWebSocket(sid, abortController.signal).then(response => {
+        openTradeNetDiagnosticSocket(env, "orders", abortController.signal, corsHeaders)
+            .then(connection => {
+            const { response: upstreamResponse, sid: sessionSid } = connection;
+            sid = sessionSid;
+            return upstreamResponse;
+        }).then(response => {
             if (settled) {
                 try { response.webSocket?.close(1000, "Diagnostic already finished"); } catch { /* ignore close races */ }
                 return;
@@ -315,8 +363,7 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
                         diagnostics.isDemo = typeof payload?.isDemo === "boolean" ? payload.isDemo : null;
                         const mode = String(payload?.mode || "").trim().toLowerCase();
                         diagnostics.sessionMode = ["prod", "demo", "test", "paper", "beta"].includes(mode) ? mode : "unknown";
-                        if (diagnostics.isDemo === true || payload?.real === false ||
-                            ["demo", "test", "paper", "beta"].includes(diagnostics.sessionMode ?? "")) {
+                        if (!isTradeNetProductionSession(payload)) {
                             diagnostics.phase = "demo_session";
                             const error = createTradeNetRouteError("TradeNet authenticated a demo or non-production session.");
                             error.status = 403;
@@ -421,8 +468,14 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
                 diagnostics.phase = "subscription_send_failed";
                 finish(error);
             }
-        }).catch(() => {
+        }).catch(caught => {
             if (settled) return;
+            if (caught instanceof Error && Number.isFinite(Number(/** @type {TradeNetRouteError} */ (caught).status)) &&
+                Number(/** @type {TradeNetRouteError} */ (caught).status) >= 400) {
+                diagnostics.phase = "session_authentication_failed";
+                finish(/** @type {TradeNetRouteError} */ (caught));
+                return;
+            }
             diagnostics.phase = abortController.signal.aborted ? "handshake_timeout" : "websocket_handshake_failed";
             const error = createTradeNetRouteError(abortController.signal.aborted
                 ? "TradeNet WebSocket handshake timed out."
@@ -675,7 +728,7 @@ async function diagnoseFreedomEventStream(
     collectWindowMs = 0,
     corsHeaders
 ) {
-    const sid = await createFreedomDiagnosticSession(env, corsHeaders);
+    /** @type {string|null} */ let sid = null;
     const startedAt = Date.now();
     const responseEventName = eventName === "quotes" ? "q" : eventName;
     const subscriptionEventName = eventName === "b" ? "orderBook" : eventName;
@@ -727,12 +780,15 @@ async function diagnoseFreedomEventStream(
             const result = snapshot();
             try { socket?.close(1000, "TradeNet event diagnostic finished"); } catch { /* ignore close races */ }
             if (error) {
-                if ([401, 403].includes(Number(error.status)) ||
+                if (sid && ([401, 403].includes(Number(error.status)) ||
                     diagnostics.phase === "demo_session" ||
-                    diagnostics.serverErrorCategory === "auth_or_session_rejected") {
+                    diagnostics.phase === "identity_mismatch" ||
+                    diagnostics.serverErrorCategory === "auth_or_session_rejected")) {
                     error.freedomDiagnosticSid = sid;
                 }
-                error.diagnostics = result;
+                const priorDiagnostics = error.diagnostics && typeof error.diagnostics === "object" &&
+                    !Array.isArray(error.diagnostics) ? error.diagnostics : {};
+                error.diagnostics = { ...result, ...priorDiagnostics };
                 reject(error);
             } else {
                 resolve(result);
@@ -746,7 +802,12 @@ async function diagnoseFreedomEventStream(
             finish(null);
         }, 8000);
 
-        openTradeNetWebSocket(sid, abortController.signal).then(response => {
+        openTradeNetDiagnosticSocket(env, eventName, abortController.signal, corsHeaders)
+            .then(connection => {
+                const { response: upstreamResponse, sid: sessionSid } = connection;
+                sid = sessionSid;
+                return upstreamResponse;
+            }).then(response => {
             if (settled) {
                 try { response.webSocket?.close(1000, "Diagnostic already finished"); } catch { /* ignore close races */ }
                 return;
@@ -783,10 +844,16 @@ async function diagnoseFreedomEventStream(
                         diagnostics.isDemo = typeof userData?.isDemo === "boolean" ? userData.isDemo : null;
                         const mode = String(userData?.mode || "").trim().toLowerCase();
                         diagnostics.sessionMode = ["prod", "demo", "test", "paper", "beta"].includes(mode) ? mode : "unknown";
-                        if (diagnostics.isDemo === true || userData?.real === false ||
-                            ["demo", "test", "paper", "beta"].includes(diagnostics.sessionMode ?? "")) {
-                            diagnostics.phase = "demo_session";
-                            const error = createTradeNetRouteError("TradeNet authenticated a demo or non-production session.");
+                        const validProductionSession = sid
+                            ? isTradeNetProductionSession(userData)
+                            : isTradeNetProductionSessionForLogin(userData, env.FREEDOM_LOGIN || "");
+                        if (!validProductionSession) {
+                            diagnostics.phase = sid ? "demo_session" : "identity_mismatch";
+                            const error = createTradeNetRouteError(
+                                sid
+                                    ? "TradeNet authenticated a demo or non-production session."
+                                    : "TradeNet authenticated a non-production or unexpected account identity."
+                            );
                             error.status = 403;
                             finish(error);
                             return;
@@ -861,8 +928,14 @@ async function diagnoseFreedomEventStream(
                 diagnostics.phase = "subscription_send_failed";
                 finish(error);
             }
-        }).catch(() => {
+        }).catch(caught => {
             if (settled) return;
+            if (caught instanceof Error && Number.isFinite(Number(/** @type {TradeNetRouteError} */ (caught).status)) &&
+                Number(/** @type {TradeNetRouteError} */ (caught).status) >= 400) {
+                diagnostics.phase = "session_authentication_failed";
+                finish(/** @type {TradeNetRouteError} */ (caught));
+                return;
+            }
             diagnostics.phase = abortController.signal.aborted ? "handshake_timeout" : "websocket_handshake_failed";
             const error = createTradeNetRouteError(abortController.signal.aborted
                 ? "TradeNet WebSocket handshake timed out."
