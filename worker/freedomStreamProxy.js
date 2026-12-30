@@ -466,8 +466,14 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
                 diagnostics.phase = "subscription_send_failed";
                 finish(error);
             }
-        }).catch(() => {
+        }).catch(caught => {
             if (settled) return;
+            if (caught instanceof Error && Number.isFinite(Number(/** @type {TradeNetRouteError} */ (caught).status)) &&
+                Number(/** @type {TradeNetRouteError} */ (caught).status) >= 400) {
+                diagnostics.phase = "session_authentication_failed";
+                finish(/** @type {TradeNetRouteError} */ (caught));
+                return;
+            }
             diagnostics.phase = abortController.signal.aborted ? "handshake_timeout" : "websocket_handshake_failed";
             const error = createTradeNetRouteError(abortController.signal.aborted
                 ? "TradeNet WebSocket handshake timed out."
@@ -918,8 +924,14 @@ async function diagnoseFreedomEventStream(
                 diagnostics.phase = "subscription_send_failed";
                 finish(error);
             }
-        }).catch(() => {
+        }).catch(caught => {
             if (settled) return;
+            if (caught instanceof Error && Number.isFinite(Number(/** @type {TradeNetRouteError} */ (caught).status)) &&
+                Number(/** @type {TradeNetRouteError} */ (caught).status) >= 400) {
+                diagnostics.phase = "session_authentication_failed";
+                finish(/** @type {TradeNetRouteError} */ (caught));
+                return;
+            }
             diagnostics.phase = abortController.signal.aborted ? "handshake_timeout" : "websocket_handshake_failed";
             const error = createTradeNetRouteError(abortController.signal.aborted
                 ? "TradeNet WebSocket handshake timed out."
