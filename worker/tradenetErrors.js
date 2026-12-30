@@ -60,6 +60,7 @@ const SAFE_DIAGNOSTIC_PHASES = new Set([
   "login_http_response",
   "login_blocked_cooldown",
   "login_rate_limit_cooldown",
+  "login_edge_denied_cooldown",
   "login_request",
   "login_response",
   "api_signing",
