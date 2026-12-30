@@ -172,6 +172,27 @@ describe('shared TradeNet login classification', () => {
     });
   });
 
+  it('keeps bounded response classification when stream cancellation rejects', async () => {
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"body":"' + 'x'.repeat(5_000) + '"}'));
+      },
+      cancel() {
+        return Promise.reject(new Error('private cancellation detail'));
+      }
+    });
+    const result = await readTradeNetLoginResponse(new Response(stream, {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' }
+    }));
+
+    expect(result.payload).toBeNull();
+    expect(result.diagnostics).toMatchObject({
+      responseContentType: 'json',
+      responseBodyFormat: 'truncated'
+    });
+  });
+
   it('detects blocked-account wording without retaining provider text', () => {
     const privateMessage = 'Your account login is blocked; token=provider-private-secret';
     expect(isTradeNetLoginBlockedMessage(privateMessage)).toBe(true);
