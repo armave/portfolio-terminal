@@ -282,6 +282,22 @@ describe("Freedom stream upstream proxy", () => {
     expect(openTradeNetWebSocket).not.toHaveBeenCalled();
   });
 
+  it("keeps the private orders subscription on SID even when API keys are configured", async () => {
+    const h = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(userData) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["orders", []]) }));
+    } });
+    const result = await h.proxy.diagnoseFreedomOrdersStream({
+      ...productionEnv,
+      FREEDOM_PUBLIC_KEY: "fixture-public",
+      FREEDOM_PRIVATE_KEY: "fixture-private"
+    }, {});
+    expect(result).toMatchObject({ userDataReceived: true, ordersEventReceived: true });
+    expect(h.stub.fetch).toHaveBeenCalledOnce();
+    expect(openTradeNetWebSocket).toHaveBeenCalledOnce();
+    expect(openTradeNetApiKeyWebSocket).not.toHaveBeenCalled();
+  });
+
   it("fails closed when HMAC WebSocket userData identifies another account", async () => {
     const h = createHarness({ onSend: (_packet, socket) => {
       queueMicrotask(() => socket.emit("message", {
