@@ -8,8 +8,14 @@ vi.mock("./tradenetWs.js", () => ({
   isTradeNetCloudflareHtmlForbidden: response => response.status === 403 &&
     /^text\/html(?:\s*;|$)/i.test((response.headers?.get?.("Content-Type") || "").trim()) &&
     (response.headers?.get?.("Server")?.toLowerCase() === "cloudflare" || Boolean(response.headers?.get?.("CF-Ray"))),
+  isTradeNetProductionSession: userData => Boolean(
+    userData && userData.isDemo !== true &&
+    String(userData.mode || "").trim().toLowerCase() === "prod" &&
+    userData.real !== false
+  ),
   isTradeNetProductionSessionForLogin: (userData, expectedLogin) => Boolean(
     userData && userData.isDemo === false && String(userData.mode || "").toLowerCase() === "prod" &&
+    userData.real !== false &&
     typeof expectedLogin === "string" && expectedLogin.length > 0 &&
     [userData.authLogin, userData.clientLogin, userData.login]
       .some(value => typeof value === "string" && value.trim().toLowerCase() === expectedLogin.trim().toLowerCase())
