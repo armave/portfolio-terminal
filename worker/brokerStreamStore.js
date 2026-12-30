@@ -16,6 +16,7 @@ import {
 import {
   createTradeNetApiKeyWebSocketUrl,
   isTradeNetCloudflareHtmlForbidden,
+  isTradeNetProductionSession,
   isTradeNetProductionSessionForLogin
 } from "./tradenetWs.js";
 import {
@@ -448,7 +449,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
   async connectFreedomTradeNetMarketDataWebSocket() {
     const publicKey = this.env.FREEDOM_PUBLIC_KEY;
     const privateKey = this.env.FREEDOM_PRIVATE_KEY;
-    if (publicKey && privateKey) {
+    if (publicKey && privateKey && this.env.FREEDOM_LOGIN) {
       const apiKeyUrl = await createTradeNetApiKeyWebSocketUrl(publicKey, privateKey);
       const apiKeyResponse = await fetchFreedomTradeNetWebSocket(apiKeyUrl);
       if (apiKeyResponse.status === 101 && apiKeyResponse.webSocket) {
@@ -982,7 +983,10 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const eventName = packet[0];
     if (eventName === "userData") {
       const userData = packet[1];
-      if (!isTradeNetProductionSessionForLogin(userData, this.env.FREEDOM_LOGIN || "")) {
+      const validProductionSession = sid
+        ? isTradeNetProductionSession(userData)
+        : isTradeNetProductionSessionForLogin(userData, this.env?.FREEDOM_LOGIN || "");
+      if (!validProductionSession) {
         if (sid) this.invalidateFreedomTradeNetSession(sid);
         const error = createTradeNetSafeError("market_depth_non_production_session");
         session.waiter?.reject(error);
@@ -1509,9 +1513,9 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const eventName = packet[0];
     if (eventName === "userData") {
       const userData = packet[1];
-      if (!isTradeNetProductionSessionForLogin(userData, this.env.FREEDOM_LOGIN || "")) {
+      if (!isTradeNetProductionSession(userData)) {
         this.invalidateFreedomTradeNetSession(sid);
-        const error = new Error("TradeNet authenticated a non-production or unexpected account identity.");
+        const error = new Error("TradeNet authenticated a demo or non-production account stream.");
         this.freedomAccountUpstreamWaiter?.reject(error);
         this.freedomAccountUpstreamReady = false;
         try { socket.close(1008, "Production TradeNet session required"); } catch { /* ignore */ }
@@ -1770,7 +1774,10 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const eventName = packet[0];
     if (eventName === "userData") {
       const userData = packet[1];
-      if (!isTradeNetProductionSessionForLogin(userData, this.env.FREEDOM_LOGIN || "")) {
+      const validProductionSession = sid
+        ? isTradeNetProductionSession(userData)
+        : isTradeNetProductionSessionForLogin(userData, this.env?.FREEDOM_LOGIN || "");
+      if (!validProductionSession) {
         if (sid) this.invalidateFreedomTradeNetSession(sid);
         const error = new Error("TradeNet authenticated a non-production or unexpected quote identity.");
         this.freedomQuoteUpstreamWaiter?.reject(error);
