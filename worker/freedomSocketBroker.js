@@ -20,7 +20,7 @@ const FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS = 1_000;
  *   delete: (key: string) => Promise<unknown>
  * }} FreedomSocketStorage
  */
-/** @typedef {{kind: "login_blocked" | "rate_limited", until: number | null}} FreedomTradeNetLoginCooldown */
+/** @typedef {{kind: "login_blocked" | "rate_limited" | "edge_denied", until: number | null}} FreedomTradeNetLoginCooldown */
 /**
  * @typedef {{
  *   freedomSocketPendingData: Map<FreedomSocketClient, Map<string, SocketMessage>>,
@@ -197,7 +197,7 @@ export async function readFreedomTradeNetLoginCooldown(state) {
     const until = candidate?.until;
     state.freedomTradeNetLoginCooldown = candidate &&
       (until === null || (typeof until === "number" && Number.isFinite(until))) &&
-      (kind === "login_blocked" || kind === "rate_limited")
+      (kind === "login_blocked" || kind === "rate_limited" || kind === "edge_denied")
       ? { kind, until }
       : null;
     state.freedomTradeNetLoginCooldownLoaded = true;
@@ -216,7 +216,7 @@ export async function readFreedomTradeNetLoginCooldown(state) {
 
 /**
  * @param {FreedomSocketBrokerState} state
- * @param {"login_blocked" | "rate_limited"} kind
+ * @param {"login_blocked" | "rate_limited" | "edge_denied"} kind
  * @param {number | null} retryAfterMs
  * @returns {Promise<FreedomTradeNetLoginCooldown>}
  */
