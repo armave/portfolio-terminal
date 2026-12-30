@@ -7,7 +7,8 @@ import { jsonError } from "./httpSecurity.js";
 import {
   classifyTradeNetLoginHttpFailure,
   classifyTradeNetLoginPayloadFailure,
-  createTradeNetPasswordLoginRequest
+  createTradeNetPasswordLoginRequest,
+  readTradeNetLoginResponse
 } from "./tradenetLogin.js";
 import {
   createTradeNetWebSocketHandshakeError,
@@ -58,13 +59,37 @@ async function createFreedomDiagnosticSessionDirect(env) {
         loginRequest.init,
         TRADE_NET_UPSTREAM_TIMEOUT_MS
     );
-    const payload = await response.json().catch(() => null);
+    const { payload, diagnostics: responseDiagnostics } = await readTradeNetLoginResponse(response);
+    if (response.ok && responseDiagnostics.responseBodyFormat !== "json") {
+        throw createTradeNetSafeError("login_response_invalid", 502, {
+            phase: "login_response",
+            loginHttpStatus: response.status,
+            upstreamHttpStatus: response.status,
+            ...responseDiagnostics
+        });
+    }
     if (!response.ok) {
-        throw classifyTradeNetLoginHttpFailure(response.status, payload);
+        const error = classifyTradeNetLoginHttpFailure(response.status, payload);
+        const existingDiagnostics = error.diagnostics && typeof error.diagnostics === "object" &&
+            !Array.isArray(error.diagnostics) ? error.diagnostics : {};
+        error.diagnostics = {
+            ...existingDiagnostics,
+            upstreamHttpStatus: response.status,
+            ...responseDiagnostics
+        };
+        throw error;
     }
     if (!payload || payload.success !== true || payload.logged !== true ||
         typeof payload.SID !== "string" || payload.SID.length < 10 || payload.real !== true) {
-        throw classifyTradeNetLoginPayloadFailure(response.status, payload);
+        const error = classifyTradeNetLoginPayloadFailure(response.status, payload);
+        const existingDiagnostics = error.diagnostics && typeof error.diagnostics === "object" &&
+            !Array.isArray(error.diagnostics) ? error.diagnostics : {};
+        error.diagnostics = {
+            ...existingDiagnostics,
+            upstreamHttpStatus: response.status,
+            ...responseDiagnostics
+        };
+        throw error;
     }
     return payload.SID;
 }

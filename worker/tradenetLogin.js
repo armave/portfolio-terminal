@@ -28,6 +28,124 @@ export function createTradeNetPasswordLoginRequest(login, password) {
   };
 }
 
+
+const MAX_LOGIN_RESPONSE_BYTES = 4_096;
+
+/**
+ * Read only a small prefix of an upstream login response. Raw text is discarded
+ * immediately after JSON parsing and is never returned in diagnostics.
+ * @param {Response} response
+ * @returns {Promise<{payload:Record<string, unknown>|null, diagnostics:{
+ *   responseContentType:"json"|"html"|"text"|"other"|"missing",
+ *   responseBodyFormat:"json"|"html"|"empty"|"invalid_json"|"non_json"|"truncated"|"unreadable",
+ *   cloudflareMitigated?:"challenge"|"other",
+ *   cloudflareRay?:string,
+ *   upstreamServer:"cloudflare"|"other"|"missing"
+ * }}>}
+ */
+export async function readTradeNetLoginResponse(response) {
+  const headers = response.headers;
+  const rawContentType = headers?.get?.("Content-Type") ?? null;
+  const mediaType = typeof rawContentType === "string"
+    ? rawContentType.split(";", 1)[0].trim().toLowerCase()
+    : "";
+  /** @type {"json"|"html"|"text"|"other"|"missing"} */
+  const responseContentType = !mediaType ? "missing"
+    : mediaType === "application/json" || mediaType.endsWith("+json") ? "json"
+      : mediaType === "text/html" || mediaType === "application/xhtml+xml" ? "html"
+        : mediaType.startsWith("text/") ? "text"
+          : "other";
+
+  const mitigatedHeader = headers?.get?.("CF-Mitigated") ?? null;
+  /** @type {"challenge"|"other"|undefined} */
+  const cloudflareMitigated = mitigatedHeader === null ? undefined
+    : mitigatedHeader.trim().toLowerCase() === "challenge" ? "challenge" : "other";
+  const rawRay = headers?.get?.("CF-Ray")?.trim() || "";
+  const cloudflareRayMatch = rawRay.match(/^([a-f0-9]{8,32}(?:-[a-z]{2,4})?)$/i);
+  const rawServer = headers?.get?.("Server")?.trim().toLowerCase() || "";
+  /** @type {"cloudflare"|"other"|"missing"} */
+  const upstreamServer = !rawServer ? "missing"
+    : /^cloudflare(?:[-/ ].*)?$/.test(rawServer) ? "cloudflare" : "other";
+
+  /** @type {string} */
+  let bodyText = "";
+  let truncated = false;
+  let unreadable = false;
+  const reader = response.body?.getReader?.();
+  if (reader) {
+    /** @type {Uint8Array[]} */
+    const chunks = [];
+    let byteLength = 0;
+    try {
+      while (true) {
+        const result = await reader.read();
+        if (result.done) break;
+        if (!(result.value instanceof Uint8Array)) {
+          unreadable = true;
+          break;
+        }
+        const remaining = MAX_LOGIN_RESPONSE_BYTES - byteLength;
+        if (result.value.byteLength > remaining) {
+          if (remaining > 0) chunks.push(result.value.subarray(0, remaining));
+          byteLength += Math.max(0, remaining);
+          truncated = true;
+          await reader.cancel().catch(() => {});
+          break;
+        }
+        chunks.push(result.value);
+        byteLength += result.value.byteLength;
+      }
+      const bytes = new Uint8Array(byteLength);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      bodyText = new TextDecoder().decode(bytes);
+    } catch {
+      unreadable = true;
+    } finally {
+      reader.releaseLock();
+    }
+  }
+
+  const trimmed = bodyText.trimStart();
+  const looksLikeHtml = /^<!doctype\s+html|^<html[\s>]/i.test(trimmed);
+  /** @type {"json"|"html"|"empty"|"invalid_json"|"non_json"|"truncated"|"unreadable"} */
+  let responseBodyFormat;
+  /** @type {Record<string, unknown>|null} */
+  let payload = null;
+  if (!reader && !response.body && !headers?.get) {
+    responseBodyFormat = "unreadable";
+  } else if (unreadable) {
+    responseBodyFormat = "unreadable";
+  } else if (!bodyText.length || !bodyText.trim()) {
+    responseBodyFormat = "empty";
+  } else if (responseContentType === "html" || looksLikeHtml) {
+    responseBodyFormat = "html";
+  } else if (truncated) {
+    responseBodyFormat = "truncated";
+  } else {
+    try {
+      payload = asLoginPayload(JSON.parse(bodyText));
+      responseBodyFormat = "json";
+    } catch {
+      responseBodyFormat = responseContentType === "json" ? "invalid_json" : "non_json";
+    }
+  }
+
+  return {
+    payload,
+    diagnostics: {
+      responseContentType,
+      responseBodyFormat,
+      ...(cloudflareMitigated ? { cloudflareMitigated } : {}),
+      ...(cloudflareRayMatch ? { cloudflareRay: cloudflareRayMatch[1] } : {}),
+      upstreamServer
+    }
+  };
+}
+
 const VERIFICATION_FLAG_NAMES = Object.freeze([
   "verificationRequired",
   "needVerification",
