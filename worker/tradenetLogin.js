@@ -109,7 +109,7 @@ export async function readTradeNetLoginResponse(response) {
   }
 
   const trimmed = bodyText.trimStart();
-  const looksLikeHtml = /^<!doctype\\s+html|^<html[\\s>]/i.test(trimmed);
+  const looksLikeHtml = /^<!doctype\s+html|^<html[\s>]/i.test(trimmed);
   /** @type {"json"|"html"|"empty"|"invalid_json"|"non_json"|"truncated"|"unreadable"} */
   let responseBodyFormat;
   /** @type {Record<string, unknown>|null} */
