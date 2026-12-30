@@ -313,6 +313,8 @@ export class BrokerStreamDO extends PortfolioStateDO {
         phase: "login_response",
         loginHttpStatus: response.status,
         upstreamHttpStatus: response.status,
+        reason: responseDiagnostics.responseBodyFormat === "unreadable"
+          ? "response_body_error" : "invalid_json",
         ...responseDiagnostics
       });
     }
