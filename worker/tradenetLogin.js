@@ -35,7 +35,7 @@ const MAX_LOGIN_RESPONSE_BYTES = 4_096;
  * Read only a small prefix of an upstream login response. Raw text is discarded
  * immediately after JSON parsing and is never returned in diagnostics.
  * @param {Response} response
- * @returns {Promise<{payload:unknown, diagnostics:{
+ * @returns {Promise<{payload:Record<string, unknown>|null, diagnostics:{
  *   responseContentType:"json"|"html"|"text"|"other"|"missing",
  *   responseBodyFormat:"json"|"html"|"empty"|"invalid_json"|"non_json"|"truncated"|"unreadable",
  *   cloudflareMitigated?:"challenge"|"other",
@@ -124,7 +124,7 @@ export async function readTradeNetLoginResponse(response) {
     responseBodyFormat = "truncated";
   } else {
     try {
-      payload = JSON.parse(bodyText);
+      payload = asLoginPayload(JSON.parse(bodyText));
       responseBodyFormat = "json";
     } catch {
       responseBodyFormat = responseContentType === "json" ? "invalid_json" : "non_json";
