@@ -94,6 +94,19 @@ describe('shared TradeNet login classification', () => {
     expect(JSON.stringify(safeHtml)).not.toContain('do-not-return');
     expect(JSON.stringify(safeHtml)).not.toContain('must-not-escape');
 
+    const validJson = await readTradeNetLoginResponse(new Response(
+      JSON.stringify({ success: true, logged: true, SID: 'synthetic-session-id', real: true }),
+      { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8' } }
+    ));
+    expect(validJson.payload).toMatchObject({
+      success: true,
+      logged: true,
+      SID: 'synthetic-session-id',
+      real: true
+    });
+    expect(validJson.diagnostics.responseBodyFormat).toBe('json');
+    expect(JSON.stringify(validJson.diagnostics)).not.toContain('synthetic-session-id');
+
     const empty = await readTradeNetLoginResponse(new Response(null, {
       status: 403,
       headers: { 'Content-Type': 'application/json' }
