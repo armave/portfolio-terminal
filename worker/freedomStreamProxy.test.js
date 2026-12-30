@@ -66,6 +66,49 @@ describe("Freedom stream upstream proxy", () => {
     expect(stub.fetch).not.toHaveBeenCalled();
   });
 
+  it("preserves safe upstream response-shape diagnostics in the direct login fallback", async () => {
+    const responseBody = "<!doctype html><html><body>private response content</body></html>";
+    const fetchWithTimeout = vi.fn(async () => new Response(responseBody, {
+      status: 403,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "CF-Mitigated": "challenge",
+        "CF-Ray": "a71fac816c702af4-EVN",
+        "Server": "cloudflare"
+      }
+    }));
+    const proxy = createFreedomStreamProxy({
+      getBrokerStreamStub: vi.fn(() => null),
+      ensureBrokerStreamCooldownMigrated: vi.fn(async () => null),
+      fetchWithTimeout,
+      logServerDiagnostic: vi.fn()
+    });
+    let capturedError;
+    try {
+      await proxy.diagnoseFreedomEventStream({
+        ENVIRONMENT: "test",
+        FREEDOM_LOGIN: "synthetic-login",
+        FREEDOM_PASSWORD: "synthetic-password"
+      }, "portfolio", false, undefined, undefined, 0, {});
+    } catch (error) {
+      capturedError = error;
+    }
+    expect(capturedError).toMatchObject({
+      status: 401,
+      diagnostics: {
+        loginHttpStatus: 403,
+        upstreamHttpStatus: 403,
+        responseContentType: "html",
+        responseBodyFormat: "html",
+        cloudflareMitigated: "challenge",
+        cloudflareRay: "a71fac816c702af4-EVN",
+        upstreamServer: "cloudflare"
+      }
+    });
+    expect(JSON.stringify(capturedError?.diagnostics)).not.toContain(responseBody);
+    expect(JSON.stringify(capturedError?.diagnostics)).not.toContain("synthetic-password");
+  });
+
   it("accepts only a valid server-side TradeNet session record", async () => {
     const h = createHarness();
     await expect(h.proxy.ensureFreedomTradeNetSession(productionEnv, {})).resolves.toBeNull();
