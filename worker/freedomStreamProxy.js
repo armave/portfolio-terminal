@@ -218,7 +218,9 @@ async function invalidateFreedomDiagnosticSession(env, sid) {
  * @returns {Promise<{response:Response & {webSocket?:WebSocket|null},sid:string|null}>}
  */
 async function openTradeNetDiagnosticSocket(env, eventName, signal, corsHeaders) {
-    const supportsApiKey = eventName !== "portfolio";
+    // TradeNet allows API-key WebSocket auth for quotes, orderBook and
+    // market statuses. Portfolio and orders subscriptions require a SID.
+    const supportsApiKey = ["quotes", "b", "markets"].includes(eventName);
     if (supportsApiKey && env.FREEDOM_PUBLIC_KEY && env.FREEDOM_PRIVATE_KEY) {
         const apiKeyResponse = await openTradeNetApiKeyWebSocket(
             env.FREEDOM_PUBLIC_KEY,
