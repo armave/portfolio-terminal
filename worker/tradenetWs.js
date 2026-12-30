@@ -64,6 +64,19 @@ export async function createTradeNetApiKeyWebSocketUrl(
 }
 
 /**
+ * Preserve the existing SID-authenticated production-session contract.
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+export function isTradeNetProductionSession(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const userData = /** @type {Record<string, unknown>} */ (value);
+    return userData.isDemo !== true &&
+        String(userData.mode || "").trim().toLowerCase() === "prod" &&
+        userData.real !== false;
+}
+
+/**
  * Verify that the WebSocket identity belongs to the configured broker login.
  * TradeNet documents authLogin, login and clientLogin in userData. Never
  * forward or retain the identity value itself in diagnostics.
