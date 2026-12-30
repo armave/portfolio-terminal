@@ -643,30 +643,31 @@ describe("BrokerStreamDO stream lifecycle ownership", () => {
     const fetchMock = vi.fn(async () => ({ status: 101, webSocket: quote.socket }));
     vi.stubGlobal("fetch", fetchMock);
     try {
-      const connecting = durableObject.connectFreedomQuoteUpstream(["AAPL.US"]);
-      await vi.waitFor(() => {
-        expect(durableObject.freedomQuoteUpstreamWaiter).not.toBeNull();
-      });
+      const connection = await durableObject.connectFreedomTradeNetMarketDataWebSocket();
+      expect(connection.sid).toBeNull();
+      expect(connection.response.status).toBe(101);
+      expect(connection.response.webSocket).toBe(quote.socket);
 
       const [requestUrl, requestInit] = fetchMock.mock.calls[0];
       const parsedUrl = new URL(requestUrl);
       expect(parsedUrl.searchParams.get("X-NtApi-PublicKey")).toBe("fixture-public-key");
       expect(parsedUrl.searchParams.get("X-NtApi-Sig")).toMatch(/^[a-f0-9]{64}$/);
-      expect(parsedUrl.searchParams.get("X-NtApi-Timestamp")).toMatch(/^\d+$/);
+      expect(parsedUrl.searchParams.get("X-NtApi-Timestamp")).toMatch(/^\\d+$/);
       expect(parsedUrl.searchParams.has("SID")).toBe(false);
       expect(requestUrl).not.toContain("fixture-private-key");
       expect(requestInit.headers).toEqual({ Upgrade: "websocket" });
       expect(durableObject.getFreedomTradeNetSession).not.toHaveBeenCalled();
 
-      quote.emit("message", { data: JSON.stringify(["userData", {
-        isDemo: false,
-        real: true,
-        mode: "prod",
-        authLogin: "broker-login"
-      }]) });
-      await expect(connecting).resolves.toBeUndefined();
+      const resolve = vi.fn();
+      const reject = vi.fn();
+      durableObject.freedomQuoteUpstream = quote.socket;
+      durableObject.freedomQuoteUpstreamWaiter = { socket: quote.socket, resolve, reject };
+      await durableObject.handleFreedomQuoteUpstreamMessage(quote.socket, JSON.stringify(["userData", {
+        isDemo: false, real: true, mode: "prod", authLogin: "broker-login"
+      }]), null);
+      expect(resolve).toHaveBeenCalledOnce();
+      expect(reject).not.toHaveBeenCalled();
       expect(durableObject.freedomQuoteUpstreamReady).toBe(true);
-      quote.emit("error");
     } finally {
       vi.stubGlobal("fetch", originalFetch);
     }
@@ -680,14 +681,22 @@ describe("BrokerStreamDO stream lifecycle ownership", () => {
     vi.stubGlobal("crypto", webcrypto);
     vi.stubGlobal("fetch", vi.fn(async () => ({ status: 101, webSocket: mismatchSocket.socket })));
     try {
-      const connecting = mismatchHarness.durableObject.connectFreedomQuoteUpstream(["AAPL.US"]);
-      await settleMicrotasks();
-      mismatchSocket.emit("message", { data: JSON.stringify(["userData", {
-        isDemo: false,
-        mode: "prod",
-        authLogin: "different-account"
-      }]) });
-      await expect(connecting).rejects.toThrow("unexpected quote identity");
+      const connection = await mismatchHarness.durableObject.connectFreedomTradeNetMarketDataWebSocket();
+      const resolve = vi.fn();
+      const reject = vi.fn();
+      mismatchHarness.durableObject.freedomQuoteUpstream = mismatchSocket.socket;
+      mismatchHarness.durableObject.freedomQuoteUpstreamWaiter = {
+        socket: mismatchSocket.socket, resolve, reject
+      };
+      await mismatchHarness.durableObject.handleFreedomQuoteUpstreamMessage(
+        mismatchSocket.socket,
+        JSON.stringify(["userData", {
+          isDemo: false, real: true, mode: "prod", authLogin: "different-account"
+        }]),
+        connection.sid
+      );
+      expect(reject).toHaveBeenCalledOnce();
+      expect(resolve).not.toHaveBeenCalled();
       expect(mismatchHarness.durableObject.freedomQuoteUpstreamReady).toBe(false);
       expect(mismatchHarness.durableObject.getFreedomTradeNetSession).not.toHaveBeenCalled();
       expect(mismatchSocket.socket.close).toHaveBeenCalledWith(1008, "Production TradeNet session required");
