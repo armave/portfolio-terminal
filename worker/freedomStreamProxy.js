@@ -304,7 +304,9 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
                     error.freedomDiagnosticSid = sid;
                 }
                 const { ordersSnapshot: _ordersSnapshot, ...safeDiagnostics } = result;
-                error.diagnostics = safeDiagnostics;
+                const priorDiagnostics = error.diagnostics && typeof error.diagnostics === "object" &&
+                    !Array.isArray(error.diagnostics) ? error.diagnostics : {};
+                error.diagnostics = { ...safeDiagnostics, ...priorDiagnostics };
                 reject(error);
             } else {
                 resolve(result);
@@ -784,7 +786,9 @@ async function diagnoseFreedomEventStream(
                     diagnostics.serverErrorCategory === "auth_or_session_rejected")) {
                     error.freedomDiagnosticSid = sid;
                 }
-                error.diagnostics = result;
+                const priorDiagnostics = error.diagnostics && typeof error.diagnostics === "object" &&
+                    !Array.isArray(error.diagnostics) ? error.diagnostics : {};
+                error.diagnostics = { ...result, ...priorDiagnostics };
                 reject(error);
             } else {
                 resolve(result);
