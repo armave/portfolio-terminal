@@ -245,7 +245,7 @@ async function openTradeNetDiagnosticSocket(env, eventName, signal, corsHeaders)
 
 /** @param {Env} env @param {Record<string,string>} corsHeaders @returns {Promise<FreedomOrdersResult>} */
 async function diagnoseFreedomOrdersStream(env, corsHeaders) {
-    let sid = null;
+    /** @type {string|null} */ let sid = null;
     const startedAt = Date.now();
     /** @type {ReturnType<typeof sanitizeFreedomActiveOrders>["orders"]} */ let sanitizedOrders = { order: [] };
     /** @type {ReturnType<typeof sanitizeFreedomActiveOrders>["trades"]} */ let sanitizedTrades = { trade: [] };
@@ -719,7 +719,7 @@ async function diagnoseFreedomEventStream(
     collectWindowMs = 0,
     corsHeaders
 ) {
-    let sid = null;
+    /** @type {string|null} */ let sid = null;
     const startedAt = Date.now();
     const responseEventName = eventName === "quotes" ? "q" : eventName;
     const subscriptionEventName = eventName === "b" ? "orderBook" : eventName;
