@@ -14,6 +14,7 @@ import {
   createTradeNetWebSocketHandshakeError,
   getTradeNetWebSocketHandshakeStatus,
   isTradeNetCloudflareHtmlForbidden,
+  isTradeNetProductionSession,
   isTradeNetProductionSessionForLogin,
   openTradeNetApiKeyWebSocket,
   openTradeNetWebSocket
@@ -221,7 +222,7 @@ async function openTradeNetDiagnosticSocket(env, eventName, signal, corsHeaders)
     // TradeNet allows API-key WebSocket auth for quotes, orderBook and
     // market statuses. Portfolio and orders subscriptions require a SID.
     const supportsApiKey = ["quotes", "b", "markets"].includes(eventName);
-    if (supportsApiKey && env.FREEDOM_PUBLIC_KEY && env.FREEDOM_PRIVATE_KEY) {
+    if (supportsApiKey && env.FREEDOM_PUBLIC_KEY && env.FREEDOM_PRIVATE_KEY && env.FREEDOM_LOGIN) {
         const apiKeyResponse = await openTradeNetApiKeyWebSocket(
             env.FREEDOM_PUBLIC_KEY,
             env.FREEDOM_PRIVATE_KEY,
@@ -360,9 +361,9 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
                         diagnostics.isDemo = typeof payload?.isDemo === "boolean" ? payload.isDemo : null;
                         const mode = String(payload?.mode || "").trim().toLowerCase();
                         diagnostics.sessionMode = ["prod", "demo", "test", "paper", "beta"].includes(mode) ? mode : "unknown";
-                        if (!isTradeNetProductionSessionForLogin(payload, env.FREEDOM_LOGIN || "")) {
-                            diagnostics.phase = "identity_mismatch";
-                            const error = createTradeNetRouteError("TradeNet authenticated a non-production or unexpected account identity.");
+                        if (!isTradeNetProductionSession(payload)) {
+                            diagnostics.phase = "demo_session";
+                            const error = createTradeNetRouteError("TradeNet authenticated a demo or non-production session.");
                             error.status = 403;
                             finish(error);
                             return;
@@ -833,9 +834,16 @@ async function diagnoseFreedomEventStream(
                         diagnostics.isDemo = typeof userData?.isDemo === "boolean" ? userData.isDemo : null;
                         const mode = String(userData?.mode || "").trim().toLowerCase();
                         diagnostics.sessionMode = ["prod", "demo", "test", "paper", "beta"].includes(mode) ? mode : "unknown";
-                        if (!isTradeNetProductionSessionForLogin(userData, env.FREEDOM_LOGIN || "")) {
-                            diagnostics.phase = "identity_mismatch";
-                            const error = createTradeNetRouteError("TradeNet authenticated a non-production or unexpected account identity.");
+                        const validProductionSession = sid
+                            ? isTradeNetProductionSession(userData)
+                            : isTradeNetProductionSessionForLogin(userData, env.FREEDOM_LOGIN || "");
+                        if (!validProductionSession) {
+                            diagnostics.phase = sid ? "demo_session" : "identity_mismatch";
+                            const error = createTradeNetRouteError(
+                                sid
+                                    ? "TradeNet authenticated a demo or non-production session."
+                                    : "TradeNet authenticated a non-production or unexpected account identity."
+                            );
                             error.status = 403;
                             finish(error);
                             return;
