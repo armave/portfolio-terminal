@@ -6,7 +6,7 @@ vi.mock("./tradenetWs.js", () => ({
   createTradeNetWebSocketHandshakeError: status => Object.assign(new Error("handshake rejected"), { status }),
   getTradeNetWebSocketHandshakeStatus: status => status,
   isTradeNetCloudflareHtmlForbidden: response => response.status === 403 &&
-    /^text\/html(?:\\s*;|$)/i.test((response.headers?.get?.("Content-Type") || "").trim()) &&
+    /^text\/html(?:\s*;|$)/i.test((response.headers?.get?.("Content-Type") || "").trim()) &&
     (response.headers?.get?.("Server")?.toLowerCase() === "cloudflare" || Boolean(response.headers?.get?.("CF-Ray"))),
   isTradeNetProductionSessionForLogin: (userData, expectedLogin) => Boolean(
     userData && userData.isDemo === false && String(userData.mode || "").toLowerCase() === "prod" &&
