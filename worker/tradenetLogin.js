@@ -44,7 +44,8 @@ const MAX_LOGIN_RESPONSE_BYTES = 4_096;
  * }}>}
  */
 export async function readTradeNetLoginResponse(response) {
-  const rawContentType = response.headers.get("Content-Type");
+  const headers = response.headers;
+  const rawContentType = headers?.get?.("Content-Type") ?? null;
   const mediaType = typeof rawContentType === "string"
     ? rawContentType.split(";", 1)[0].trim().toLowerCase()
     : "";
@@ -55,13 +56,13 @@ export async function readTradeNetLoginResponse(response) {
         : mediaType.startsWith("text/") ? "text"
           : "other";
 
-  const mitigatedHeader = response.headers.get("CF-Mitigated");
+  const mitigatedHeader = headers?.get?.("CF-Mitigated") ?? null;
   /** @type {"challenge"|"other"|undefined} */
   const cloudflareMitigated = mitigatedHeader === null ? undefined
     : mitigatedHeader.trim().toLowerCase() === "challenge" ? "challenge" : "other";
-  const rawRay = response.headers.get("CF-Ray")?.trim() || "";
+  const rawRay = headers?.get?.("CF-Ray")?.trim() || "";
   const cloudflareRayMatch = rawRay.match(/^([a-f0-9]{8,32}(?:-[a-z]{2,4})?)$/i);
-  const rawServer = response.headers.get("Server")?.trim().toLowerCase() || "";
+  const rawServer = headers?.get?.("Server")?.trim().toLowerCase() || "";
   /** @type {"cloudflare"|"other"|"missing"} */
   const upstreamServer = !rawServer ? "missing"
     : /^cloudflare(?:[-/ ].*)?$/.test(rawServer) ? "cloudflare" : "other";
@@ -70,7 +71,7 @@ export async function readTradeNetLoginResponse(response) {
   let bodyText = "";
   let truncated = false;
   let unreadable = false;
-  const reader = response.body?.getReader();
+  const reader = response.body?.getReader?.();
   if (reader) {
     /** @type {Uint8Array[]} */
     const chunks = [];
@@ -114,7 +115,14 @@ export async function readTradeNetLoginResponse(response) {
   let responseBodyFormat;
   /** @type {Record<string, unknown>|null} */
   let payload = null;
-  if (unreadable) {
+  if (!reader && !response.body && typeof response.json === "function" && !headers?.get) {
+    try {
+      payload = asLoginPayload(await response.json());
+      responseBodyFormat = "json";
+    } catch {
+      responseBodyFormat = "unreadable";
+    }
+  } else if (unreadable) {
     responseBodyFormat = "unreadable";
   } else if (!bodyText.length || !bodyText.trim()) {
     responseBodyFormat = "empty";
