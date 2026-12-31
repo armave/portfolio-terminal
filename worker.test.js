@@ -9575,8 +9575,11 @@ describe('Phase 2 Worker security and proxy hardening', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ok: true, ticket: 'a'.repeat(64) });
-    expect(internalRequests).toHaveLength(1);
-    expect(new URL(internalRequests[0].url).pathname).toBe('/internal/freedom-quote-stream-ticket');
+    expect(internalRequests).toHaveLength(2);
+    expect(internalRequests.map(request => new URL(request.url).pathname)).toEqual([
+      '/internal/freedom-tradenet-cooldown/migration',
+      '/internal/freedom-quote-stream-ticket'
+    ]);
     for (const request of internalRequests) {
       expect(request.headers.get('X-Portfolio-State-Timestamp')).toMatch(/^\d+$/);
       expect(request.headers.get('X-Portfolio-State-Nonce')).toMatch(/^[a-f0-9]{32}$/);
