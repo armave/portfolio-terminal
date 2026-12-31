@@ -49,6 +49,53 @@ export function createFreedomStreamProxy(dependencies) {
     fetchWithTimeout
   } = dependencies;
 
+  async function ensureFreedomTradeNetMarketDataAvailable(env, corsHeaders) {
+    if (!env?.FREEDOM_PUBLIC_KEY || !env?.FREEDOM_PRIVATE_KEY || !env?.FREEDOM_LOGIN) return null;
+    const stub = getBrokerStreamStub(env);
+    if (!stub) return jsonError("TradeNet market-data stream service is unavailable.", 503, corsHeaders);
+    try {
+      const response = await stub.fetch("https://broker-stream.internal/internal/freedom-tradenet-api-key-edge-denial", {
+        method: "GET",
+        headers: { "Cache-Control": "no-store" }
+      });
+      const payload = await response.json().catch(() => null);
+      if (response.ok && payload?.ok === true && payload.blocked === false) return null;
+      if (response.status === 403 && payload?.code === "access_forbidden" &&
+          payload?.diagnostics?.phase === "api_key_websocket_edge_denied_cooldown") {
+        return new Response(JSON.stringify({
+          ok: false,
+          provider: "Freedom TradeNet",
+          code: "access_forbidden",
+          error: "TradeNet API-key WebSocket access is blocked by its Cloudflare edge.",
+          diagnostics: payload.diagnostics
+        }), {
+          status: 403,
+          headers: { ...corsHeaders, "Cache-Control": "no-store" }
+        });
+      }
+      return jsonError("TradeNet market-data access status is unavailable.", 503, corsHeaders);
+    } catch {
+      return jsonError("TradeNet market-data access status is unavailable.", 503, corsHeaders);
+    }
+  }
+
+  async function recordFreedomTradeNetMarketDataEdgeDenial(env) {
+    const stub = getBrokerStreamStub(env);
+    if (!stub) throw createTradeNetSafeError("upstream_service_unavailable", 503);
+    try {
+      const response = await stub.fetch("https://broker-stream.internal/internal/freedom-tradenet-api-key-edge-denial", {
+        method: "POST",
+        headers: { "Cache-Control": "no-store" }
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.ok !== true || payload.blocked !== true) {
+        throw createTradeNetSafeError("upstream_service_unavailable", 503);
+      }
+    } catch {
+      throw createTradeNetSafeError("upstream_service_unavailable", 503);
+    }
+  }
+
 async function createFreedomDiagnosticSessionDirect(env) {
     if (!env.FREEDOM_LOGIN || !env.FREEDOM_PASSWORD) {
         throw createTradeNetSafeError("missing_secrets");
@@ -217,11 +264,16 @@ async function invalidateFreedomDiagnosticSession(env, sid) {
  * @param {Record<string,string>} corsHeaders
  * @returns {Promise<{response:Response & {webSocket?:WebSocket|null},sid:string|null}>}
  */
-async function openTradeNetDiagnosticSocket(env, eventName, signal, corsHeaders) {
+async function openTradeNetDiagnosticSocket(env, eventName, signal, corsHeaders, edgeGuard) {
     // TradeNet allows API-key WebSocket auth for quotes, orderBook and
     // market statuses. Portfolio and orders subscriptions require a SID.
     const supportsApiKey = ["quotes", "b", "markets"].includes(eventName);
     if (supportsApiKey && env.FREEDOM_PUBLIC_KEY && env.FREEDOM_PRIVATE_KEY && env.FREEDOM_LOGIN) {
+        const blocked = await edgeGuard.ensure(env, corsHeaders);
+        if (blocked) {
+            const payload = await blocked.clone().json().catch(() => null);
+            throw createTradeNetSafeError("access_forbidden", blocked.status || 403, payload?.diagnostics);
+        }
         const apiKeyResponse = await openTradeNetApiKeyWebSocket(
             env.FREEDOM_PUBLIC_KEY,
             env.FREEDOM_PRIVATE_KEY,
@@ -230,8 +282,19 @@ async function openTradeNetDiagnosticSocket(env, eventName, signal, corsHeaders)
         if (apiKeyResponse.status === 101 && apiKeyResponse.webSocket) {
             return { response: apiKeyResponse, sid: null };
         }
-        if (isTradeNetCloudflareHtmlForbidden(apiKeyResponse) ||
-            ![401, 403].includes(apiKeyResponse.status)) {
+        if (isTradeNetCloudflareHtmlForbidden(apiKeyResponse)) {
+            await edgeGuard.record(env);
+            throw createTradeNetSafeError("access_forbidden", 403, {
+                phase: "api_key_websocket_edge_denied_cooldown",
+                apiKeyHandshakeResponseReceived: true,
+                apiKeyHandshakeStatus: 403,
+                upstreamHttpStatus: 403,
+                responseContentType: "html",
+                responseBodyFormat: "html",
+                upstreamServer: "cloudflare"
+            });
+        }
+        if (![401, 403].includes(apiKeyResponse.status)) {
             return { response: apiKeyResponse, sid: null };
         }
     }
@@ -725,7 +788,8 @@ async function diagnoseFreedomEventStream(
     subscriptionData = undefined,
     onPayload = undefined,
     collectWindowMs = 0,
-    corsHeaders
+    corsHeaders,
+    edgeGuard
 ) {
     /** @type {string|null} */ let sid = null;
     const startedAt = Date.now();
@@ -801,7 +865,7 @@ async function diagnoseFreedomEventStream(
             finish(null);
         }, 8000);
 
-        openTradeNetDiagnosticSocket(env, eventName, abortController.signal, corsHeaders)
+        openTradeNetDiagnosticSocket(env, eventName, abortController.signal, corsHeaders, edgeGuard)
             .then(connection => {
                 const { response: upstreamResponse, sid: sessionSid } = connection;
                 sid = sessionSid;
@@ -995,7 +1059,11 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
     ensureFreedomTradeNetSession,
     invalidateFreedomDiagnosticSession,
     diagnoseFreedomOrdersStream,
-    diagnoseFreedomEventStream,
+    diagnoseFreedomEventStream: (...args) => diagnoseFreedomEventStream(...args, {
+      ensure: ensureFreedomTradeNetMarketDataAvailable,
+      record: recordFreedomTradeNetMarketDataEdgeDenial
+    }),
+    ensureFreedomTradeNetMarketDataAvailable,
     sanitizeFreedomStreamQuote
   };
 }
