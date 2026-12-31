@@ -5440,7 +5440,7 @@ describe('guest data isolation at the Worker boundary', () => {
     const quoteResponse = await worker.fetch(new Request(
       'https://worker.test/?action=freedom-quote-stream-ticket&symbols=GOOGL.US', { headers }
     ), createWorkerStreamBindings(namespace, stateStub));
-    expect(quoteResponse.status).toBe(200);
+    expect(quoteResponse.status, JSON.stringify(await quoteResponse.clone().json())).toBe(200);
     await expect(quoteResponse.json()).resolves.toMatchObject({
       ok: true, ticket: 'q'.repeat(64), symbols: ['GOOGL.US']
     });
