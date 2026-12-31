@@ -14,6 +14,12 @@ The private `portfolio` subscription explicitly requires a SID, and TradeNet's g
 
 An upstream HTML HTTP 403 identified as a Cloudflare edge denial is distinct from TradeNet's JSON `blocked: true` login lockout. The Worker records a sanitized `edge_denied` state with no expiry and stops repeated password-login attempts. It does not treat the response as proof of an incorrect password, invent a retry time, or bypass the edge restriction. API-key market-data WebSockets may still be attempted independently; a Cloudflare HTML 403 on that path also never falls back to password login. After broker support confirms recovery, an authorized operator must clear the Durable Object edge-denied cooldown before SID login is retried.
 
+## Session reuse and request identification
+
+TradeNet documents `rememberMe: 1` on `authByLogin` as extending a session to 14 days. The Worker reuses the resulting SID in `BrokerStreamDO` memory for up to 13 days, leaving a one-day renewal margin. Concurrent callers share one in-flight login. The SID is deliberately not persisted to Durable Object storage or KV and is never returned to the browser; a Durable Object restart can require a fresh login. HTTP 401/403 handshake rejection or a non-production `userData` identity invalidates only the SID used by that connection, so a delayed failure cannot evict a newer cached session. Ordinary network disconnects do not invalidate it.
+
+TradeNet password-login and signed API-key REST requests identify the client with `User-Agent: PortfolioNavigator/1.0.0 (+https://github.com/armave/portfolio-terminal)` and request JSON responses. The REST requests continue to use API-key HMAC authentication and do not trigger password login. WebSocket authentication remains on the documented SID or HMAC protocol for each subscription.
+
 ## Worker implementation
 
 The versioned `broker_stream` Durable Object (`BrokerStreamDO`, migration v3) is the session authority for new quote, private account/orders and Market Depth sockets plus one-shot market-status/portfolio diagnostics. Authentication, shared encrypted workspace state/history and tenant-directory metadata remain on `PortfolioStateDO` v1; `PortfolioTenantDO` v2 is unchanged.
