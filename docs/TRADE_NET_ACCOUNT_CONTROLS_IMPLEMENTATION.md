@@ -196,7 +196,6 @@ Deliver the following server changes directly to main:
 - Keep legitimate empty portfolio snapshots valid.
 - Preserve provider timestamps and distinguish event receive time from provider event time.
 - Add per-command throttling/backoff for 429/transient failures and protect against request fan-out.
-
 - Keep logs scrubbed and account identifiers minimized.
 - Maintain compatibility with existing Worker actions while the dev client branch is under review.
 
