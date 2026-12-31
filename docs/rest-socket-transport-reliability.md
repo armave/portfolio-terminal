@@ -104,7 +104,7 @@ The Worker returns HTTP 423 for a provider account lockout and HTTP 429 for prov
 
 The canonical `authByLogin` request and signed TradeNet API-key reads use a bounded 30-second upstream deadline. Browser `freedom-*` proxy calls allow 40 seconds for the Worker to return a typed result; the one-shot authenticated q snapshot is bounded at 35 seconds. These deadlines do not alter provider-derived login cooldowns or retry policy. Explicit operation-specific timeouts continue to override the family default.
 
-The browser recovery layer is delivered as a paired client change after this backward-compatible Worker deployment. Until that client change is deployed, the server still prevents repeated provider login attempts and rejects ticket issuance with the cooldown response.
+The Worker change keeps SID preflight only on private account/portfolio/orders tickets. Public quote and Market Depth tickets continue through the API-key HMAC path after the idempotent cooldown migration. The paired browser recovery change separately recognizes the explicit no-expiry edge-denial response and stops repeated private-ticket requests; until that client change is deployed, the browser may retry the private ticket after a 403, but the Worker cooldown still prevents repeated password-login attempts.
 
 ### TradeNet provider login lockout and REST backup
 
