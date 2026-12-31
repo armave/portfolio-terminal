@@ -13,7 +13,7 @@ import { jsonError, validSymbolList } from "./httpSecurity.js";
  * @param {FreedomStreamProxy} proxy
  */
 export function createFreedomStreamTicketHandlers(dependencies, proxy) {
-  const { getBrokerStreamStub, logServerDiagnostic } = dependencies;
+  const { getBrokerStreamStub, ensureBrokerStreamCooldownMigrated, logServerDiagnostic } = dependencies;
   const { ensureFreedomTradeNetSession } = proxy;
 
   /**
@@ -77,6 +77,14 @@ export function createFreedomStreamTicketHandlers(dependencies, proxy) {
     if (action === "freedom-account-stream-ticket") {
       const sessionUnavailable = await ensureFreedomTradeNetSession(env, corsHeaders);
       if (sessionUnavailable) return sessionUnavailable;
+    } else {
+      // Keep the legacy v1 cooldown handoff before a possible controlled SID
+      // fallback, without initiating password login for public HMAC tickets.
+      const migrationFailure = await ensureBrokerStreamCooldownMigrated(env, corsHeaders);
+      if (migrationFailure) return migrationFailure;
+    }
+
+    if (action === "freedom-account-stream-ticket") {
       const ticketResponse = await streamStub.fetch(new Request(
         "https://broker-stream.internal/internal/freedom-account-stream-ticket",
         {
