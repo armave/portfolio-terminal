@@ -1222,7 +1222,7 @@ describe("BrokerStreamDO malformed and rejected request paths", () => {
         code: "access_forbidden",
         status: 403,
         diagnostics: {
-          phase: "login_response_validation",
+          phase: "login_edge_denied_response",
           loginHttpStatus: 403,
           upstreamHttpStatus: 403,
           responseContentType: "html",
