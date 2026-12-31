@@ -80,7 +80,7 @@ describe('TradeNet stream login retry policy', () => {
     const loginDenied = getFreedomStreamLoginBlock({
       status: 403,
       code: 'access_forbidden',
-      diagnostics: { phase: 'login_edge_denied_cooldown' },
+      diagnostics: { phase: 'login_edge_denied_response' },
       message: 'TradeNet access is forbidden.'
     });
     expect(loginDenied?.retryAfterMs).toBeNull();
