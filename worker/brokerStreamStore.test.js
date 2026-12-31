@@ -95,6 +95,45 @@ async function call(broker, path, body, method = body === undefined ? "GET" : "P
   return broker.fetch(await signRequest(request));
 }
 
+describe("BrokerStreamDO remembered TradeNet SID cache", () => {
+  it("reuses rememberMe sessions in memory until the renewal safety window expires", async () => {
+    vi.useFakeTimers();
+    try {
+      const { storage, durableObject } = createBrokerStreamDO();
+      const login = vi.fn()
+        .mockResolvedValueOnce("first-remembered-sid")
+        .mockResolvedValueOnce("renewed-remembered-sid");
+      durableObject.requestFreedomTradeNetSession = login;
+
+      await expect(durableObject.getFreedomTradeNetSession()).resolves.toBe("first-remembered-sid");
+      await vi.advanceTimersByTimeAsync(13 * 24 * 60 * 60 * 1000 - 1);
+      await expect(durableObject.getFreedomTradeNetSession()).resolves.toBe("first-remembered-sid");
+      expect(login).toHaveBeenCalledOnce();
+
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(durableObject.getFreedomTradeNetSession()).resolves.toBe("renewed-remembered-sid");
+      expect(login).toHaveBeenCalledTimes(2);
+      // Session identifiers remain in memory; they are not Durable Object records.
+      expect(storage.values.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("only invalidates the SID that is still the current cached session", () => {
+    const { durableObject } = createBrokerStreamDO();
+    durableObject.freedomTradeNetSession = {
+      sid: "current-remembered-sid",
+      expiresAt: Date.now() + 60_000
+    };
+
+    expect(durableObject.invalidateFreedomTradeNetSession("stale-sid")).toBe(false);
+    expect(durableObject.freedomTradeNetSession?.sid).toBe("current-remembered-sid");
+    expect(durableObject.invalidateFreedomTradeNetSession("current-remembered-sid")).toBe(true);
+    expect(durableObject.freedomTradeNetSession).toBeNull();
+  });
+});
+
 describe("BrokerStreamDO cooldown migration boundary", () => {
   it("rejects non-POST migration methods and missing or malformed payloads", async () => {
     const { durableObject } = createBrokerStreamDO();
