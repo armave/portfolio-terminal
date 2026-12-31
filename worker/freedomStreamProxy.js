@@ -27,6 +27,7 @@ import {
 /** @typedef {FreedomOrdersDiagnostics & {ordersSnapshot:ReturnType<typeof sanitizeFreedomActiveOrders>["orders"], tradesSnapshot:ReturnType<typeof sanitizeFreedomActiveOrders>["trades"], elapsedMs:number}} FreedomOrdersResult */
 /** @typedef {Record<string, unknown> & {endpoint:string, requestedEvent:string, subscriptionEvent:string, responseEvent:string, phase:string, handshakeResponseReceived:boolean, handshakeStatus:number|null, connectionOpened:boolean, subscriptionSent:boolean, userDataReceived:boolean, isDemo:boolean|null, sessionMode:string|null, eventReceived:boolean, messageCount:number, parseErrorCount:number, eventCounts:Record<string, number>, serverErrorCategory:"auth_or_session_rejected"|"upstream_error"|null, socketErrorObserved:boolean, closeCode:number|null}} FreedomEventDiagnostics */
 /** @typedef {FreedomEventDiagnostics & {eventSummary:Record<string, unknown>|null, eventPayload?:unknown, collectionDurationMs?:number, elapsedMs:number}} FreedomEventResult */
+/** @typedef {(env:Env,eventName:string,includePayload?:boolean,subscriptionData?:unknown,onPayload?:((payload:unknown)=>boolean|void),collectWindowMs?:number,corsHeaders?:Record<string,string>)=>Promise<FreedomEventResult>} FreedomEventDiagnosticRunner */
 
 /**
  * Create the authenticated TradeNet diagnostics, ticket, and WebSocket route handlers.
@@ -262,7 +263,7 @@ async function invalidateFreedomDiagnosticSession(env, sid) {
  * @param {string} eventName
  * @param {AbortSignal} signal
  * @param {Record<string,string>} corsHeaders
- * @param {{ensure:(env:Env,corsHeaders:Record<string,string>)=>Promise<Response|null>,record:(env:Env)=>Promise<void>}} edgeGuard
+ * @param {{ensure:(env:Env,corsHeaders:Record<string,string>)=>Promise<Response|null>,record:(env:Env)=>Promise<void>}=} [edgeGuard]
  * @returns {Promise<{response:Response & {webSocket?:WebSocket|null},sid:string|null}>}
  */
 async function openTradeNetDiagnosticSocket(env, eventName, signal, corsHeaders, edgeGuard) {
@@ -270,6 +271,7 @@ async function openTradeNetDiagnosticSocket(env, eventName, signal, corsHeaders,
     // market statuses. Portfolio and orders subscriptions require a SID.
     const supportsApiKey = ["quotes", "b", "markets"].includes(eventName);
     if (supportsApiKey && env.FREEDOM_PUBLIC_KEY && env.FREEDOM_PRIVATE_KEY && env.FREEDOM_LOGIN) {
+        if (!edgeGuard) throw createTradeNetSafeError("upstream_service_unavailable", 503);
         const blocked = await edgeGuard.ensure(env, corsHeaders);
         if (blocked) {
             const payload = await blocked.clone().json().catch(() => null);
@@ -1056,15 +1058,26 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
     return sanitized;
 }
 
+  /** @type {FreedomEventDiagnosticRunner} */
+  const diagnoseFreedomEventStreamWithGuard = (
+    env,
+    eventName,
+    includePayload = false,
+    subscriptionData = undefined,
+    onPayload = undefined,
+    collectWindowMs = 0,
+    corsHeaders = {}
+  ) => diagnoseFreedomEventStream(env, eventName, includePayload, subscriptionData, onPayload, collectWindowMs, corsHeaders, {
+    ensure: ensureFreedomTradeNetMarketDataAvailable,
+    record: recordFreedomTradeNetMarketDataEdgeDenial
+  });
+
   return {
     createTradeNetRouteError,
     ensureFreedomTradeNetSession,
     invalidateFreedomDiagnosticSession,
     diagnoseFreedomOrdersStream,
-    diagnoseFreedomEventStream: (...args) => diagnoseFreedomEventStream(...args, {
-      ensure: ensureFreedomTradeNetMarketDataAvailable,
-      record: recordFreedomTradeNetMarketDataEdgeDenial
-    }),
+    diagnoseFreedomEventStream: diagnoseFreedomEventStreamWithGuard,
     ensureFreedomTradeNetMarketDataAvailable,
     sanitizeFreedomStreamQuote
   };
