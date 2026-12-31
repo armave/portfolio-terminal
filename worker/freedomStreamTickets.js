@@ -14,7 +14,7 @@ import { jsonError, validSymbolList } from "./httpSecurity.js";
  */
 export function createFreedomStreamTicketHandlers(dependencies, proxy) {
   const { getBrokerStreamStub, ensureBrokerStreamCooldownMigrated, logServerDiagnostic } = dependencies;
-  const { ensureFreedomTradeNetSession } = proxy;
+  const { ensureFreedomTradeNetSession, ensureFreedomTradeNetMarketDataAvailable } = proxy;
 
   /**
    * Issue one-use tickets only after the ordinary Worker authentication and
@@ -82,6 +82,8 @@ export function createFreedomStreamTicketHandlers(dependencies, proxy) {
       // fallback, without initiating password login for public HMAC tickets.
       const migrationFailure = await ensureBrokerStreamCooldownMigrated(env, corsHeaders);
       if (migrationFailure) return migrationFailure;
+      const marketDataUnavailable = await ensureFreedomTradeNetMarketDataAvailable(env, corsHeaders);
+      if (marketDataUnavailable) return marketDataUnavailable;
     }
 
     if (action === "freedom-account-stream-ticket") {
