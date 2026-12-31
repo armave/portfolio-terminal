@@ -39,7 +39,15 @@ class FakeSocket {
 function createHarness({ onSend = null, sessionPayload = { ok: true, sid: "broker-session-sentinel-123456" } } = {}) {
   const socket = new FakeSocket();
   socket.onSend = onSend;
-  const stub = { fetch: vi.fn(async () => Response.json(sessionPayload)) };
+  const stub = {
+    fetch: vi.fn(async (input) => {
+      const url = new URL(typeof input === "string" ? input : input.url);
+      if (url.pathname === "/internal/freedom-tradenet-api-key-edge-denial") {
+        return Response.json({ ok: true, blocked: false });
+      }
+      return Response.json(sessionPayload);
+    })
+  };
   const dependencies = {
     getBrokerStreamStub: vi.fn(() => stub),
     ensureBrokerStreamCooldownMigrated: vi.fn(async () => null),
