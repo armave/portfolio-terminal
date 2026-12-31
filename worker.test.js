@@ -5384,7 +5384,7 @@ describe('guest data isolation at the Worker boundary', () => {
     expect(stateStub.fetch.mock.calls.every(([request]) => new URL(request.url).pathname === '/api/auth/verify')).toBe(true);
   });
 
-  it('blocks account, quote and Market Depth ticket minting while TradeNet login is locked', async () => {
+  it('keeps public quote and Market Depth tickets available while the private TradeNet SID is locked', async () => {
     const retryAfterSeconds = 9 * 60 * 60;
     const requestedPaths = [];
     const stateStub = {
@@ -5406,29 +5406,50 @@ describe('guest data isolation at the Worker boundary', () => {
             headers: { 'Content-Type': 'application/json', 'Retry-After': String(retryAfterSeconds) }
           });
         }
-        throw new Error('A stream ticket must not be minted during a broker login lockout: ' + url.pathname);
+        if (url.pathname === '/internal/freedom-market-depth-stream-ticket') {
+          return Response.json({ ok: true, ticket: 'd'.repeat(64), symbol: 'GOOGL.US', expiresAt: Date.now() + 60_000 });
+        }
+        if (url.pathname === '/internal/freedom-quote-stream-ticket') {
+          return Response.json({ ok: true, ticket: 'q'.repeat(64), expiresAt: Date.now() + 60_000 });
+        }
+        throw new Error('Unexpected broker request while testing SID lockout: ' + url.pathname);
       })
     };
     const namespace = { idFromName: vi.fn((name) => name), get: vi.fn(() => stateStub) };
-    const requests = [
-      'https://worker.test/?action=freedom-account-stream-ticket',
-      'https://worker.test/?action=freedom-market-depth-stream-ticket&symbol=GOOGL',
-      'https://worker.test/?action=freedom-quote-stream-ticket&symbols=GOOGL.US'
-    ];
-    for (const url of requests) {
-      const response = await worker.fetch(new Request(url, {
-        headers: { 'X-App-Auth': 'admin-session-token', Authorization: 'Bearer admin-session-token' }
-      }), createWorkerStreamBindings(namespace, stateStub));
-      expect(response.status).toBe(423);
-      expect(response.headers.get('Retry-After')).toBe(String(retryAfterSeconds));
-      expect(await response.json()).toMatchObject({
-        ok: false,
-        provider: 'Freedom TradeNet',
-        diagnostics: { phase: 'login_blocked_cooldown', retryAfterSeconds }
-      });
-    }
-    expect(requestedPaths.filter(path => path === '/internal/freedom-tradenet-session')).toHaveLength(3);
-    expect(requestedPaths.some(path => path.includes('stream-ticket'))).toBe(false);
+    const headers = { 'X-App-Auth': 'admin-session-token', Authorization: 'Bearer admin-session-token' };
+
+    const accountResponse = await worker.fetch(new Request(
+      'https://worker.test/?action=freedom-account-stream-ticket', { headers }
+    ), createWorkerStreamBindings(namespace, stateStub));
+    expect(accountResponse.status).toBe(423);
+    expect(accountResponse.headers.get('Retry-After')).toBe(String(retryAfterSeconds));
+    expect(await accountResponse.json()).toMatchObject({
+      ok: false,
+      provider: 'Freedom TradeNet',
+      diagnostics: { phase: 'login_blocked_cooldown', retryAfterSeconds }
+    });
+
+    const depthResponse = await worker.fetch(new Request(
+      'https://worker.test/?action=freedom-market-depth-stream-ticket&symbol=GOOGL', { headers }
+    ), createWorkerStreamBindings(namespace, stateStub));
+    expect(depthResponse.status).toBe(200);
+    await expect(depthResponse.json()).resolves.toMatchObject({
+      ok: true, ticket: 'd'.repeat(64), symbol: 'GOOGL.US'
+    });
+
+    const quoteResponse = await worker.fetch(new Request(
+      'https://worker.test/?action=freedom-quote-stream-ticket&symbols=GOOGL.US', { headers }
+    ), createWorkerStreamBindings(namespace, stateStub));
+    expect(quoteResponse.status).toBe(200);
+    await expect(quoteResponse.json()).resolves.toMatchObject({
+      ok: true, ticket: 'q'.repeat(64), symbols: ['GOOGL.US']
+    });
+
+    expect(requestedPaths.filter(path => path === '/internal/freedom-tradenet-session')).toHaveLength(1);
+    expect(requestedPaths.filter(path => path.includes('stream-ticket'))).toEqual([
+      '/internal/freedom-market-depth-stream-ticket',
+      '/internal/freedom-quote-stream-ticket'
+    ]);
   });
 
 
@@ -9554,7 +9575,8 @@ describe('Phase 2 Worker security and proxy hardening', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ok: true, ticket: 'a'.repeat(64) });
-    expect(internalRequests.length).toBeGreaterThanOrEqual(2);
+    expect(internalRequests).toHaveLength(1);
+    expect(new URL(internalRequests[0].url).pathname).toBe('/internal/freedom-quote-stream-ticket');
     for (const request of internalRequests) {
       expect(request.headers.get('X-Portfolio-State-Timestamp')).toMatch(/^\d+$/);
       expect(request.headers.get('X-Portfolio-State-Nonce')).toMatch(/^[a-f0-9]{32}$/);
