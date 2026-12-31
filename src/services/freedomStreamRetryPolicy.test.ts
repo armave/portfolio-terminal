@@ -76,6 +76,32 @@ describe('TradeNet stream login retry policy', () => {
     })).toBeNull();
   });
 
+  it('pauses only the explicit TradeNet Cloudflare edge-denial contract', () => {
+    const edgeDenied = getFreedomStreamLoginBlock({
+      status: 403,
+      code: 'access_forbidden',
+      diagnostics: { phase: 'login_edge_denied_cooldown' },
+      message: 'TradeNet access is forbidden.'
+    });
+    expect(edgeDenied).toEqual({
+      retryAfterMs: null,
+      message: expect.stringContaining('not evidence of an incorrect password')
+    });
+    expect(edgeDenied?.message).toContain('Signed REST refreshes continue');
+
+    expect(getFreedomStreamLoginBlock({
+      status: 403,
+      code: 'access_forbidden',
+      diagnostics: { phase: 'login_http_response' },
+      message: 'TradeNet access is forbidden.'
+    })).toBeNull();
+    expect(getFreedomStreamLoginBlock({
+      status: 403,
+      code: 'access_forbidden',
+      message: 'Guest accounts have read-only access.'
+    })).toBeNull();
+  });
+
   it('leaves application authentication failures outside the broker retry policy', () => {
     expect(getFreedomStreamLoginBlock({
       status: 401,
