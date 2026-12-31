@@ -37,7 +37,8 @@ export function getFreedomStreamLoginBlock(
   const edgeDenialPhase = record.diagnostics?.phase;
   const edgeDenied = status === 403 &&
     record.code === 'access_forbidden' &&
-    (edgeDenialPhase === 'login_edge_denied_cooldown' ||
+    (edgeDenialPhase === 'login_edge_denied_response' ||
+      edgeDenialPhase === 'login_edge_denied_cooldown' ||
       edgeDenialPhase === 'api_key_websocket_edge_denied_cooldown' ||
       edgeDenialPhase === 'legacy_edge_denied_cooldown');
   if (status !== 423 && status !== 429 && !edgeDenied) return null;
