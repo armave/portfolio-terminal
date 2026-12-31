@@ -45,7 +45,7 @@ describe("Freedom stream ticket routes", () => {
     expect(h.stub.fetch).not.toHaveBeenCalled();
   });
 
-  it("does not issue tickets when the TradeNet session preflight fails", async () => {
+  it("does not issue private account tickets when the TradeNet SID preflight fails", async () => {
     const failure = new Response(JSON.stringify({ error: "session unavailable" }), { status: 503 });
     const h = createHarness({ sessionFailure: failure });
     const request = new Request("https://worker.test/?action=freedom-account-stream-ticket");
@@ -82,10 +82,17 @@ describe("Freedom stream ticket routes", () => {
 
   it("normalizes and scopes a Market Depth ticket to one administrator ticker", async () => {
     const stub = { fetch: vi.fn(async () => Response.json({ ok: true, ticket: "b".repeat(64), symbol: "AAPL.US", expiresAt: 123 })) };
-    const h = createHarness({ stub });
+    const edgeDenied = Response.json({
+      ok: false,
+      code: "access_forbidden",
+      error: "TradeNet access is forbidden.",
+      diagnostics: { phase: "login_edge_denied_cooldown" }
+    }, { status: 403 });
+    const h = createHarness({ stub, sessionFailure: edgeDenied });
     const request = new Request("https://worker.test/?action=freedom-market-depth-stream-ticket&symbol=aapl&batchProtocolVersion=1");
     const response = await h.handlers.handleFreedomStreamTicketRoute(request, {}, new URL(request.url), "freedom-market-depth-stream-ticket", "admin", "admin-8", {});
     expect(response?.status).toBe(200);
+    expect(h.proxy.ensureFreedomTradeNetSession).not.toHaveBeenCalled();
     expect(await response?.json()).toMatchObject({ ok: true, symbol: "AAPL.US", ticket: "b".repeat(64) });
     expect(await stub.fetch.mock.calls[0][0].clone().json()).toEqual({
       accountId: "admin-8", role: "admin", symbol: "AAPL.US", batchProtocolVersion: 1
@@ -94,10 +101,17 @@ describe("Freedom stream ticket routes", () => {
 
   it("issues public quote tickets for authenticated guests with normalized deduplicated symbols", async () => {
     const stub = { fetch: vi.fn(async () => Response.json({ ok: true, ticket: "c".repeat(64), expiresAt: 456 })) };
-    const h = createHarness({ stub });
+    const edgeDenied = Response.json({
+      ok: false,
+      code: "access_forbidden",
+      error: "TradeNet access is forbidden.",
+      diagnostics: { phase: "login_edge_denied_cooldown" }
+    }, { status: 403 });
+    const h = createHarness({ stub, sessionFailure: edgeDenied });
     const request = new Request("https://worker.test/?action=freedom-quote-stream-ticket&symbols=AAPL,MSFT,AAPL");
     const response = await h.handlers.handleFreedomStreamTicketRoute(request, {}, new URL(request.url), "freedom-quote-stream-ticket", "guest", "guest-12", {});
     expect(response?.status).toBe(200);
+    expect(h.proxy.ensureFreedomTradeNetSession).not.toHaveBeenCalled();
     expect(await response?.json()).toMatchObject({ ok: true, symbols: ["AAPL.US", "MSFT.US"] });
     expect(await stub.fetch.mock.calls[0][0].clone().json()).toMatchObject({
       accountId: "guest-12", role: "guest", symbols: ["AAPL.US", "MSFT.US"]
