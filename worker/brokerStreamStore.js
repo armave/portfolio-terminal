@@ -1248,9 +1248,13 @@ export class BrokerStreamDO extends PortfolioStateDO {
     // with an application-generated recovery window.
     if (error instanceof Error) {
       const routeError = /** @type {TradeNetRouteError} */ (error);
+      const diagnostics = routeError.diagnostics && typeof routeError.diagnostics === "object" &&
+        !Array.isArray(routeError.diagnostics)
+        ? /** @type {Record<string, unknown>} */ (routeError.diagnostics)
+        : {};
       if ([423, 429].includes(Number(routeError.status)) ||
           (Number(routeError.status) === 403 &&
-            routeError.diagnostics?.phase === "api_key_websocket_edge_denied_cooldown")) return;
+            diagnostics.phase === "api_key_websocket_edge_denied_cooldown")) return;
     }
     const prefix = stream === "quotes" ? "freedomQuote" : "freedomAccount";
     const retryAtKey = `${prefix}UpstreamRetryAt`;
