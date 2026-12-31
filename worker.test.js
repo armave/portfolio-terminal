@@ -5410,7 +5410,7 @@ describe('guest data isolation at the Worker boundary', () => {
           return Response.json({ ok: true, ticket: 'd'.repeat(64), symbol: 'GOOGL.US', expiresAt: Date.now() + 60_000 });
         }
         if (url.pathname === '/internal/freedom-quote-stream-ticket') {
-          return Response.json({ ok: true, ticket: 'q'.repeat(64), expiresAt: Date.now() + 60_000 });
+          return Response.json({ ok: true, ticket: 'c'.repeat(64), expiresAt: Date.now() + 60_000 });
         }
         throw new Error('Unexpected broker request while testing SID lockout: ' + url.pathname);
       })
@@ -5442,7 +5442,7 @@ describe('guest data isolation at the Worker boundary', () => {
     ), createWorkerStreamBindings(namespace, stateStub));
     expect(quoteResponse.status, JSON.stringify(await quoteResponse.clone().json())).toBe(200);
     await expect(quoteResponse.json()).resolves.toMatchObject({
-      ok: true, ticket: 'q'.repeat(64), symbols: ['GOOGL.US']
+      ok: true, ticket: 'c'.repeat(64), symbols: ['GOOGL.US']
     });
 
     expect(requestedPaths.filter(path => path === '/internal/freedom-tradenet-session')).toHaveLength(1);
