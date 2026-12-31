@@ -51,7 +51,11 @@ describe('shared TradeNet login classification', () => {
     const request = createTradeNetPasswordLoginRequest('broker-login', 'broker-password');
     expect(request.url).toBe('https://tradernet.am/api/authByLogin');
     expect(request.init.method).toBe('POST');
-    expect(request.init.headers).toEqual({ 'Content-Type': 'application/json' });
+    expect(request.init.headers).toEqual({
+      'Accept': 'application/json',
+      'Content-Type': 'application/json',
+      'User-Agent': 'PortfolioNavigator/1.0.0 (+https://github.com/armave/portfolio-terminal)'
+    });
     expect(JSON.parse(String(request.init.body))).toEqual({
       login: 'broker-login',
       password: 'broker-password',

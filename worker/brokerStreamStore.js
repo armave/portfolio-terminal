@@ -53,7 +53,11 @@ const CORS_HEADERS = Object.freeze({
   "Access-Control-Expose-Headers": "ETag, Idempotency-Replayed",
   "Cache-Control": "no-store"
 });
-const FREEDOM_TRADENET_SESSION_TTL_MS = 30 * 60 * 1000;
+// TradeNet documents rememberMe=1 as a 14-day session. Reuse the SID in
+// BrokerStreamDO memory for 13 days, leaving a one-day renewal safety margin.
+// The SID is deliberately never persisted to Durable Object storage.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const FREEDOM_TRADENET_SESSION_CACHE_TTL_MS = 13 * DAY_MS;
 const FREEDOM_UPSTREAM_RECONNECT_DELAYS_MS = [2_000, 5_000, 10_000, 30_000, 60_000];
 const FREEDOM_DEPTH_STREAM_TICKET_TTL_MS = 60_000;
 const FREEDOM_DEPTH_STREAM_MAX_LIFETIME_MS = 30 * 60 * 1000;
@@ -429,7 +433,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
       if (this.freedomTradeNetLoginPromise === pending) {
         this.freedomTradeNetSession = {
           sid,
-          expiresAt: Date.now() + FREEDOM_TRADENET_SESSION_TTL_MS
+          expiresAt: Date.now() + FREEDOM_TRADENET_SESSION_CACHE_TTL_MS
         };
       }
       return sid;
@@ -540,7 +544,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
       if (request.method !== "GET") return authJson({ error: "Method not allowed." }, 405);
       try {
         const sid = await this.getFreedomTradeNetSession();
-        return authJson({ ok: true, sid, expiresInSeconds: Math.floor(FREEDOM_TRADENET_SESSION_TTL_MS / 1000) });
+        return authJson({ ok: true, sid, expiresInSeconds: Math.floor(FREEDOM_TRADENET_SESSION_CACHE_TTL_MS / 1000) });
       } catch (error) {
         const safeError = getTradeNetErrorResponse(error);
         const headers = new Headers(CORS_HEADERS);

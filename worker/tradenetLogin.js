@@ -1,6 +1,7 @@
 // @ts-check
 
 import { createTradeNetSafeError } from "./tradenetErrors.js";
+import { TRADE_NET_USER_AGENT } from "./tradenetHttp.js";
 
 const TRADE_NET_PASSWORD_LOGIN_URL = "https://tradernet.am/api/authByLogin";
 
@@ -17,7 +18,11 @@ export function createTradeNetPasswordLoginRequest(login, password) {
     url: TRADE_NET_PASSWORD_LOGIN_URL,
     init: {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "User-Agent": TRADE_NET_USER_AGENT
+      },
       body: JSON.stringify({
         login,
         password,

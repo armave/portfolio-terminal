@@ -34,8 +34,7 @@ import {
  */
 
 /**
- * Own the short-lived TradeNet session lifecycle and upstream WebSocket
- * diagnostics. This module never returns broker credentials or session IDs.
+ * Own the TradeNet SID cache lifecycle and upstream WebSocket diagnostics. This module never returns broker credentials or session IDs.
  * @param {FreedomRouteDependencies} dependencies
  */
 export function createFreedomStreamProxy(dependencies) {
