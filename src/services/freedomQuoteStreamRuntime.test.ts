@@ -126,6 +126,38 @@ describe('Freedom persistent quote stream runtime', () => {
     runtime.stop();
   });
 
+  it('stops quote ticket retries after an API-key WebSocket edge-denial preflight', async () => {
+    const sockets: FakeSocket[] = [];
+    const edgeDeniedError = Object.assign(new Error('TradeNet access is forbidden.'), {
+      status: 403,
+      code: 'access_forbidden',
+      diagnostics: { phase: 'api_key_websocket_edge_denied_cooldown' },
+      headers: new Headers()
+    });
+    const createTicket = vi.fn().mockRejectedValue(edgeDeniedError);
+    const onStatus = vi.fn();
+    const runtime = createFreedomQuoteStreamRuntime({
+      createTicket,
+      buildSocketUrl: ticket => `wss://worker.test/?ticket=${ticket}`,
+      createSocket: () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        return socket;
+      },
+      onQuote: vi.fn(),
+      onStatus
+    });
+
+    await expect(runtime.start(['GOOGL'], 'admin:account-1')).resolves.toBe(false);
+    expect(onStatus).toHaveBeenCalledWith('blocked', expect.stringContaining('API-key WebSocket authentication'));
+    await vi.advanceTimersByTimeAsync(48 * 60 * 60 * 1000);
+    await expect(runtime.start(['GOOGL'], 'admin:account-1')).resolves.toBe(true);
+
+    expect(createTicket).toHaveBeenCalledOnce();
+    expect(sockets).toHaveLength(0);
+    runtime.stop();
+  });
+
   it('uses a 20-second quote heartbeat cadence', async () => {
     const socket = new FakeSocket();
     const runtime = createFreedomQuoteStreamRuntime({
