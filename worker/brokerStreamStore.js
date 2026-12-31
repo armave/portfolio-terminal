@@ -2140,6 +2140,9 @@ export class BrokerStreamDO extends PortfolioStateDO {
     if (url.pathname === "/internal/freedom-tradenet-cooldown/migration") {
       return this.handleLegacyCooldownMigrationRequest(request);
     }
+    if (url.pathname === "/internal/freedom-tradenet-api-key-edge-denial") {
+      return this.handleFreedomTradeNetApiKeyEdgeDenialRequest(request);
+    }
     if (url.pathname === "/internal/freedom-net-assets-observations") {
       return this.handleBrokerNetAssetsHistoryRequest(request);
     }
