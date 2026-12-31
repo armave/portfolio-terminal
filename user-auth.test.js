@@ -2156,7 +2156,7 @@ describe("Durable Object TradeNet SID broker", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("renews the in-memory SID after its conservative 30-minute lifetime", async () => {
+  it("renews the in-memory SID one day before the documented 14-day rememberMe expiry", async () => {
     vi.useFakeTimers();
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({
@@ -2172,7 +2172,7 @@ describe("Durable Object TradeNet SID broker", () => {
     });
 
     expect((await (await sessionRequest(store)).json()).sid).toBe("a".repeat(48));
-    await vi.advanceTimersByTimeAsync(30 * 60 * 1000 + 1);
+    await vi.advanceTimersByTimeAsync(13 * 24 * 60 * 60 * 1000 + 1);
     expect((await (await sessionRequest(store)).json()).sid).toBe("b".repeat(48));
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
