@@ -70,10 +70,13 @@ export function createFreedomStreamTicketHandlers(dependencies, proxy) {
     if (!streamStub) {
       return jsonError("BROKER_STREAM_DO binding is missing.", 500, corsHeaders);
     }
-    const sessionUnavailable = await ensureFreedomTradeNetSession(env, corsHeaders);
-    if (sessionUnavailable) return sessionUnavailable;
-
+    // Only private portfolio/orders sockets require a SID. Public market-data
+    // sockets authenticate with API-key HMAC first inside BrokerStreamDO; a SID
+    // preflight here would incorrectly block them during a private-login
+    // Cloudflare edge denial before their independent HMAC handshake can run.
     if (action === "freedom-account-stream-ticket") {
+      const sessionUnavailable = await ensureFreedomTradeNetSession(env, corsHeaders);
+      if (sessionUnavailable) return sessionUnavailable;
       const ticketResponse = await streamStub.fetch(new Request(
         "https://broker-stream.internal/internal/freedom-account-stream-ticket",
         {
