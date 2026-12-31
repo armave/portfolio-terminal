@@ -98,7 +98,7 @@ The Worker returns HTTP 423 for a provider account lockout and HTTP 429 for prov
 
 The canonical `authByLogin` request and signed TradeNet API-key reads use a bounded 30-second upstream deadline. Browser `freedom-*` proxy calls allow 40 seconds for the Worker to return a typed result; the one-shot authenticated q snapshot is bounded at 35 seconds. These deadlines do not alter provider-derived login cooldowns or retry policy. Explicit operation-specific timeouts continue to override the family default.
 
-The browser recovery layer is delivered as a paired client change after this backward-compatible Worker deployment. Until that client change is deployed, the server still prevents repeated provider login attempts and rejects ticket issuance with the cooldown response.
+The browser recovery layer handles the exact upstream Cloudflare edge-denial response (HTTP 403, `code: access_forbidden`, `diagnostics.phase: login_edge_denied_cooldown`) as a non-expiring blocked state. This prevents the transient transport retry loop from repeatedly requesting account/quote tickets after the Worker has entered its durable edge-denial cooldown. The API client preserves only the validated diagnostic phase needed for this narrow classification; ordinary application 403 responses remain outside the policy. The signed REST fallback remains independently eligible and last-known-good broker data is retained.
 
 ### TradeNet provider login lockout and REST backup
 
