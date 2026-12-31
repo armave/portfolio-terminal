@@ -196,7 +196,7 @@ Deliver the following server changes directly to main:
 - Keep legitimate empty portfolio snapshots valid.
 - Preserve provider timestamps and distinguish event receive time from provider event time.
 - Add per-command throttling/backoff for 429/transient failures and protect against request fan-out.
-- Reconcile SID/session cache duration with the current authentication contract and rememberMe behavior; avoid assuming a short cache TTL is required or that a remembered SID is valid indefinitely.
+
 - Keep logs scrubbed and account identifiers minimized.
 - Maintain compatibility with existing Worker actions while the dev client branch is under review.
 
@@ -309,7 +309,7 @@ For market schedules, the Worker now preserves `n`, `n2`, `s`, `o`, `c`, `dt` an
 - Store/UI hydration so live, verified broker account and instrument limits materially constrain Buy More and Exit scenario quantities. The cap policy is implemented, but live enforcement in production panels is not complete.
 - Conversion of account-level notional capacity into quantity only after currency, price, lot and commission semantics are verified.
 - Parsing `o`, `c`, and `dt` into precise exchange timestamps only after their units/timezone semantics are verified.
-- Bounded 429/transient backoff, SID/rememberMe cache reconciliation, and authenticated live TradeNet account verification.
+- Bounded 429/transient backoff and authenticated live TradeNet account verification.
 
 Keep the integrated broker-capacity feature work in draft until live, verified account/instrument limits drive Buy/Exit scenario quantities and the remaining acceptance criteria pass. A separate disclosure-only UI/documentation PR may merge independently, provided it does not consume unverified broker values or imply live enforcement.
 
