@@ -291,7 +291,17 @@ export class BrokerStreamDO extends PortfolioStateDO {
 
   async readFreedomTradeNetApiKeyEdgeDenial() {
     const stored = await this.ctx.storage.get(FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY);
-    return isRecord(stored) && stored.kind === "api_key_edge_denied" && stored.until === null;
+    if (isRecord(stored) && stored.kind === "api_key_edge_denied" && stored.until === null) {
+      return "api_key_edge_denied";
+    }
+    // The pre-separation edge_denied kind could have originated from either
+    // auth path. Keep it fail-closed for public HMAC as well as private SID,
+    // but retain the ambiguous classification until an operator clears it.
+    const legacy = await this.ctx.storage.get(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY);
+    if (isRecord(legacy) && legacy.kind === "edge_denied" && legacy.until === null) {
+      return "legacy_edge_denied";
+    }
+    return null;
   }
 
   async writeFreedomTradeNetApiKeyEdgeDenial() {
@@ -301,11 +311,15 @@ export class BrokerStreamDO extends PortfolioStateDO {
     });
   }
 
-  createFreedomTradeNetApiKeyEdgeDeniedError() {
+  createFreedomTradeNetApiKeyEdgeDeniedError(denialKind = "api_key_edge_denied") {
     return createTradeNetSafeError("access_forbidden", 403, {
-      phase: "api_key_websocket_edge_denied_cooldown",
-      apiKeyHandshakeResponseReceived: true,
-      apiKeyHandshakeStatus: 403,
+      phase: denialKind === "legacy_edge_denied"
+        ? "legacy_edge_denied_cooldown"
+        : "api_key_websocket_edge_denied_cooldown",
+      ...(denialKind === "api_key_edge_denied" ? {
+        apiKeyHandshakeResponseReceived: true,
+        apiKeyHandshakeStatus: 403
+      } : {}),
       upstreamHttpStatus: 403,
       responseContentType: "html",
       responseBodyFormat: "html",
@@ -315,9 +329,9 @@ export class BrokerStreamDO extends PortfolioStateDO {
 
   async handleFreedomTradeNetApiKeyEdgeDenialRequest(request) {
     if (request.method === "GET") {
-      const blocked = await this.readFreedomTradeNetApiKeyEdgeDenial();
-      if (!blocked) return authJson({ ok: true, blocked: false });
-      const error = this.createFreedomTradeNetApiKeyEdgeDeniedError();
+      const denialKind = await this.readFreedomTradeNetApiKeyEdgeDenial();
+      if (!denialKind) return authJson({ ok: true, blocked: false });
+      const error = this.createFreedomTradeNetApiKeyEdgeDeniedError(denialKind);
       const safeError = getTradeNetErrorResponse(error);
       return authJson({
         ok: false,
@@ -508,8 +522,9 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const publicKey = this.env.FREEDOM_PUBLIC_KEY;
     const privateKey = this.env.FREEDOM_PRIVATE_KEY;
     if (publicKey && privateKey && this.env.FREEDOM_LOGIN) {
-      if (await this.readFreedomTradeNetApiKeyEdgeDenial()) {
-        throw this.createFreedomTradeNetApiKeyEdgeDeniedError();
+      const denialKind = await this.readFreedomTradeNetApiKeyEdgeDenial();
+      if (denialKind) {
+        throw this.createFreedomTradeNetApiKeyEdgeDeniedError(denialKind);
       }
       const apiKeyUrl = await createTradeNetApiKeyWebSocketUrl(publicKey, privateKey);
       const apiKeyResponse = await fetchFreedomTradeNetWebSocket(apiKeyUrl);
@@ -1254,7 +1269,8 @@ export class BrokerStreamDO extends PortfolioStateDO {
         : {};
       if ([423, 429].includes(Number(routeError.status)) ||
           (Number(routeError.status) === 403 &&
-            diagnostics.phase === "api_key_websocket_edge_denied_cooldown")) return;
+            ["api_key_websocket_edge_denied_cooldown", "legacy_edge_denied_cooldown"]
+              .includes(String(diagnostics.phase)))) return;
     }
     const prefix = stream === "quotes" ? "freedomQuote" : "freedomAccount";
     const retryAtKey = `${prefix}UpstreamRetryAt`;
