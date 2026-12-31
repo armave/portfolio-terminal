@@ -387,7 +387,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
       // password-login attempts until broker support confirms recovery.
       await this.writeFreedomTradeNetLoginCooldown("login_edge_denied", null);
       throw createTradeNetSafeError("access_forbidden", 403, {
-        phase: "login_response_validation",
+        phase: "login_edge_denied_response",
         loginResponseReceived: true,
         loginHttpStatus: response.status,
         upstreamHttpStatus: response.status,
