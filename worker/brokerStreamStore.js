@@ -508,14 +508,17 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const publicKey = this.env.FREEDOM_PUBLIC_KEY;
     const privateKey = this.env.FREEDOM_PRIVATE_KEY;
     if (publicKey && privateKey && this.env.FREEDOM_LOGIN) {
+      if (await this.readFreedomTradeNetApiKeyEdgeDenial()) {
+        throw this.createFreedomTradeNetApiKeyEdgeDeniedError();
+      }
       const apiKeyUrl = await createTradeNetApiKeyWebSocketUrl(publicKey, privateKey);
       const apiKeyResponse = await fetchFreedomTradeNetWebSocket(apiKeyUrl);
       if (apiKeyResponse.status === 101 && apiKeyResponse.webSocket) {
         return { response: apiKeyResponse, sid: null };
       }
       if (isTradeNetCloudflareHtmlForbidden(apiKeyResponse)) {
-        await this.writeFreedomTradeNetLoginCooldown("edge_denied", null);
-        return { response: apiKeyResponse, sid: null };
+        await this.writeFreedomTradeNetApiKeyEdgeDenial();
+        throw this.createFreedomTradeNetApiKeyEdgeDeniedError();
       }
       if (![401, 403].includes(apiKeyResponse.status)) {
         return { response: apiKeyResponse, sid: null };
@@ -1243,7 +1246,12 @@ export class BrokerStreamDO extends PortfolioStateDO {
   recordFreedomUpstreamFailure(stream, error = null) {
     // Provider lockouts/throttles own their Retry-After policy; do not replace it
     // with an application-generated recovery window.
-    if (error instanceof Error && [423, 429].includes(Number(/** @type {TradeNetRouteError} */ (error).status))) return;
+    if (error instanceof Error) {
+      const routeError = /** @type {TradeNetRouteError} */ (error);
+      if ([423, 429].includes(Number(routeError.status)) ||
+          (Number(routeError.status) === 403 &&
+            routeError.diagnostics?.phase === "api_key_websocket_edge_denied_cooldown")) return;
+    }
     const prefix = stream === "quotes" ? "freedomQuote" : "freedomAccount";
     const retryAtKey = `${prefix}UpstreamRetryAt`;
     const attemptKey = `${prefix}UpstreamRetryAttempt`;
