@@ -34,15 +34,20 @@ export function getFreedomStreamLoginBlock(
     headers?: { get?: (name: string) => string | null } | null;
   };
   const status = Number(record.status);
+  const edgeDenialPhase = record.diagnostics?.phase;
   const edgeDenied = status === 403 &&
     record.code === 'access_forbidden' &&
-    record.diagnostics?.phase === 'login_edge_denied_cooldown';
+    (edgeDenialPhase === 'login_edge_denied_cooldown' ||
+      edgeDenialPhase === 'api_key_websocket_edge_denied_cooldown' ||
+      edgeDenialPhase === 'legacy_edge_denied_cooldown');
   if (status !== 423 && status !== 429 && !edgeDenied) return null;
   if (edgeDenied) {
-    return {
-      retryAfterMs: null,
-      message: 'TradeNet access was denied by its Cloudflare edge. This is not evidence of an incorrect password. Automatic account and quote stream retries are paused until broker support confirms access is restored. Signed REST refreshes continue where available.'
-    };
+    const message = edgeDenialPhase === 'api_key_websocket_edge_denied_cooldown'
+      ? 'TradeNet Cloudflare edge denied API-key WebSocket authentication. This does not indicate a password or private SID failure. Automatic quote and Market Depth WebSocket retries are paused until broker support confirms access is restored. Signed REST refreshes continue where available.'
+      : edgeDenialPhase === 'legacy_edge_denied_cooldown'
+        ? 'TradeNet Cloudflare edge denied an earlier authentication request, but the stored pre-upgrade state does not identify which authentication method. Automatic stream retries are paused until broker support confirms access is restored. Signed REST refreshes continue where available.'
+        : 'TradeNet Cloudflare edge denied the password-login request. This is not evidence of an incorrect password. Automatic private portfolio and orders stream retries are paused until broker support confirms access is restored. Public API-key market-data streams and signed REST refreshes remain independent where available.';
+    return { retryAfterMs: null, message };
   }
   const message = typeof record.message === 'string' ? record.message : '';
   if (status === 429 && !/tradenet.*(?:login|session|rate)|(?:login|session|rate).{0,60}tradenet|request limit has been exceeded|too many requests|rate.?limit/i.test(message)) {
