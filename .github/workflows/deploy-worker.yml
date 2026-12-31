@@ -84,7 +84,7 @@ jobs:
         run: npm run typecheck
 
       - name: Validate Worker and authentication tests
-        run: node node_modules/vitest/vitest.mjs run worker.test.js worker/brokerStreamStore.test.js worker/freedomSanitizers.test.js user-auth.test.js tenant-state-store.test.js tenant-key-service.test.js scripts/worker-modules.test.mjs scripts/worker-routes.test.mjs src/services/freedomMarketDepth.test.ts src/services/tradeNetHistoricalFx.test.ts
+        run: node node_modules/vitest/vitest.mjs run worker.test.js worker/brokerStreamStore.test.js worker/freedomSanitizers.test.js user-auth.test.js tenant-state-store.test.js tenant-key-service.test.js scripts/worker-modules.test.mjs scripts/worker-routes.test.mjs src/services/freedomTradeNet.test.ts src/services/freedomMarketDepth.test.ts src/services/tradeNetHistoricalFx.test.ts
 
       - name: Audit all dependencies (advisory)
         id: dependency_audit
