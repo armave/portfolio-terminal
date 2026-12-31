@@ -40,10 +40,10 @@ function createHarness({ onSend = null, sessionPayload = { ok: true, sid: "broke
   const socket = new FakeSocket();
   socket.onSend = onSend;
   const stub = {
-    fetch: vi.fn(async (input) => {
+    fetch: vi.fn(async (input, init) => {
       const url = new URL(typeof input === "string" ? input : input.url);
       if (url.pathname === "/internal/freedom-tradenet-api-key-edge-denial") {
-        return Response.json({ ok: true, blocked: false });
+        return Response.json({ ok: true, blocked: init?.method === "POST" });
       }
       return Response.json(sessionPayload);
     })
@@ -390,7 +390,10 @@ describe("Freedom stream upstream proxy", () => {
     expect(openTradeNetApiKeyWebSocket).toHaveBeenCalledOnce();
     expect(openTradeNetApiKeyWebSocket.mock.calls[0][0]).toBe("fixture-public");
     expect(openTradeNetApiKeyWebSocket.mock.calls[0][1]).toBe("fixture-private");
-    expect(h.stub.fetch).not.toHaveBeenCalled();
+    expect(h.stub.fetch).toHaveBeenCalledOnce();
+    expect(new URL(h.stub.fetch.mock.calls[0][0]).pathname)
+      .toBe("/internal/freedom-tradenet-api-key-edge-denial");
+    expect(h.stub.fetch.mock.calls[0][1].method).toBe("GET");
     expect(openTradeNetWebSocket).not.toHaveBeenCalled();
   });
 
@@ -425,7 +428,8 @@ describe("Freedom stream upstream proxy", () => {
       status: 403,
       diagnostics: { phase: "identity_mismatch" }
     });
-    expect(h.stub.fetch).not.toHaveBeenCalled();
+    expect(h.stub.fetch).toHaveBeenCalledOnce();
+    expect(h.stub.fetch.mock.calls[0][1].method).toBe("GET");
     expect(openTradeNetWebSocket).not.toHaveBeenCalled();
   });
 
@@ -440,8 +444,12 @@ describe("Freedom stream upstream proxy", () => {
       ...productionEnv,
       FREEDOM_PUBLIC_KEY: "fixture-public",
       FREEDOM_PRIVATE_KEY: "fixture-private"
-    }, "markets", false, undefined, undefined, 0, {})).rejects.toMatchObject({ status: 403 });
-    expect(h.stub.fetch).not.toHaveBeenCalled();
+    }, "markets", false, undefined, undefined, 0, {})).rejects.toMatchObject({
+      status: 403,
+      diagnostics: { phase: "api_key_websocket_edge_denied_cooldown" }
+    });
+    expect(h.stub.fetch).toHaveBeenCalledTimes(2);
+    expect(h.stub.fetch.mock.calls.map(call => call[1].method)).toEqual(["GET", "POST"]);
     expect(openTradeNetWebSocket).not.toHaveBeenCalled();
   });
 
@@ -461,7 +469,8 @@ describe("Freedom stream upstream proxy", () => {
       FREEDOM_PRIVATE_KEY: "fixture-private"
     }, "markets", false, undefined, undefined, 0, {});
     expect(result).toMatchObject({ connectionOpened: true, userDataReceived: true, eventReceived: true });
-    expect(h.stub.fetch).toHaveBeenCalledOnce();
+    expect(h.stub.fetch).toHaveBeenCalledTimes(2);
+    expect(h.stub.fetch.mock.calls.map(call => call[1].method)).toEqual(["GET", "GET"]);
     expect(openTradeNetWebSocket).toHaveBeenCalledOnce();
   });
 
