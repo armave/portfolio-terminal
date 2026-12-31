@@ -262,6 +262,7 @@ async function invalidateFreedomDiagnosticSession(env, sid) {
  * @param {string} eventName
  * @param {AbortSignal} signal
  * @param {Record<string,string>} corsHeaders
+ * @param {{ensure:(env:Env,corsHeaders:Record<string,string>)=>Promise<Response|null>,record:(env:Env)=>Promise<void>}} edgeGuard
  * @returns {Promise<{response:Response & {webSocket?:WebSocket|null},sid:string|null}>}
  */
 async function openTradeNetDiagnosticSocket(env, eventName, signal, corsHeaders, edgeGuard) {
@@ -779,6 +780,7 @@ function summarizeFreedomStreamEvent(eventName, payload) {
  * @param {((payload: unknown) => boolean|void)|undefined} onPayload
  * @param {number} collectWindowMs
  * @param {Record<string,string>} corsHeaders
+ * @param {{ensure:(env:Env,corsHeaders:Record<string,string>)=>Promise<Response|null>,record:(env:Env)=>Promise<void>}} edgeGuard
  * @returns {Promise<FreedomEventResult>}
  */
 async function diagnoseFreedomEventStream(
