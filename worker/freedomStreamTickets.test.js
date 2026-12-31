@@ -4,6 +4,7 @@ import { createFreedomStreamTicketHandlers } from "./freedomStreamTickets.js";
 function createHarness({ stub = { fetch: vi.fn() }, sessionFailure = null } = {}) {
   const dependencies = {
     getBrokerStreamStub: vi.fn(() => stub),
+    ensureBrokerStreamCooldownMigrated: vi.fn(async () => null),
     logServerDiagnostic: vi.fn()
   };
   const proxy = { ensureFreedomTradeNetSession: vi.fn(async () => sessionFailure) };
@@ -93,6 +94,7 @@ describe("Freedom stream ticket routes", () => {
     const response = await h.handlers.handleFreedomStreamTicketRoute(request, {}, new URL(request.url), "freedom-market-depth-stream-ticket", "admin", "admin-8", {});
     expect(response?.status).toBe(200);
     expect(h.proxy.ensureFreedomTradeNetSession).not.toHaveBeenCalled();
+    expect(h.dependencies.ensureBrokerStreamCooldownMigrated).toHaveBeenCalledOnce();
     expect(await response?.json()).toMatchObject({ ok: true, symbol: "AAPL.US", ticket: "b".repeat(64) });
     expect(await stub.fetch.mock.calls[0][0].clone().json()).toEqual({
       accountId: "admin-8", role: "admin", symbol: "AAPL.US", batchProtocolVersion: 1
@@ -112,6 +114,7 @@ describe("Freedom stream ticket routes", () => {
     const response = await h.handlers.handleFreedomStreamTicketRoute(request, {}, new URL(request.url), "freedom-quote-stream-ticket", "guest", "guest-12", {});
     expect(response?.status).toBe(200);
     expect(h.proxy.ensureFreedomTradeNetSession).not.toHaveBeenCalled();
+    expect(h.dependencies.ensureBrokerStreamCooldownMigrated).toHaveBeenCalledOnce();
     expect(await response?.json()).toMatchObject({ ok: true, symbols: ["AAPL.US", "MSFT.US"] });
     expect(await stub.fetch.mock.calls[0][0].clone().json()).toMatchObject({
       accountId: "guest-12", role: "guest", symbols: ["AAPL.US", "MSFT.US"]
