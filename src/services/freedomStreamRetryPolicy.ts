@@ -28,11 +28,22 @@ export function getFreedomStreamLoginBlock(
   if (!error || typeof error !== 'object') return null;
   const record = error as {
     status?: unknown;
+    code?: unknown;
+    diagnostics?: { phase?: unknown } | null;
     message?: unknown;
     headers?: { get?: (name: string) => string | null } | null;
   };
   const status = Number(record.status);
-  if (status !== 423 && status !== 429) return null;
+  const edgeDenied = status === 403 &&
+    record.code === 'access_forbidden' &&
+    record.diagnostics?.phase === 'login_edge_denied_cooldown';
+  if (status !== 423 && status !== 429 && !edgeDenied) return null;
+  if (edgeDenied) {
+    return {
+      retryAfterMs: null,
+      message: 'TradeNet access was denied by its Cloudflare edge. This is not evidence of an incorrect password. Automatic account and quote stream retries are paused until broker support confirms access is restored. Signed REST refreshes continue where available.'
+    };
+  }
   const message = typeof record.message === 'string' ? record.message : '';
   if (status === 429 && !/tradenet.*(?:login|session|rate)|(?:login|session|rate).{0,60}tradenet|request limit has been exceeded|too many requests|rate.?limit/i.test(message)) {
     return null;

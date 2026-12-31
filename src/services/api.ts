@@ -441,10 +441,19 @@ async function performProxyFetch(
         /^[a-z0-9_]{1,64}$/.test(errorPayload.code)
         ? errorPayload.code
         : undefined;
+      const errorDiagnostics = errorPayload?.diagnostics && typeof errorPayload.diagnostics === 'object' &&
+        !Array.isArray(errorPayload.diagnostics)
+        ? errorPayload.diagnostics as Record<string, unknown>
+        : undefined;
+      const diagnosticPhase = typeof errorDiagnostics?.phase === 'string' &&
+        /^[a-z0-9_]{1,64}$/.test(errorDiagnostics.phase)
+        ? errorDiagnostics.phase
+        : undefined;
       throw Object.assign(new Error(errorMessage), {
         status: res.status,
         headers: res.headers,
-        ...(errorCode ? { code: errorCode } : {})
+        ...(errorCode ? { code: errorCode } : {}),
+        ...(diagnosticPhase ? { diagnostics: { phase: diagnosticPhase } } : {})
       });
     }
     if (Array.isArray(data)) {

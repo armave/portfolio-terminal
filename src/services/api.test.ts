@@ -127,6 +127,38 @@ describe('proxy HTTP error metadata', () => {
     expect(errorHeaders?.get('Retry-After')).toBe('9');
     expect(fetchMock).toHaveBeenCalledOnce();
   });
+
+  it('preserves only the sanitized Worker phase needed to classify an edge denial', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      ok: false,
+      error: 'TradeNet access is forbidden.',
+      code: 'access_forbidden',
+      diagnostics: {
+        phase: 'login_edge_denied_cooldown',
+        providerErrorMessage: 'must not be forwarded',
+        cloudflareRay: 'sensitive-upstream-detail'
+      }
+    }), {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' }
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const error = await proxyFetch('freedom-account-stream-ticket', {}, { cache: 'no-store' })
+      .catch(value => value);
+
+    expect(error).toMatchObject({
+      status: 403,
+      code: 'access_forbidden',
+      diagnostics: { phase: 'login_edge_denied_cooldown' }
+    });
+    const safeDiagnostics = error instanceof Error && 'diagnostics' in error
+      ? error.diagnostics
+      : undefined;
+    expect(safeDiagnostics).toEqual({ phase: 'login_edge_denied_cooldown' });
+    expect(String(error)).not.toContain('must not be forwarded');
+    expect(String(error)).not.toContain('sensitive-upstream-detail');
+  });
 });
 
 describe('broker report error classification', () => {

@@ -123,6 +123,40 @@ describe('Freedom persistent account stream runtime', () => {
     runtime.stop();
   });
 
+  it('does not reconnect or request more tickets after a durable Cloudflare edge denial', async () => {
+    const sockets: FakeSocket[] = [];
+    const edgeDeniedError = Object.assign(new Error('TradeNet access is forbidden.'), {
+      status: 403,
+      code: 'access_forbidden',
+      diagnostics: { phase: 'login_edge_denied_cooldown' },
+      headers: new Headers()
+    });
+    const createTicket = vi.fn().mockRejectedValue(edgeDeniedError);
+    const statuses: Array<[string, string?]> = [];
+    const runtime = createFreedomAccountStreamRuntime({
+      createTicket,
+      buildSocketUrl: ticket => `wss://worker.test/?ticket=${ticket}`,
+      createSocket: () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        return socket;
+      },
+      getCurrentSessionKey: () => 'admin:account-1',
+      onPortfolio: vi.fn(),
+      onOrders: vi.fn(),
+      onStatus: (status, message) => statuses.push([status, message])
+    });
+
+    await expect(runtime.start('admin:account-1')).resolves.toBe(false);
+    expect(statuses).toContainEqual(['blocked', expect.stringContaining('Cloudflare edge')]);
+    await vi.advanceTimersByTimeAsync(48 * 60 * 60 * 1000);
+    await expect(runtime.start('admin:account-1')).resolves.toBe(true);
+
+    expect(createTicket).toHaveBeenCalledOnce();
+    expect(sockets).toHaveLength(0);
+    runtime.stop();
+  });
+
   it('opens one authenticated browser socket and forwards portfolio and orders updates', async () => {
     const sockets: FakeSocket[] = [];
     const onPortfolio = vi.fn();
