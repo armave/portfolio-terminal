@@ -765,11 +765,12 @@ describe("BrokerStreamDO stream lifecycle ownership", () => {
     }));
     vi.stubGlobal("fetch", fetchMock);
     try {
-      await expect(durableObject.connectFreedomQuoteUpstream(["AAPL.US"]))
+      await expect(durableObject.ensureFreedomQuoteUpstream(["AAPL.US"]))
         .rejects.toMatchObject({
           status: 403,
           diagnostics: { phase: "api_key_websocket_edge_denied_cooldown" }
         });
+      expect(durableObject.freedomQuoteUpstreamRetryAt).toBe(0);
       expect(durableObject.getFreedomTradeNetSession).not.toHaveBeenCalled();
       expect(storage.values.get(FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY)).toEqual({
         kind: "api_key_edge_denied",
