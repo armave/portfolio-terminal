@@ -791,6 +791,50 @@ describe("BrokerStreamDO stream lifecycle ownership", () => {
     }
   });
 
+  it("keeps a pre-upgrade ambiguous edge denial fail-closed for HMAC without reclassifying it", async () => {
+    const originalFetch = globalThis.fetch;
+    const { storage, durableObject } = createBrokerStreamDO();
+    durableObject.env.FREEDOM_LOGIN = "broker-login";
+    durableObject.env.FREEDOM_PUBLIC_KEY = "fixture-public-key";
+    durableObject.env.FREEDOM_PRIVATE_KEY = "fixture-private-key";
+    storage.values.set(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY, {
+      kind: "edge_denied",
+      until: null
+    });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await expect(durableObject.connectFreedomTradeNetMarketDataWebSocket()).rejects.toMatchObject({
+        status: 403,
+        code: "access_forbidden",
+        diagnostics: {
+          phase: "legacy_edge_denied_cooldown",
+          upstreamHttpStatus: 403,
+          responseBodyFormat: "html",
+          upstreamServer: "cloudflare"
+        }
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(storage.values.get(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY)).toEqual({
+        kind: "edge_denied",
+        until: null
+      });
+      expect(storage.values.has(FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY)).toBe(false);
+
+      const preflight = await call(
+        durableObject,
+        "/internal/freedom-tradenet-api-key-edge-denial"
+      );
+      expect(preflight.status).toBe(403);
+      await expect(preflight.json()).resolves.toMatchObject({
+        code: "access_forbidden",
+        diagnostics: { phase: "legacy_edge_denied_cooldown" }
+      });
+    } finally {
+      vi.stubGlobal("fetch", originalFetch);
+    }
+  });
+
   it("exposes the API-key edge denial only through signed internal GET/POST/DELETE", async () => {
     const { storage, durableObject } = createBrokerStreamDO();
     const path = "/internal/freedom-tradenet-api-key-edge-denial";
