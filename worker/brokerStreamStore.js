@@ -544,7 +544,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
       if (request.method !== "GET") return authJson({ error: "Method not allowed." }, 405);
       try {
         const sid = await this.getFreedomTradeNetSession();
-        return authJson({ ok: true, sid, expiresInSeconds: Math.floor(FREEDOM_TRADENET_SESSION_TTL_MS / 1000) });
+        return authJson({ ok: true, sid, expiresInSeconds: Math.floor(FREEDOM_TRADENET_SESSION_CACHE_TTL_MS / 1000) });
       } catch (error) {
         const safeError = getTradeNetErrorResponse(error);
         const headers = new Headers(CORS_HEADERS);
