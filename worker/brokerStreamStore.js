@@ -28,7 +28,8 @@ import {
   readFreedomTradeNetLoginCooldown as readFreedomTradeNetLoginCooldownImpl,
   writeFreedomTradeNetLoginCooldown as writeFreedomTradeNetLoginCooldownImpl,
   clearFreedomTradeNetLoginCooldown as clearFreedomTradeNetLoginCooldownImpl,
-  FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY
+  FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY,
+  FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY
 } from "./freedomSocketBroker.js";
 
 /** @typedef {import("../src/types/workerContracts").BrokerStreamCooldown} BrokerStreamCooldown */
@@ -288,6 +289,54 @@ export class BrokerStreamDO extends PortfolioStateDO {
     return writeFreedomTradeNetLoginCooldownImpl(this, kind, retryAfterMs);
   }
 
+  async readFreedomTradeNetApiKeyEdgeDenial() {
+    const stored = await this.ctx.storage.get(FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY);
+    return isRecord(stored) && stored.kind === "api_key_edge_denied" && stored.until === null;
+  }
+
+  async writeFreedomTradeNetApiKeyEdgeDenial() {
+    await this.ctx.storage.put(FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY, {
+      kind: "api_key_edge_denied",
+      until: null
+    });
+  }
+
+  createFreedomTradeNetApiKeyEdgeDeniedError() {
+    return createTradeNetSafeError("access_forbidden", 403, {
+      phase: "api_key_websocket_edge_denied_cooldown",
+      apiKeyHandshakeResponseReceived: true,
+      apiKeyHandshakeStatus: 403,
+      upstreamHttpStatus: 403,
+      responseContentType: "html",
+      responseBodyFormat: "html",
+      upstreamServer: "cloudflare"
+    });
+  }
+
+  async handleFreedomTradeNetApiKeyEdgeDenialRequest(request) {
+    if (request.method === "GET") {
+      const blocked = await this.readFreedomTradeNetApiKeyEdgeDenial();
+      if (!blocked) return authJson({ ok: true, blocked: false });
+      const error = this.createFreedomTradeNetApiKeyEdgeDeniedError();
+      const safeError = getTradeNetErrorResponse(error);
+      return authJson({
+        ok: false,
+        code: "access_forbidden",
+        error: safeError.message,
+        diagnostics: safeError.diagnostics
+      }, 403);
+    }
+    if (request.method === "POST") {
+      await this.writeFreedomTradeNetApiKeyEdgeDenial();
+      return authJson({ ok: true, blocked: true });
+    }
+    if (request.method === "DELETE") {
+      await this.ctx.storage.delete(FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY);
+      return authJson({ ok: true, blocked: false });
+    }
+    return authJson({ error: "Method not allowed." }, 405);
+  }
+
   async clearFreedomTradeNetLoginCooldown() {
     return clearFreedomTradeNetLoginCooldownImpl(this);
   }
@@ -336,7 +385,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
       // This is an intermediary HTML denial, not a normal TradeNet JSON
       // credential rejection. With no provider retry window, pause all SID
       // password-login attempts until broker support confirms recovery.
-      await this.writeFreedomTradeNetLoginCooldown("edge_denied", null);
+      await this.writeFreedomTradeNetLoginCooldown("login_edge_denied", null);
       throw createTradeNetSafeError("access_forbidden", 403, {
         phase: "login_response_validation",
         loginResponseReceived: true,
@@ -391,7 +440,9 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const cooldown = await this.readFreedomTradeNetLoginCooldown();
     if (cooldown) {
       const loginBlocked = cooldown.kind === "login_blocked";
-      const edgeDenied = cooldown.kind === "edge_denied";
+      const loginEdgeDenied = cooldown.kind === "login_edge_denied";
+      const legacyEdgeDenied = cooldown.kind === "edge_denied";
+      const edgeDenied = loginEdgeDenied || legacyEdgeDenied;
       const retryAfterSeconds = typeof cooldown.until === "number" && Number.isFinite(cooldown.until)
         ? Math.max(1, Math.ceil((cooldown.until - now) / 1000))
         : null;
@@ -400,16 +451,19 @@ export class BrokerStreamDO extends PortfolioStateDO {
         loginBlocked ? 423 : edgeDenied ? 403 : 429
       );
       error.diagnostics = {
-        phase: edgeDenied ? "login_edge_denied_cooldown"
-          : loginBlocked ? "login_blocked_cooldown" : "login_rate_limit_cooldown",
+        phase: loginEdgeDenied ? "login_edge_denied_cooldown"
+          : legacyEdgeDenied ? "legacy_edge_denied_cooldown"
+            : loginBlocked ? "login_blocked_cooldown" : "login_rate_limit_cooldown",
         ...(edgeDenied ? {
-          loginResponseReceived: true,
-          loginHttpStatus: 403,
           upstreamHttpStatus: 403,
-          payloadReceived: false,
           responseContentType: "html",
           responseBodyFormat: "html",
           upstreamServer: "cloudflare"
+        } : {}),
+        ...(loginEdgeDenied ? {
+          loginResponseReceived: true,
+          loginHttpStatus: 403,
+          payloadReceived: false
         } : {}),
         ...(loginBlocked ? {} : edgeDenied ? {} : {
           providerErrorCode: 429,
