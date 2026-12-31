@@ -9,7 +9,8 @@ function createHarness({ stub = { fetch: vi.fn() }, sessionFailure = null, marke
   };
   const proxy = {
     ensureFreedomTradeNetSession: vi.fn(async () => sessionFailure),
-    ensureFreedomTradeNetMarketDataAvailable: vi.fn(async () => marketDataFailure)
+    ensureFreedomTradeNetMarketDataAvailable: vi.fn(async () =>
+      typeof marketDataFailure === "function" ? marketDataFailure() : marketDataFailure)
   };
   return { handlers: createFreedomStreamTicketHandlers(dependencies, proxy), dependencies, proxy, stub };
 }
@@ -59,7 +60,7 @@ describe("Freedom stream ticket routes", () => {
   });
 
   it("blocks quote and Market Depth ticket minting after a confirmed HMAC edge denial", async () => {
-    const marketDataFailure = Response.json({
+    const marketDataFailure = () => Response.json({
       ok: false,
       provider: "Freedom TradeNet",
       code: "access_forbidden",
