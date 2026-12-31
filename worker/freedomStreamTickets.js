@@ -13,7 +13,7 @@ import { jsonError, validSymbolList } from "./httpSecurity.js";
  * @param {FreedomStreamProxy} proxy
  */
 export function createFreedomStreamTicketHandlers(dependencies, proxy) {
-  const { getBrokerStreamStub, logServerDiagnostic } = dependencies;
+  const { getBrokerStreamStub, ensureBrokerStreamCooldownMigrated, logServerDiagnostic } = dependencies;
   const { ensureFreedomTradeNetSession } = proxy;
 
   /**
@@ -70,8 +70,19 @@ export function createFreedomStreamTicketHandlers(dependencies, proxy) {
     if (!streamStub) {
       return jsonError("BROKER_STREAM_DO binding is missing.", 500, corsHeaders);
     }
-    const sessionUnavailable = await ensureFreedomTradeNetSession(env, corsHeaders);
-    if (sessionUnavailable) return sessionUnavailable;
+    // Only private portfolio/orders sockets require a SID. Public market-data
+    // sockets authenticate with API-key HMAC first inside BrokerStreamDO; a SID
+    // preflight here would incorrectly block them during a private-login
+    // Cloudflare edge denial before their independent HMAC handshake can run.
+    if (action === "freedom-account-stream-ticket") {
+      const sessionUnavailable = await ensureFreedomTradeNetSession(env, corsHeaders);
+      if (sessionUnavailable) return sessionUnavailable;
+    } else {
+      // Keep the legacy v1 cooldown handoff before a possible controlled SID
+      // fallback, without initiating password login for public HMAC tickets.
+      const migrationFailure = await ensureBrokerStreamCooldownMigrated(env, corsHeaders);
+      if (migrationFailure) return migrationFailure;
+    }
 
     if (action === "freedom-account-stream-ticket") {
       const ticketResponse = await streamStub.fetch(new Request(

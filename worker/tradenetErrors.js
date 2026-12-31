@@ -60,6 +60,7 @@ const SAFE_DIAGNOSTIC_PHASES = new Set([
   "login_http_response",
   "login_blocked_cooldown",
   "login_rate_limit_cooldown",
+  "login_edge_denied_cooldown",
   "login_request",
   "login_response",
   "api_signing",
@@ -89,6 +90,12 @@ const SAFE_PROVIDER_ERROR_CATEGORIES = new Set([
   "provider_rejected"
 ]);
 const SAFE_RETRY_WINDOW_SOURCES = new Set(["tradenet", "not_provided"]);
+const SAFE_LOGIN_RESPONSE_CONTENT_TYPES = new Set(["json", "html", "text", "other", "missing"]);
+const SAFE_LOGIN_RESPONSE_BODY_FORMATS = new Set([
+  "json", "html", "empty", "invalid_json", "non_json", "truncated", "unreadable"
+]);
+const SAFE_LOGIN_UPSTREAM_SERVERS = new Set(["cloudflare", "other", "missing"]);
+const SAFE_CLOUDFLARE_MITIGATION_STATES = new Set(["challenge", "other"]);
 const SAFE_BROKER_REPORT_REASONS = new Set([
   "timeout", "network_error", "provider_rejected", "upstream_http_error",
   "invalid_payload", "invalid_json", "response_body_error", "credentials_missing",
@@ -122,6 +129,11 @@ const MAX_RETRY_AFTER_SECONDS = 7 * 24 * 60 * 60;
  * @property {string=} retryWindowSource
  * @property {string[]=} failedChecks
  * @property {boolean=} verificationChallengeIndicated
+ * @property {"json"|"html"|"text"|"other"|"missing"=} responseContentType
+ * @property {"json"|"html"|"empty"|"invalid_json"|"non_json"|"truncated"|"unreadable"=} responseBodyFormat
+ * @property {"challenge"|"other"=} cloudflareMitigated
+ * @property {string=} cloudflareRay
+ * @property {"cloudflare"|"other"|"missing"=} upstreamServer
  */
 
 /**
@@ -223,6 +235,24 @@ export function sanitizeTradeNetDiagnostics(value) {
   }
   if (typeof source.retryWindowSource === "string" && SAFE_RETRY_WINDOW_SOURCES.has(source.retryWindowSource)) {
     safe.retryWindowSource = source.retryWindowSource;
+  }
+  if (typeof source.responseContentType === "string" &&
+      SAFE_LOGIN_RESPONSE_CONTENT_TYPES.has(source.responseContentType)) {
+    safe.responseContentType = /** @type {TradeNetSafeDiagnostics["responseContentType"]} */ (source.responseContentType);
+  }
+  if (typeof source.responseBodyFormat === "string" &&
+      SAFE_LOGIN_RESPONSE_BODY_FORMATS.has(source.responseBodyFormat)) {
+    safe.responseBodyFormat = /** @type {TradeNetSafeDiagnostics["responseBodyFormat"]} */ (source.responseBodyFormat);
+  }
+  if (typeof source.cloudflareMitigated === "string" &&
+      SAFE_CLOUDFLARE_MITIGATION_STATES.has(source.cloudflareMitigated)) {
+    safe.cloudflareMitigated = /** @type {TradeNetSafeDiagnostics["cloudflareMitigated"]} */ (source.cloudflareMitigated);
+  }
+  if (typeof source.cloudflareRay === "string" && /^[a-f0-9]{8,32}(?:-[a-z]{2,4})?$/i.test(source.cloudflareRay)) {
+    safe.cloudflareRay = source.cloudflareRay;
+  }
+  if (typeof source.upstreamServer === "string" && SAFE_LOGIN_UPSTREAM_SERVERS.has(source.upstreamServer)) {
+    safe.upstreamServer = /** @type {TradeNetSafeDiagnostics["upstreamServer"]} */ (source.upstreamServer);
   }
   if (typeof source.reason === "string" && SAFE_BROKER_REPORT_REASONS.has(source.reason)) {
     safe.reason = source.reason;

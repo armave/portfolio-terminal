@@ -5,9 +5,25 @@ import { TRADE_NET_UPSTREAM_TIMEOUT_MS } from "../src/services/tradeNetTimeouts.
 vi.mock("./tradenetWs.js", () => ({
   createTradeNetWebSocketHandshakeError: status => Object.assign(new Error("handshake rejected"), { status }),
   getTradeNetWebSocketHandshakeStatus: status => status,
+  isTradeNetCloudflareHtmlForbidden: response => response.status === 403 &&
+    /^text\/html(?:\s*;|$)/i.test((response.headers?.get?.("Content-Type") || "").trim()) &&
+    (response.headers?.get?.("Server")?.toLowerCase() === "cloudflare" || Boolean(response.headers?.get?.("CF-Ray"))),
+  isTradeNetProductionSession: userData => Boolean(
+    userData && userData.isDemo !== true &&
+    String(userData.mode || "").trim().toLowerCase() === "prod" &&
+    userData.real !== false
+  ),
+  isTradeNetProductionSessionForLogin: (userData, expectedLogin) => Boolean(
+    userData && userData.isDemo === false && String(userData.mode || "").toLowerCase() === "prod" &&
+    userData.real !== false &&
+    typeof expectedLogin === "string" && expectedLogin.length > 0 &&
+    [userData.authLogin, userData.clientLogin, userData.login]
+      .some(value => typeof value === "string" && value.trim().toLowerCase() === expectedLogin.trim().toLowerCase())
+  ),
+  openTradeNetApiKeyWebSocket: vi.fn(),
   openTradeNetWebSocket: vi.fn()
 }));
-import { openTradeNetWebSocket } from "./tradenetWs.js";
+import { openTradeNetApiKeyWebSocket, openTradeNetWebSocket } from "./tradenetWs.js";
 
 class FakeSocket {
   listeners = {};
@@ -34,8 +50,8 @@ function createHarness({ onSend = null, sessionPayload = { ok: true, sid: "broke
   vi.mocked(openTradeNetWebSocket).mockResolvedValue({ status: 101, webSocket: socket });
   return { proxy, dependencies, stub, socket };
 }
-const productionEnv = { ENVIRONMENT: "production" };
-const userData = ["userData", { isDemo: false, real: true, mode: "prod" }];
+const productionEnv = { ENVIRONMENT: "production", FREEDOM_LOGIN: "test-login" };
+const userData = ["userData", { isDemo: false, real: true, mode: "prod", authLogin: "test-login" }];
 const portfolioEvent = ["portfolio", { loaded: true, acc: [], pos: [] }];
 
 describe("Freedom stream upstream proxy", () => {
@@ -64,6 +80,49 @@ describe("Freedom stream upstream proxy", () => {
     });
     await expect(proxy.ensureFreedomTradeNetSession(productionEnv, {})).resolves.toBe(failure);
     expect(stub.fetch).not.toHaveBeenCalled();
+  });
+
+  it("preserves safe upstream response-shape diagnostics in the direct login fallback", async () => {
+    const responseBody = "<!doctype html><html><body>private response content</body></html>";
+    const fetchWithTimeout = vi.fn(async () => new Response(responseBody, {
+      status: 403,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "CF-Mitigated": "challenge",
+        "CF-Ray": "a71fac816c702af4-EVN",
+        "Server": "cloudflare"
+      }
+    }));
+    const proxy = createFreedomStreamProxy({
+      getBrokerStreamStub: vi.fn(() => null),
+      ensureBrokerStreamCooldownMigrated: vi.fn(async () => null),
+      fetchWithTimeout,
+      logServerDiagnostic: vi.fn()
+    });
+    let capturedError;
+    try {
+      await proxy.diagnoseFreedomEventStream({
+        ENVIRONMENT: "test",
+        FREEDOM_LOGIN: "synthetic-login",
+        FREEDOM_PASSWORD: "synthetic-password"
+      }, "portfolio", false, undefined, undefined, 0, {});
+    } catch (error) {
+      capturedError = error;
+    }
+    expect(capturedError).toMatchObject({
+      status: 401,
+      diagnostics: {
+        loginHttpStatus: 403,
+        upstreamHttpStatus: 403,
+        responseContentType: "html",
+        responseBodyFormat: "html",
+        cloudflareMitigated: "challenge",
+        cloudflareRay: "a71fac816c702af4-EVN",
+        upstreamServer: "cloudflare"
+      }
+    });
+    expect(JSON.stringify(capturedError?.diagnostics)).not.toContain(responseBody);
+    expect(JSON.stringify(capturedError?.diagnostics)).not.toContain("synthetic-password");
   });
 
   it("accepts only a valid server-side TradeNet session record", async () => {
@@ -208,6 +267,96 @@ describe("Freedom stream upstream proxy", () => {
     } });
     const result = await h.proxy.diagnoseFreedomEventStream(productionEnv, "portfolio", false, undefined, undefined, 0, {});
     expect(result).toMatchObject({ parseErrorCount: 1, closeCode: 1006, phase: "connection_closed" });
+  });
+
+  it("uses API-key HMAC for market-status WebSockets without requesting a password SID", async () => {
+    const h = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(userData) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["markets", { US: { status: "open" } }]) }));
+    } });
+    vi.mocked(openTradeNetApiKeyWebSocket).mockResolvedValueOnce({ status: 101, webSocket: h.socket });
+    const result = await h.proxy.diagnoseFreedomEventStream({
+      ...productionEnv,
+      FREEDOM_PUBLIC_KEY: "fixture-public",
+      FREEDOM_PRIVATE_KEY: "fixture-private"
+    }, "markets", false, undefined, undefined, 0, {});
+    expect(result).toMatchObject({ connectionOpened: true, userDataReceived: true, eventReceived: true });
+    expect(openTradeNetApiKeyWebSocket).toHaveBeenCalledOnce();
+    expect(openTradeNetApiKeyWebSocket.mock.calls[0][0]).toBe("fixture-public");
+    expect(openTradeNetApiKeyWebSocket.mock.calls[0][1]).toBe("fixture-private");
+    expect(h.stub.fetch).not.toHaveBeenCalled();
+    expect(openTradeNetWebSocket).not.toHaveBeenCalled();
+  });
+
+  it("keeps the private orders subscription on SID even when API keys are configured", async () => {
+    const h = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(userData) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["orders", []]) }));
+    } });
+    const result = await h.proxy.diagnoseFreedomOrdersStream({
+      ...productionEnv,
+      FREEDOM_PUBLIC_KEY: "fixture-public",
+      FREEDOM_PRIVATE_KEY: "fixture-private"
+    }, {});
+    expect(result).toMatchObject({ userDataReceived: true, ordersEventReceived: true });
+    expect(h.stub.fetch).toHaveBeenCalledOnce();
+    expect(openTradeNetWebSocket).toHaveBeenCalledOnce();
+    expect(openTradeNetApiKeyWebSocket).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when HMAC WebSocket userData identifies another account", async () => {
+    const h = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", {
+        data: JSON.stringify(["userData", { isDemo: false, mode: "prod", authLogin: "other-login" }])
+      }));
+    } });
+    vi.mocked(openTradeNetApiKeyWebSocket).mockResolvedValueOnce({ status: 101, webSocket: h.socket });
+    await expect(h.proxy.diagnoseFreedomEventStream({
+      ...productionEnv,
+      FREEDOM_PUBLIC_KEY: "fixture-public",
+      FREEDOM_PRIVATE_KEY: "fixture-private"
+    }, "markets", false, undefined, undefined, 0, {})).rejects.toMatchObject({
+      status: 403,
+      diagnostics: { phase: "identity_mismatch" }
+    });
+    expect(h.stub.fetch).not.toHaveBeenCalled();
+    expect(openTradeNetWebSocket).not.toHaveBeenCalled();
+  });
+
+  it("does not try password/SID fallback after a Cloudflare HTML 403", async () => {
+    const h = createHarness();
+    vi.mocked(openTradeNetApiKeyWebSocket).mockResolvedValueOnce({
+      status: 403,
+      headers: new Headers({ "Content-Type": "text/html", Server: "cloudflare", "CF-Ray": "aabbccdd-EVN" }),
+      webSocket: null
+    });
+    await expect(h.proxy.diagnoseFreedomEventStream({
+      ...productionEnv,
+      FREEDOM_PUBLIC_KEY: "fixture-public",
+      FREEDOM_PRIVATE_KEY: "fixture-private"
+    }, "markets", false, undefined, undefined, 0, {})).rejects.toMatchObject({ status: 403 });
+    expect(h.stub.fetch).not.toHaveBeenCalled();
+    expect(openTradeNetWebSocket).not.toHaveBeenCalled();
+  });
+
+  it("uses SID fallback after a structured API-key authentication rejection", async () => {
+    const h = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(userData) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["markets", { US: { status: "open" } }]) }));
+    } });
+    vi.mocked(openTradeNetApiKeyWebSocket).mockResolvedValueOnce({
+      status: 403,
+      headers: new Headers({ "Content-Type": "application/json" }),
+      webSocket: null
+    });
+    const result = await h.proxy.diagnoseFreedomEventStream({
+      ...productionEnv,
+      FREEDOM_PUBLIC_KEY: "fixture-public",
+      FREEDOM_PRIVATE_KEY: "fixture-private"
+    }, "markets", false, undefined, undefined, 0, {});
+    expect(result).toMatchObject({ connectionOpened: true, userDataReceived: true, eventReceived: true });
+    expect(h.stub.fetch).toHaveBeenCalledOnce();
+    expect(openTradeNetWebSocket).toHaveBeenCalledOnce();
   });
 
   it("rejects an upstream handshake response without a WebSocket", async () => {
@@ -461,7 +610,7 @@ describe("Freedom stream upstream proxy", () => {
       .rejects.toMatchObject({ status: 403, freedomDiagnosticSid: "broker-session-sentinel-123456" });
 
     const authError = createHarness({ onSend: (_packet, socket) => {
-      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["userData", { real: true }]) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["userData", { isDemo: false, real: true, mode: "prod", authLogin: "test-login" }]) }));
       queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["error", "session expired"]) }));
     } });
     await expect(authError.proxy.diagnoseFreedomOrdersStream(productionEnv, {}))
@@ -472,7 +621,7 @@ describe("Freedom stream upstream proxy", () => {
       });
 
     const upstreamError = createHarness({ onSend: (_packet, socket) => {
-      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["userData", { real: true }]) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["userData", { isDemo: false, real: true, mode: "prod", authLogin: "test-login" }]) }));
       queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["error", { message: "provider unavailable" }]) }));
     } });
     await expect(upstreamError.proxy.diagnoseFreedomOrdersStream(productionEnv, {}))
@@ -481,7 +630,7 @@ describe("Freedom stream upstream proxy", () => {
 
   it("normalizes order-wrapped snapshots and numeric or malformed execution values", async () => {
     const h = createHarness({ onSend: (_packet, socket) => {
-      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["userData", { real: true }]) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["userData", { isDemo: false, real: true, mode: "prod", authLogin: "test-login" }]) }));
       queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["orders", {
         order: [{
           id: "order-3", instr_nm: "MSFT", quantity: "3", status: "filled",
@@ -509,7 +658,7 @@ describe("Freedom stream upstream proxy", () => {
     const h = createHarness({ onSend: (_packet, socket) => {
       queueMicrotask(() => socket.emit("message", { data: JSON.stringify({ event: "ignored" }) }));
       queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["bad event name with spaces", {}]) }));
-      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["userData", { real: true }]) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["userData", { isDemo: false, real: true, mode: "prod", authLogin: "test-login" }]) }));
       queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["orders", null]) }));
     } });
     const result = await h.proxy.diagnoseFreedomOrdersStream(productionEnv, {});

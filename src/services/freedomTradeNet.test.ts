@@ -76,6 +76,28 @@ describe("TradeNet request timeout policy", () => {
   });
 
 
+  it("identifies signed TradeNet API requests with the Portfolio Navigator User-Agent", async () => {
+    stubCrypto();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => new AbortController().signal);
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ result: {} }), { status: 200 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await requestTradeNet(env, "getPositionJson");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://tradernet.com/api/getPositionJson",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          "Accept": "application/json",
+          "Content-Type": "application/json",
+          "User-Agent": "PortfolioNavigator/1.0.0 (+https://github.com/armave/portfolio-terminal)"
+        })
+      })
+    );
+  });
+
   it("uses the longer caller-provided timeout for broker reports", async () => {
     stubCrypto();
     const timeoutSpy = vi.spyOn(AbortSignal, "timeout")

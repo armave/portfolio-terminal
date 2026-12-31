@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { webcrypto } from 'node:crypto';
 import { createTenantAuthorizationAssertion } from '../worker/auth.js';
 import {
   ALLOWED_GEMINI_MODELS,
@@ -15,7 +16,8 @@ import {
   classifyTradeNetLoginPayloadFailure,
   createTradeNetPasswordLoginRequest,
   getTradeNetLoginProviderRetryAfterMilliseconds,
-  isTradeNetLoginBlockedMessage
+  isTradeNetLoginBlockedMessage,
+  readTradeNetLoginResponse
 } from '../worker/tradenetLogin.js';
 import {
   createTradeNetSafeError,
@@ -25,8 +27,13 @@ import {
 } from '../worker/tradenetErrors.js';
 import { AUTH_EDGE_RATE_LIMITED_PATHS, enforceAuthEdgeRateLimit, isTrustedCloudflareClientIp } from '../worker/rateLimit.js';
 import {
+  createTradeNetApiKeyWebSocketUrl,
   createTradeNetWebSocketHandshakeError,
   getTradeNetWebSocketHandshakeStatus,
+  isTradeNetCloudflareHtmlForbidden,
+  isTradeNetProductionSession,
+  isTradeNetProductionSessionForLogin,
+  openTradeNetApiKeyWebSocket,
   openTradeNetWebSocket
 } from '../worker/tradenetWs.js';
 import { createProviderResponseCache, withProviderCacheMetadata } from '../worker/providerResponseCache.js';
@@ -44,7 +51,11 @@ describe('shared TradeNet login classification', () => {
     const request = createTradeNetPasswordLoginRequest('broker-login', 'broker-password');
     expect(request.url).toBe('https://tradernet.am/api/authByLogin');
     expect(request.init.method).toBe('POST');
-    expect(request.init.headers).toEqual({ 'Content-Type': 'application/json' });
+    expect(request.init.headers).toEqual({
+      'Accept': 'application/json',
+      'Content-Type': 'application/json',
+      'User-Agent': 'PortfolioNavigator/1.0.0 (+https://github.com/armave/portfolio-terminal)'
+    });
     expect(JSON.parse(String(request.init.body))).toEqual({
       login: 'broker-login',
       password: 'broker-password',
@@ -53,6 +64,143 @@ describe('shared TradeNet login classification', () => {
     });
     expect(String(request.init.body)).not.toContain('"cmd"');
     expect(String(request.init.body)).not.toContain('"params"');
+  });
+
+  it('classifies upstream login response shape without retaining body text', async () => {
+    const html = await readTradeNetLoginResponse(new Response(
+      '<!doctype html><html><body>Access denied password=do-not-return</body></html>',
+      {
+        status: 403,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'CF-Mitigated': 'challenge',
+          'CF-Ray': 'a71fac816c702af4-EVN',
+          'Server': 'cloudflare'
+        }
+      }
+    ));
+    expect(html.payload).toBeNull();
+    expect(html.diagnostics).toEqual({
+      responseContentType: 'html',
+      responseBodyFormat: 'html',
+      cloudflareMitigated: 'challenge',
+      cloudflareRay: 'a71fac816c702af4-EVN',
+      upstreamServer: 'cloudflare'
+    });
+    const safeHtml = sanitizeTradeNetDiagnostics({
+      phase: 'login_response_validation',
+      loginHttpStatus: 403,
+      payloadReceived: false,
+      ...html.diagnostics,
+      responseBody: 'password=must-not-escape'
+    });
+    expect(safeHtml).toMatchObject({
+      responseContentType: 'html',
+      responseBodyFormat: 'html',
+      cloudflareMitigated: 'challenge',
+      cloudflareRay: 'a71fac816c702af4-EVN',
+      upstreamServer: 'cloudflare'
+    });
+    expect(JSON.stringify(safeHtml)).not.toContain('do-not-return');
+    expect(JSON.stringify(safeHtml)).not.toContain('must-not-escape');
+
+    const outerFailure = classifyTradeNetLoginPayloadFailure(403, html.payload, { responseOk: false });
+    Object.assign(outerFailure.diagnostics, {
+      upstreamHttpStatus: 403,
+      ...html.diagnostics
+    });
+    const publicFailure = getTradeNetErrorResponse(outerFailure);
+    expect(publicFailure.status).toBe(401);
+    expect(publicFailure.diagnostics).toMatchObject({
+      loginHttpStatus: 403,
+      upstreamHttpStatus: 403,
+      responseContentType: 'html',
+      responseBodyFormat: 'html',
+      cloudflareMitigated: 'challenge',
+      cloudflareRay: 'a71fac816c702af4-EVN',
+      upstreamServer: 'cloudflare'
+    });
+
+    const validJson = await readTradeNetLoginResponse(new Response(
+      JSON.stringify({ success: true, logged: true, SID: 'synthetic-session-id', real: true }),
+      { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8' } }
+    ));
+    expect(validJson.payload).toMatchObject({
+      success: true,
+      logged: true,
+      SID: 'synthetic-session-id',
+      real: true
+    });
+    expect(validJson.diagnostics.responseBodyFormat).toBe('json');
+    expect(JSON.stringify(validJson.diagnostics)).not.toContain('synthetic-session-id');
+
+    const empty = await readTradeNetLoginResponse(new Response(null, {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' }
+    }));
+    expect(empty.payload).toBeNull();
+    expect(empty.diagnostics).toMatchObject({
+      responseContentType: 'json',
+      responseBodyFormat: 'empty'
+    });
+
+    const malformed = await readTradeNetLoginResponse(new Response(
+      '{"password":"never-return-this"',
+      { status: 403, headers: { 'Content-Type': 'application/json; charset=utf-8' } }
+    ));
+    expect(malformed.payload).toBeNull();
+    expect(malformed.diagnostics).toMatchObject({
+      responseContentType: 'json',
+      responseBodyFormat: 'invalid_json'
+    });
+    expect(JSON.stringify(malformed.diagnostics)).not.toContain('never-return-this');
+
+    const sniffedHtml = await readTradeNetLoginResponse(new Response(
+      '<html><body>challenge page</body></html>',
+      { status: 403, headers: { 'Content-Type': 'text/plain' } }
+    ));
+    expect(sniffedHtml.diagnostics.responseBodyFormat).toBe('html');
+
+    const plainText = await readTradeNetLoginResponse(new Response(
+      'Access denied token=never-return-this',
+      { status: 403, headers: { 'Content-Type': 'text/plain' } }
+    ));
+    expect(plainText.payload).toBeNull();
+    expect(plainText.diagnostics).toMatchObject({
+      responseContentType: 'text',
+      responseBodyFormat: 'non_json'
+    });
+
+    const oversized = await readTradeNetLoginResponse(new Response(
+      '{"body":"' + 'x'.repeat(5_000) + '"}',
+      { status: 403, headers: { 'Content-Type': 'application/json' } }
+    ));
+    expect(oversized.payload).toBeNull();
+    expect(oversized.diagnostics).toMatchObject({
+      responseContentType: 'json',
+      responseBodyFormat: 'truncated'
+    });
+  });
+
+  it('keeps bounded response classification when stream cancellation rejects', async () => {
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"body":"' + 'x'.repeat(5_000) + '"}'));
+      },
+      cancel() {
+        return Promise.reject(new Error('private cancellation detail'));
+      }
+    });
+    const result = await readTradeNetLoginResponse(new Response(stream, {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' }
+    }));
+
+    expect(result.payload).toBeNull();
+    expect(result.diagnostics).toMatchObject({
+      responseContentType: 'json',
+      responseBodyFormat: 'truncated'
+    });
   });
 
   it('detects blocked-account wording without retaining provider text', () => {
@@ -380,11 +528,145 @@ describe('TradeNet WebSocket shared upgrade helper', () => {
     expect(init.signal).toBe(controller.signal);
   });
 
+  it('signs the API-key WebSocket URL using HMAC-SHA256 of Unix seconds only', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    const publicKey = 'fixture-public-key';
+    const privateKey = 'fixture-private-key';
+    const timestamp = 1_800_000_000;
+    const url = new URL(await createTradeNetApiKeyWebSocketUrl(publicKey, privateKey, timestamp));
+    const key = await webcrypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(privateKey),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign']
+    );
+    const signature = await webcrypto.subtle.sign(
+      'HMAC',
+      key,
+      new TextEncoder().encode(String(timestamp))
+    );
+    const expected = Array.from(new Uint8Array(signature))
+      .map(byte => byte.toString(16).padStart(2, '0'))
+      .join('');
+
+    expect(url.origin).toBe('https://wss.tradernet.com');
+    expect(url.searchParams.get('X-NtApi-PublicKey')).toBe(publicKey);
+    expect(url.searchParams.get('X-NtApi-Timestamp')).toBe(String(timestamp));
+    expect(url.searchParams.get('X-NtApi-Sig')).toBe(expected);
+    expect(url.searchParams.has('SID')).toBe(false);
+    expect(url.toString()).not.toContain(privateKey);
+    await expect(createTradeNetApiKeyWebSocketUrl('', privateKey, timestamp)).rejects.toThrow();
+    await expect(createTradeNetApiKeyWebSocketUrl(publicKey, privateKey, 0)).rejects.toThrow();
+  });
+
+  it('opens an API-key authenticated WebSocket with only the public signature tuple', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    const controller = new AbortController();
+    const response = { status: 101, webSocket: { readyState: 1 } };
+    const fetchMock = vi.fn(async () => response);
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(openTradeNetApiKeyWebSocket(
+      'fixture-public-key',
+      'fixture-private-key',
+      controller.signal
+    )).resolves.toBe(response);
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [requestUrl, requestInit] = fetchMock.mock.calls[0];
+    const parsedUrl = new URL(requestUrl);
+    expect(parsedUrl.origin).toBe('https://wss.tradernet.com');
+    expect(parsedUrl.searchParams.get('X-NtApi-PublicKey')).toBe('fixture-public-key');
+    expect(parsedUrl.searchParams.get('X-NtApi-Sig')).toMatch(/^[a-f0-9]{64}$/);
+    expect(parsedUrl.searchParams.get('X-NtApi-Timestamp')).toMatch(/^\d+$/);
+    expect(parsedUrl.searchParams.has('SID')).toBe(false);
+    expect(requestUrl).not.toContain('fixture-private-key');
+    expect(requestInit).toMatchObject({
+      headers: { Upgrade: 'websocket' },
+      signal: controller.signal
+    });
+  });
+
+  it('preserves the prior SID production-mode validation contract', () => {
+    expect(isTradeNetProductionSession({
+      isDemo: false, mode: 'prod', real: true
+    })).toBe(true);
+    expect(isTradeNetProductionSession(null)).toBe(false);
+    expect(isTradeNetProductionSession([])).toBe(false);
+    expect(isTradeNetProductionSession({
+      isDemo: true, mode: 'prod', real: true
+    })).toBe(false);
+    expect(isTradeNetProductionSession({
+      isDemo: false, mode: 'demo', real: true
+    })).toBe(false);
+    expect(isTradeNetProductionSession({
+      isDemo: false, mode: 'prod', real: false
+    })).toBe(false);
+  });
+
+  it('accepts only production WebSocket identities matching the configured login', () => {
+    const identity = {
+      isDemo: false,
+      mode: 'prod',
+      authLogin: 'broker@example.com',
+      clientLogin: 'broker@example.com',
+      login: 'broker-user'
+    };
+    expect(isTradeNetProductionSessionForLogin(identity, 'BROKER@example.com')).toBe(true);
+    expect(isTradeNetProductionSessionForLogin({
+      isDemo: false, mode: 'prod', clientLogin: 'broker@example.com'
+    }, 'broker@example.com')).toBe(true);
+    expect(isTradeNetProductionSessionForLogin({
+      isDemo: false, mode: 'prod', login: 'broker@example.com'
+    }, 'broker@example.com')).toBe(true);
+    expect(isTradeNetProductionSessionForLogin({
+      isDemo: false, mode: 'prod', real: false, authLogin: 'broker@example.com'
+    }, 'broker@example.com')).toBe(false);
+    expect(isTradeNetProductionSessionForLogin(identity, 'other@example.com')).toBe(false);
+    expect(isTradeNetProductionSessionForLogin({ ...identity, isDemo: true }, 'broker@example.com')).toBe(false);
+    expect(isTradeNetProductionSessionForLogin({ ...identity, mode: 'demo' }, 'broker@example.com')).toBe(false);
+    expect(isTradeNetProductionSessionForLogin({ isDemo: false, mode: 'prod' }, 'broker@example.com')).toBe(false);
+    expect(isTradeNetProductionSessionForLogin(identity, '')).toBe(false);
+  });
+
+  it('identifies Cloudflare HTML 403 responses without treating JSON errors as edge blocks', () => {
+    expect(isTradeNetCloudflareHtmlForbidden(new Response('<html></html>', {
+      status: 403,
+      headers: { 'Content-Type': 'text/html', Server: 'cloudflare' }
+    }))).toBe(true);
+    expect(isTradeNetCloudflareHtmlForbidden(new Response('{"error":"forbidden"}', {
+      status: 403,
+      headers: { 'Content-Type': 'application/json', Server: 'cloudflare' }
+    }))).toBe(false);
+    expect(isTradeNetCloudflareHtmlForbidden(new Response('<html></html>', {
+      status: 403,
+      headers: { 'Content-Type': 'text/html', 'CF-Ray': 'aabbccdd-EVN' }
+    }))).toBe(true);
+    expect(isTradeNetCloudflareHtmlForbidden(new Response('<html></html>', {
+      status: 401,
+      headers: { 'Content-Type': 'text/html', Server: 'cloudflare' }
+    }))).toBe(false);
+    expect(isTradeNetCloudflareHtmlForbidden(new Response('<html></html>', {
+      status: 403,
+      headers: { 'Content-Type': 'text/html', 'CF-Mitigated': 'challenge' }
+    }))).toBe(true);
+    expect(isTradeNetCloudflareHtmlForbidden(new Response('<html></html>', {
+      status: 403,
+      headers: { 'Content-Type': 'text/html', Server: 'other' }
+    }))).toBe(false);
+    expect(isTradeNetCloudflareHtmlForbidden(new Response('<html></html>', {
+      status: 403,
+      headers: { Server: 'cloudflare' }
+    }))).toBe(false);
+  });
+
   it('normalizes handshake status and preserves authentication status on rejection', () => {
     expect(getTradeNetWebSocketHandshakeStatus(401)).toBe(401);
     expect(getTradeNetWebSocketHandshakeStatus(Number.NaN)).toBeNull();
     expect(createTradeNetWebSocketHandshakeError(403).status).toBe(403);
     expect(createTradeNetWebSocketHandshakeError(429).status).toBe(502);
+    expect(createTradeNetWebSocketHandshakeError(null).status).toBe(502);
   });
 });
 

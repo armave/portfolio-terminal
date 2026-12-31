@@ -1,5 +1,6 @@
 import { createTradeNetSafeError, createTradeNetUpstreamError } from "../../worker/tradenetErrors.js";
 import { TRADE_NET_UPSTREAM_TIMEOUT_MS } from "./tradeNetTimeouts.js";
+import { TRADE_NET_USER_AGENT } from "../../worker/tradenetHttp.js";
 
 /**
  * Minimal read-only TradeNet API probe.
@@ -69,7 +70,9 @@ export async function requestTradeNet(
         response = await fetch(`https://tradernet.com/api/${command}`, {
             method: "POST",
             headers: {
+                "Accept": "application/json",
                 "Content-Type": "application/json",
+                "User-Agent": TRADE_NET_USER_AGENT,
                 "X-NtApi-PublicKey": env.FREEDOM_PUBLIC_KEY,
                 "X-NtApi-Sig": signature,
                 "X-NtApi-Timestamp": timestamp

@@ -6,6 +6,20 @@
 
 TradeNet rejected `authByLogin` with an explicit message that the broker login was blocked for nine hours and required password recovery or broker support. This is a provider-side account security lock, not a browser or portfolio-data failure. Portfolio Terminal cannot and must not bypass it.
 
+## API-key WebSocket authentication and Cloudflare edge denial
+
+TradeNet also documents API-key HMAC authentication for WebSocket connections. Portfolio Navigator uses it for public quote, market-status, and order-book streams when the API key pair is configured. The private key signs the Unix-seconds timestamp locally; only the public key, signature, and timestamp are sent in the upstream WebSocket URL. A production `userData` event must match the configured broker login before the stream is accepted.
+
+The private `portfolio` subscription explicitly requires a SID, and TradeNet's general WebSocket contract does not make the private `orders` subscription available without SID. Those two paths remain SID-authenticated. The existing signed API-key REST paths for positions, trades, orders and quotes remain independent of the SID login.
+
+An upstream HTML HTTP 403 identified as a Cloudflare edge denial is distinct from TradeNet's JSON `blocked: true` login lockout. The Worker records a sanitized `edge_denied` state with no expiry and stops repeated password-login attempts. It does not treat the response as proof of an incorrect password, invent a retry time, or bypass the edge restriction. API-key market-data WebSockets may still be attempted independently; a Cloudflare HTML 403 on that path also never falls back to password login. After broker support confirms recovery, an authorized operator must clear the Durable Object edge-denied cooldown before SID login is retried.
+
+## Session reuse and request identification
+
+TradeNet documents `rememberMe: 1` on `authByLogin` as extending a session to 14 days. The Worker reuses the resulting SID in `BrokerStreamDO` memory for up to 13 days, leaving a one-day renewal margin. Concurrent callers share one in-flight login. The SID is deliberately not persisted to Durable Object storage or KV and is never returned to the browser; a Durable Object restart can require a fresh login. HTTP 401/403 handshake rejection or a non-production `userData` identity invalidates only the SID used by that connection, so a delayed failure cannot evict a newer cached session. Ordinary network disconnects do not invalidate it.
+
+TradeNet password-login and signed API-key REST requests identify the client with `User-Agent: PortfolioNavigator/1.0.0 (+https://github.com/armave/portfolio-terminal)` and request JSON responses. The REST requests continue to use API-key HMAC authentication and do not trigger password login. WebSocket authentication remains on the documented SID or HMAC protocol for each subscription.
+
 ## Worker implementation
 
 The versioned `broker_stream` Durable Object (`BrokerStreamDO`, migration v3) is the session authority for new quote, private account/orders and Market Depth sockets plus one-shot market-status/portfolio diagnostics. Authentication, shared encrypted workspace state/history and tenant-directory metadata remain on `PortfolioStateDO` v1; `PortfolioTenantDO` v2 is unchanged.
@@ -15,7 +29,8 @@ The versioned `broker_stream` Durable Object (`BrokerStreamDO`, migration v3) is
 - If TradeNet provides no usable retry window, the Durable Object stores a lockout with no expiry. It does not repeatedly attempt broker login or silently substitute a one-hour cooldown. Broker support/operator recovery is required to clear a non-expiring lockout after access is restored.
 - Only the lockout kind and an absolute expiry (or `null`) are stored under `freedom:tradenet-login-cooldown:v1` in the v3 broker-stream Durable Object. On first use, the Worker copies an active sanitized v1 cooldown through a read-only v1 export and an idempotent v3 transaction; it never copies a SID or raw provider response, deletes the legacy record, or overwrites newer v3 cooldown state. Credentials, SID, provider payload and raw provider error text are not persisted in the cooldown.
 - Provider lockouts return HTTP 423; provider rate limits return HTTP 429. The session endpoint exposes provider-sourced `Retry-After` when available.
-- Account, quote and Market Depth ticket issuance performs a server-side session preflight. A blocked login therefore cannot mint a fresh browser socket ticket.
+- Private account/portfolio/orders ticket issuance performs a server-side SID preflight. When that SID is blocked, no private account ticket is minted.
+- Public quote and administrator Market Depth ticket issuance does not require a SID preflight. The Worker still runs the idempotent legacy cooldown migration before minting a public ticket, preserving any previously stored lockout for a later controlled fallback without triggering password login. The authenticated Worker still validates the app account and role, and the BrokerStreamDO then tries the configured API-key HMAC WebSocket path. Only a structured API-key 401/403 may use SID fallback; a Cloudflare HTML denial is terminal and never triggers password login. A private SID edge denial therefore does not prevent an independent HMAC-authenticated public market-data connection.
 - Socket upgrade handlers preserve auth, lockout and rate-limit statuses and safe retry metadata instead of obscuring provider failures as generic HTTP 502.
 
 The Worker/authentication tests, typecheck, dependency audits, Wrangler validation, security workflow, deployment and post-deployment health/version check passed for exact commit `56e5e0e6f43c79f0b4095b9af4854dc24d7ab780`. The deployed Worker version ID was `4bc14c2a-0b92-419c-8902-3640b4538913`.

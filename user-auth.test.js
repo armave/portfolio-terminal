@@ -2017,7 +2017,7 @@ describe("Durable Object TradeNet SID broker", () => {
     ]);
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
-    expect(await first.json()).toMatchObject({ ok: true, sid, expiresInSeconds: 1800 });
+    expect(await first.json()).toMatchObject({ ok: true, sid, expiresInSeconds: 1_123_200 });
     expect(await second.json()).toMatchObject({ ok: true, sid });
     const reused = await sessionRequest(store);
     expect(await reused.json()).toMatchObject({ ok: true, sid });
@@ -2027,6 +2027,10 @@ describe("Durable Object TradeNet SID broker", () => {
     expect(url).toBe("https://tradernet.am/api/authByLogin");
     expect(init.method).toBe("POST");
     expect(new Headers(init.headers).get("Content-Type")).toBe("application/json");
+    expect(new Headers(init.headers).get("Accept")).toBe("application/json");
+    expect(new Headers(init.headers).get("User-Agent")).toBe(
+      "PortfolioNavigator/1.0.0 (+https://github.com/armave/portfolio-terminal)"
+    );
     expect(JSON.parse(init.body)).toEqual({
       login: "broker-login",
       password: "broker-password",
@@ -2152,7 +2156,7 @@ describe("Durable Object TradeNet SID broker", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("renews the in-memory SID after its conservative 30-minute lifetime", async () => {
+  it("renews the in-memory SID one day before the documented 14-day rememberMe expiry", async () => {
     vi.useFakeTimers();
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({
@@ -2168,7 +2172,7 @@ describe("Durable Object TradeNet SID broker", () => {
     });
 
     expect((await (await sessionRequest(store)).json()).sid).toBe("a".repeat(48));
-    await vi.advanceTimersByTimeAsync(30 * 60 * 1000 + 1);
+    await vi.advanceTimersByTimeAsync(13 * 24 * 60 * 60 * 1000 + 1);
     expect((await (await sessionRequest(store)).json()).sid).toBe("b".repeat(48));
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
