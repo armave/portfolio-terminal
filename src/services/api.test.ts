@@ -152,7 +152,10 @@ describe('proxy HTTP error metadata', () => {
       code: 'access_forbidden',
       diagnostics: { phase: 'login_edge_denied_cooldown' }
     });
-    expect(error.diagnostics).toEqual({ phase: 'login_edge_denied_cooldown' });
+    const safeDiagnostics = error instanceof Error && 'diagnostics' in error
+      ? error.diagnostics
+      : undefined;
+    expect(safeDiagnostics).toEqual({ phase: 'login_edge_denied_cooldown' });
     expect(String(error)).not.toContain('must not be forwarded');
     expect(String(error)).not.toContain('sensitive-upstream-detail');
   });
