@@ -108,7 +108,7 @@ const SAFE_BROKER_REPORT_REASONS = new Set([
 const SAFE_REQUEST_COMMANDS = new Set([
   "getPositionJson", "getOPQ", "getTradingLimits", "getTradesHistory",
   "getStockQuotesJson", "getNews", "getHloc", "getUserCashFlows",
-  "getNotifyOrderJson", "getCrossRatesForDate", "getBrokerReport"
+  "getNotifyOrderJson", "getCrossRatesForDate", "getBrokerReport", "getSidInfo"
 ]);
 const MAX_RETRY_AFTER_SECONDS = 7 * 24 * 60 * 60;
 
