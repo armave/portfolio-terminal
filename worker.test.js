@@ -243,7 +243,9 @@ describe('Freedom authenticated orders WebSocket diagnostic', () => {
         expect(JSON.parse(message)).toEqual(['orders']);
         queueMicrotask(() => {
           for (const callback of listeners.get('message') || []) {
-            callback({ data: JSON.stringify(['userData', { isDemo: false, mode: 'prod', account: 'private-account' }]) });
+            callback({ data: JSON.stringify(['userData', {
+              isDemo: false, real: true, mode: 'prod', authLogin: 'broker-login', account: 'private-account'
+            }]) });
             callback({ data: JSON.stringify(['orders', [{
               id: 77, instr: 'GOOGL.US', oper: 3, type: 2, p: 353, q: 2,
               leaves_qty: 2, stat: 'active', account: 'private-account',
@@ -357,7 +359,12 @@ describe('Freedom authenticated portfolio and market WebSocket event diagnostics
     vi.unstubAllGlobals();
   });
 
-  function makeEventSocket(expectedEvent, payload, userData = { mode: 'prod' }, subscriptionData, onSubscribed) {
+  function makeEventSocket(expectedEvent, payload, userData, subscriptionData, onSubscribed) {
+    const authenticatedUserData = userData === undefined
+      ? (expectedEvent === 'portfolio'
+        ? { isDemo: false, real: true, mode: 'prod', authLogin: 'broker-login' }
+        : { mode: 'prod' })
+      : userData;
     const listeners = new Map();
     const socket = {
       addEventListener: vi.fn((name, callback) => {
@@ -373,7 +380,7 @@ describe('Freedom authenticated portfolio and market WebSocket event diagnostics
           : [subscriptionEvent, subscriptionData]);
         queueMicrotask(() => {
           for (const callback of listeners.get('message') || []) {
-            callback({ data: JSON.stringify(['userData', userData]) });
+            callback({ data: JSON.stringify(['userData', authenticatedUserData]) });
             const eventPayloads = expectedEvent === 'b' && Array.isArray(payload) ? payload : [payload];
             for (const eventPayload of eventPayloads) {
               callback({ data: JSON.stringify([expectedEvent, eventPayload]) });
