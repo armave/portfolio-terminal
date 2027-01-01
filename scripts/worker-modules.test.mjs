@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { createTenantAuthorizationAssertion } from '../worker/auth.js';
+import { TRADE_NET_USER_AGENT } from '../worker/tradenetHttp.js';
 import {
   ALLOWED_GEMINI_MODELS,
   MAX_TICKERS,
@@ -555,7 +556,7 @@ describe('TradeNet WebSocket shared upgrade helper', () => {
     expect(parsed.origin).toBe('https://wss.tradernet.com');
     expect(parsed.pathname).toBe('/');
     expect(parsed.searchParams.get('SID')).toBe('session-id-for-test');
-    expect(init.headers).toEqual({ Upgrade: 'websocket' });
+    expect(init.headers).toEqual({ Upgrade: 'websocket', 'User-Agent': TRADE_NET_USER_AGENT });
     expect(init.signal).toBe(controller.signal);
   });
 
@@ -614,7 +615,7 @@ describe('TradeNet WebSocket shared upgrade helper', () => {
     expect(parsedUrl.searchParams.has('SID')).toBe(false);
     expect(requestUrl).not.toContain('fixture-private-key');
     expect(requestInit).toMatchObject({
-      headers: { Upgrade: 'websocket' },
+      headers: { Upgrade: 'websocket', 'User-Agent': TRADE_NET_USER_AGENT },
       signal: controller.signal
     });
   });
