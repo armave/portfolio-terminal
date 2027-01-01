@@ -193,17 +193,13 @@ describe("BrokerStreamDO remembered TradeNet SID cache", () => {
     expect(passwordLogin).not.toHaveBeenCalled();
   });
 
-  it("fails closed without API-key credentials instead of password-login fallback", async () => {
+  it("preserves the legacy password-only session path when no API-key pair is configured", async () => {
     const { durableObject } = createBrokerStreamDO();
-    const passwordLogin = vi.fn();
+    const passwordLogin = vi.fn().mockResolvedValue("legacy-password-session-sid");
     durableObject.requestFreedomTradeNetSession = passwordLogin;
 
-    await expect(durableObject.getFreedomTradeNetSession()).rejects.toMatchObject({
-      code: "api_secrets_missing",
-      status: 503,
-      diagnostics: { phase: "api_signing", reason: "credentials_missing", requestCommand: "getSidInfo" }
-    });
-    expect(passwordLogin).not.toHaveBeenCalled();
+    await expect(durableObject.getFreedomTradeNetSession()).resolves.toBe("legacy-password-session-sid");
+    expect(passwordLogin).toHaveBeenCalledOnce();
   });
 
   it("refreshes recovered SIDs after 15 minutes because getSidInfo exposes no expiry", async () => {

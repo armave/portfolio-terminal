@@ -8563,13 +8563,17 @@ describe('TradeNet Market Depth protocol recovery', () => {
       waiter: { resolve: vi.fn(), reject: vi.fn() }
     };
     const instance = {
+      env: { FREEDOM_LOGIN: 'broker-login' },
       freedomDepthStreams: new Map([[session.streamId, session]]),
-      processFreedomMarketDepthUpdate: vi.fn()
+      processFreedomMarketDepthUpdate: vi.fn(),
+      invalidateFreedomTradeNetSession: vi.fn()
     };
 
     await BrokerStreamDO.prototype.handleFreedomMarketDepthUpstreamMessage.call(
       instance, session, socket,
-      JSON.stringify(['userData', { isDemo: false, real: true, mode: 'prod' }]),
+      JSON.stringify(['userData', {
+        isDemo: false, real: true, mode: 'prod', authLogin: 'broker-login'
+      }]),
       'test-sid'
     );
 

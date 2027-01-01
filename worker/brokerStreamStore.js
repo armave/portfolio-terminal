@@ -446,8 +446,9 @@ export class BrokerStreamDO extends PortfolioStateDO {
   }
 
   async requestFreedomTradeNetSidInfo() {
-    // Missing HMAC credentials are a configuration failure, never evidence
-    // that TradeNet has no active session and never a reason to password-login.
+    // Preserve legacy password-only deployments. When the API keypair is
+    // configured, getSidInfo is always attempted before a new broker login.
+    if (!this.env.FREEDOM_PUBLIC_KEY || !this.env.FREEDOM_PRIVATE_KEY) return null;
     return requestTradeNetSessionInfo(this.env);
   }
 
