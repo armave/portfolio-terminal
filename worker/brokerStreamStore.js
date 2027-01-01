@@ -17,6 +17,7 @@ import {
 import {
   createTradeNetApiKeyWebSocketUrl,
   isTradeNetCloudflareHtmlForbidden,
+  isTradeNetProductionSession,
   isTradeNetProductionSessionForLogin
 } from "./tradenetWs.js";
 import {
