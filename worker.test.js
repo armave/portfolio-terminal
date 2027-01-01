@@ -6177,7 +6177,7 @@ describe('Durable Object private portfolio and orders stream', () => {
         const sendEvent = (packet) => callbacks.forEach((callback) =>
           callback({ data: JSON.stringify(packet) })
         );
-        sendEvent(['userData', { isDemo: false, real: true, mode: 'prod', owner_login: 'private-login' }]);
+        sendEvent(['userData', { isDemo: false, real: true, mode: 'prod', authLogin: 'broker-login', owner_login: 'private-login' }]);
         sendEvent(['portfolio', {
           loaded: true,
           acc: [

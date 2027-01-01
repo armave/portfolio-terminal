@@ -918,10 +918,11 @@ async function diagnoseFreedomEventStream(
                         const mode = String(userData?.mode || "").trim().toLowerCase();
                         diagnostics.sessionMode = ["prod", "demo", "test", "paper", "beta"].includes(mode) ? mode : "unknown";
                         const productionSession = isTradeNetProductionSession(userData);
-                        const matchesConfiguredLogin = isTradeNetProductionSessionForLogin(
-                            userData, env.FREEDOM_LOGIN || ""
-                        );
-                        if (!matchesConfiguredLogin) {
+                        const validSession = eventName === "portfolio"
+                            ? isTradeNetProductionSessionForLogin(userData, env.FREEDOM_LOGIN || "")
+                            : sid ? productionSession
+                                : isTradeNetProductionSessionForLogin(userData, env.FREEDOM_LOGIN || "");
+                        if (!validSession) {
                             diagnostics.phase = productionSession ? "identity_mismatch" : "demo_session";
                             const error = createTradeNetRouteError(productionSession
                                 ? "TradeNet authenticated an unexpected broker account identity."
