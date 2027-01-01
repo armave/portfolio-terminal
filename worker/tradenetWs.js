@@ -1,5 +1,7 @@
 // @ts-check
 
+import { TRADE_NET_USER_AGENT } from "./tradenetHttp.js";
+
 /**
  * Open a short-lived SID-authenticated TradeNet WebSocket upgrade.
  * The caller owns timeout, message handling, session validation, and socket cleanup.
@@ -10,7 +12,7 @@ export function openTradeNetWebSocket(sid, signal) {
     const url = new URL("https://wss.tradernet.com/");
     url.searchParams.set("SID", sid);
     return fetch(url.toString(), {
-        headers: { Upgrade: "websocket" },
+        headers: { Upgrade: "websocket", "User-Agent": TRADE_NET_USER_AGENT },
         signal
     });
 }
@@ -124,7 +126,7 @@ export async function openTradeNetApiKeyWebSocket(publicKey, privateKey, signal)
     const url = await createTradeNetApiKeyWebSocketUrl(publicKey, privateKey);
     return /** @type {Response & { webSocket?: WebSocket | null }} */ (
         await fetch(url, {
-            headers: { Upgrade: "websocket" },
+            headers: { Upgrade: "websocket", "User-Agent": TRADE_NET_USER_AGENT },
             signal
         })
     );
