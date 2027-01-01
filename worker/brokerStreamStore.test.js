@@ -894,7 +894,10 @@ describe("BrokerStreamDO stream lifecycle ownership", () => {
       expect(parsedUrl.searchParams.get("X-NtApi-Timestamp")).toMatch(/^\d+$/);
       expect(parsedUrl.searchParams.has("SID")).toBe(false);
       expect(requestUrl).not.toContain("fixture-private-key");
-      expect(requestInit.headers).toEqual({ Upgrade: "websocket" });
+      expect(requestInit.headers).toEqual({
+        Upgrade: "websocket",
+        "User-Agent": TRADE_NET_USER_AGENT
+      });
       expect(durableObject.getFreedomTradeNetSession).not.toHaveBeenCalled();
 
       const resolve = vi.fn();
