@@ -1243,7 +1243,7 @@ describe('Durable Object Market Depth transport boundary', () => {
     expect(fetchImpl).toHaveBeenCalledOnce();
     const [url, init] = fetchImpl.mock.calls[0];
     expect(url).toBe('https://wss.tradernet.com/');
-    expect(init.headers).toEqual({ Upgrade: 'websocket' });
+    expect(init.headers).toEqual({ Upgrade: 'websocket', 'User-Agent': TRADE_NET_USER_AGENT });
     expect(init.signal).toBeInstanceOf(AbortSignal);
     expect(init.signal.aborted).toBe(false);
   });
