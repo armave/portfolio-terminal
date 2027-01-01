@@ -395,6 +395,37 @@ describe('shared TradeNet login classification', () => {
   });
 });
 
+describe('TradeNet SID-recovery diagnostic sanitization', () => {
+  it('retains the getSidInfo command and safe upstream edge metadata only', () => {
+    const diagnostics = sanitizeTradeNetDiagnostics({
+      phase: 'api_response',
+      reason: 'upstream_http_error',
+      requestCommand: 'getSidInfo',
+      upstreamHttpStatus: 403,
+      responseContentType: 'html',
+      responseBodyFormat: 'html',
+      cloudflareMitigated: 'challenge',
+      cloudflareRay: 'a71fac816c702af4-EVN',
+      upstreamServer: 'cloudflare',
+      responseBody: 'private broker response must not escape'
+    });
+
+    expect(diagnostics).toMatchObject({
+      phase: 'api_response',
+      reason: 'upstream_http_error',
+      requestCommand: 'getSidInfo',
+      upstreamHttpStatus: 403,
+      responseContentType: 'html',
+      responseBodyFormat: 'html',
+      cloudflareMitigated: 'challenge',
+      cloudflareRay: 'a71fac816c702af4-EVN',
+      upstreamServer: 'cloudflare'
+    });
+    expect(diagnostics).not.toHaveProperty('responseBody');
+    expect(JSON.stringify(diagnostics)).not.toContain('private broker response');
+  });
+});
+
 describe('production Worker tenant assertion helper', () => {
   const secret = 'test-secret-with-at-least-thirty-two-characters';
   const validContext = {
