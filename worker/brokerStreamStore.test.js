@@ -228,7 +228,7 @@ describe("BrokerStreamDO remembered TradeNet SID cache", () => {
       durableObject.requestFreedomTradeNetSession = passwordLogin;
 
       await expect(durableObject.getFreedomTradeNetSession()).resolves.toBe("first-recovered-session-sid");
-      await vi.advanceTimersByTimeAsync(15 * 60 * 1000 - 1);
+      await vi.advanceTimersByTimeAsync(15 * 60 * 1_000 - 1);
       await expect(durableObject.getFreedomTradeNetSession()).resolves.toBe("first-recovered-session-sid");
       expect(sidInfo).toHaveBeenCalledOnce();
 
