@@ -428,9 +428,15 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
                         diagnostics.isDemo = typeof payload?.isDemo === "boolean" ? payload.isDemo : null;
                         const mode = String(payload?.mode || "").trim().toLowerCase();
                         diagnostics.sessionMode = ["prod", "demo", "test", "paper", "beta"].includes(mode) ? mode : "unknown";
-                        if (!isTradeNetProductionSession(payload)) {
-                            diagnostics.phase = "demo_session";
-                            const error = createTradeNetRouteError("TradeNet authenticated a demo or non-production session.");
+                        const productionSession = isTradeNetProductionSession(payload);
+                        const matchesConfiguredLogin = isTradeNetProductionSessionForLogin(
+                            payload, env.FREEDOM_LOGIN || ""
+                        );
+                        if (!matchesConfiguredLogin) {
+                            diagnostics.phase = productionSession ? "identity_mismatch" : "demo_session";
+                            const error = createTradeNetRouteError(productionSession
+                                ? "TradeNet authenticated an unexpected broker account identity."
+                                : "TradeNet authenticated a demo or non-production session.");
                             error.status = 403;
                             finish(error);
                             return;
@@ -911,16 +917,15 @@ async function diagnoseFreedomEventStream(
                         diagnostics.isDemo = typeof userData?.isDemo === "boolean" ? userData.isDemo : null;
                         const mode = String(userData?.mode || "").trim().toLowerCase();
                         diagnostics.sessionMode = ["prod", "demo", "test", "paper", "beta"].includes(mode) ? mode : "unknown";
-                        const validProductionSession = sid
-                            ? isTradeNetProductionSession(userData)
-                            : isTradeNetProductionSessionForLogin(userData, env.FREEDOM_LOGIN || "");
-                        if (!validProductionSession) {
-                            diagnostics.phase = sid ? "demo_session" : "identity_mismatch";
-                            const error = createTradeNetRouteError(
-                                sid
-                                    ? "TradeNet authenticated a demo or non-production session."
-                                    : "TradeNet authenticated a non-production or unexpected account identity."
-                            );
+                        const productionSession = isTradeNetProductionSession(userData);
+                        const matchesConfiguredLogin = isTradeNetProductionSessionForLogin(
+                            userData, env.FREEDOM_LOGIN || ""
+                        );
+                        if (!matchesConfiguredLogin) {
+                            diagnostics.phase = productionSession ? "identity_mismatch" : "demo_session";
+                            const error = createTradeNetRouteError(productionSession
+                                ? "TradeNet authenticated an unexpected broker account identity."
+                                : "TradeNet authenticated a demo or non-production session.");
                             error.status = 403;
                             finish(error);
                             return;
