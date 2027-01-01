@@ -488,7 +488,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
             : loginBlocked ? "login_blocked_cooldown" : "login_rate_limit_cooldown",
         ...(edgeDenied ? {
           upstreamHttpStatus: 403,
-          responseContentType: "text/html",
+          responseContentType: "html",
           responseBodyFormat: "html",
           upstreamServer: "cloudflare"
         } : {}),
