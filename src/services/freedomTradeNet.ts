@@ -63,13 +63,14 @@ export async function requestTradeNet(
         throw new RangeError("TradeNet request timeout must be a positive safe integer.");
     }
 
-    // The API-key v2 endpoint already identifies the command in the URL. POST
-    // only the command parameters as JSON (not the legacy { cmd, params } q-envelope),
-    // then sign those exact body bytes concatenated with the Unix timestamp. For trade
-    // history, sort=0 with no max asks TradeNet for the full history so FIFO opening
-    // executions are not dropped by the API-key endpoint latest-100 default.
+    // The API-key endpoint already identifies the command in the URL. POST only
+    // command parameters as JSON (not the legacy { cmd, params } q-envelope). Match
+    // TradeNet's public client exactly: an empty parameter set has a zero-byte body
+    // and signs the timestamp alone; non-empty bodies sign their exact bytes + timestamp.
+    // For trade history, sort=0 with no max asks TradeNet for the full history so FIFO
+    // opening executions are not dropped by the API-key endpoint latest-100 default.
     const params: Record<string, unknown> = paramsOverride ?? (command === "getTradesHistory" ? { sort: 0 } : {});
-    const body = JSON.stringify(params);
+    const body = Object.keys(params).length === 0 ? "" : JSON.stringify(params);
     const timestamp = Math.floor(Date.now() / 1000).toString();
     let signature: string;
     try {
