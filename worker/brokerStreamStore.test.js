@@ -6,8 +6,76 @@ import {
   FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY
 } from "./freedomSocketBroker.js";
 import { TRADE_NET_UPSTREAM_TIMEOUT_MS } from "../src/services/tradeNetTimeouts.js";
+import { TRADE_NET_USER_AGENT } from "./tradenetHttp.js";
+import {
+  isTradeNetProductionSessionForLogin,
+  openTradeNetApiKeyWebSocket,
+  openTradeNetWebSocket
+} from "./tradenetWs.js";
+import { fetchFreedomTradeNetWebSocket } from "./freedomMarketDepthTransport.js";
 
 const INTERNAL_AUTH_SECRET = "broker-stream-internal-test-secret-at-least-32-bytes";
+
+describe("TradeNet WebSocket request identity and userData validation", () => {
+  it("sends the descriptive User-Agent on all three WebSocket upgrade helpers", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const upstream = { status: 101, webSocket: {} };
+    const fetchMock = vi.fn(async () => upstream);
+    vi.stubGlobal("fetch", fetchMock);
+    const signal = new AbortController().signal;
+
+    await openTradeNetWebSocket("sid-fixture", signal);
+    await openTradeNetApiKeyWebSocket("fixture-public-key", "fixture-private-key", signal);
+    await fetchFreedomTradeNetWebSocket("https://wss.tradernet.com/", fetchMock);
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const calls = fetchMock.mock.calls;
+    for (const [requestUrl, requestInit] of calls) {
+      const headers = new Headers(requestInit?.headers);
+      expect(headers.get("Upgrade")).toBe("websocket");
+      expect(headers.get("User-Agent")).toBe(TRADE_NET_USER_AGENT);
+    }
+
+    const sidUrl = new URL(calls[0][0]);
+    expect(sidUrl.searchParams.get("SID")).toBe("sid-fixture");
+
+    const apiKeyUrl = new URL(calls[1][0]);
+    expect(apiKeyUrl.searchParams.get("X-NtApi-PublicKey")).toBe("fixture-public-key");
+    expect(apiKeyUrl.searchParams.get("X-NtApi-Sig")).toMatch(/^[a-f0-9]{64}$/);
+    expect(apiKeyUrl.searchParams.get("X-NtApi-Timestamp")).toMatch(/^\d+$/);
+    expect(apiKeyUrl.searchParams.has("SID")).toBe(false);
+    expect(apiKeyUrl.toString()).not.toContain("fixture-private-key");
+    const apiKeyHeaders = new Headers(calls[1][1]?.headers);
+    expect(apiKeyHeaders.has("X-NtApi-PublicKey")).toBe(false);
+    expect(apiKeyHeaders.has("X-NtApi-Sig")).toBe(false);
+    expect(apiKeyHeaders.has("X-NtApi-Timestamp")).toBe(false);
+
+    expect(calls[2][0]).toBe("https://wss.tradernet.com/");
+  });
+
+  it("accepts omitted isDemo only for matching production login frames", () => {
+    const base = { mode: "prod", real: true, authLogin: "Broker@Example.com" };
+    expect(isTradeNetProductionSessionForLogin(
+      { ...base, isDemo: false }, "broker@example.com"
+    )).toBe(true);
+    expect(isTradeNetProductionSessionForLogin(base, "broker@example.com")).toBe(true);
+    expect(isTradeNetProductionSessionForLogin(
+      { ...base, isDemo: true }, "broker@example.com"
+    )).toBe(false);
+    expect(isTradeNetProductionSessionForLogin(
+      { ...base, isDemo: "false" }, "broker@example.com"
+    )).toBe(false);
+    expect(isTradeNetProductionSessionForLogin(
+      { ...base, authLogin: "another@example.com" }, "broker@example.com"
+    )).toBe(false);
+    expect(isTradeNetProductionSessionForLogin(
+      { ...base, mode: "demo" }, "broker@example.com"
+    )).toBe(false);
+    expect(isTradeNetProductionSessionForLogin(
+      { ...base, real: false }, "broker@example.com"
+    )).toBe(false);
+  });
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
