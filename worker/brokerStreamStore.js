@@ -1,6 +1,7 @@
 // @ts-check
 
 import { TRADE_NET_UPSTREAM_TIMEOUT_MS } from "../src/services/tradeNetTimeouts.js";
+import { requestTradeNetSessionInfo } from "../src/services/freedomTradeNet.js";
 import { PortfolioStateDO } from "../state-store.js";
 import { createFreedomMarketDepthBook } from "../src/services/freedomMarketDepth.js";
 import { fetchFreedomTradeNetWebSocket, hasFreedomMarketDepthSnapshot } from "./freedomMarketDepthTransport.js";
@@ -16,7 +17,6 @@ import {
 import {
   createTradeNetApiKeyWebSocketUrl,
   isTradeNetCloudflareHtmlForbidden,
-  isTradeNetProductionSession,
   isTradeNetProductionSessionForLogin
 } from "./tradenetWs.js";
 import {
@@ -59,6 +59,7 @@ const CORS_HEADERS = Object.freeze({
 // The SID is deliberately never persisted to Durable Object storage.
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FREEDOM_TRADENET_SESSION_CACHE_TTL_MS = 13 * DAY_MS;
+const FREEDOM_TRADENET_RECOVERED_SESSION_CACHE_TTL_MS = 15 * 60 * 1000;
 const FREEDOM_UPSTREAM_RECONNECT_DELAYS_MS = [2_000, 5_000, 10_000, 30_000, 60_000];
 const FREEDOM_DEPTH_STREAM_TICKET_TTL_MS = 60_000;
 const FREEDOM_DEPTH_STREAM_MAX_LIFETIME_MS = 30 * 60 * 1000;
@@ -233,7 +234,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
   constructor(ctx, env) {
     super(ctx, env);
     /** @type {{sid:string, expiresAt:number}|null} */ this.freedomTradeNetSession = null;
-    /** @type {Promise<string>|null} */ this.freedomTradeNetLoginPromise = null;
+    /** @type {Promise<{sid:string,cacheTtlMs:number}>|null} */ this.freedomTradeNetSessionPromise = null;
     /** @type {BrokerStreamCooldown|null} */ this.freedomTradeNetLoginCooldown = null;
     this.freedomTradeNetLoginCooldownLoaded = false;
     /** @type {WebSocket|null} */ this.freedomQuoteUpstream = null;
@@ -444,13 +445,30 @@ export class BrokerStreamDO extends PortfolioStateDO {
     return sid;
   }
 
-  async getFreedomTradeNetSession() {
-    const now = Date.now();
-    if (this.freedomTradeNetSession && this.freedomTradeNetSession.expiresAt > now) {
-      return this.freedomTradeNetSession.sid;
-    }
-    if (this.freedomTradeNetSession) this.freedomTradeNetSession = null;
+  async requestFreedomTradeNetSidInfo() {
+    if (!this.env.FREEDOM_PUBLIC_KEY || !this.env.FREEDOM_PRIVATE_KEY) return null;
+    return requestTradeNetSessionInfo(this.env);
+  }
 
+  async requestFreedomTradeNetSessionWithRecovery() {
+    // getSidInfo is read-only and API-key HMAC authenticated. It recovers the
+    // latest active session after a Durable Object restart without opening a
+    // new broker login or consuming the broker's password-login allowance.
+    const sessionInfo = await this.requestFreedomTradeNetSidInfo();
+    if (sessionInfo?.sid) {
+      // getSidInfo does not return the session's creation/expiry time. Keep a
+      // recovered SID cache short; a new authByLogin SID has a known 14-day
+      // lifetime and can retain the existing 13-day renewal safety margin.
+      return {
+        sid: sessionInfo.sid,
+        cacheTtlMs: FREEDOM_TRADENET_RECOVERED_SESSION_CACHE_TTL_MS
+      };
+    }
+
+    // Only a definitive "no active session" response permits password login.
+    // HMAC errors (including edge denial or invalid API credentials) propagate
+    // and never trigger a second authentication path.
+    const now = Date.now();
     const cooldown = await this.readFreedomTradeNetLoginCooldown();
     if (cooldown) {
       const loginBlocked = cooldown.kind === "login_blocked";
@@ -470,7 +488,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
             : loginBlocked ? "login_blocked_cooldown" : "login_rate_limit_cooldown",
         ...(edgeDenied ? {
           upstreamHttpStatus: 403,
-          responseContentType: "html",
+          responseContentType: "text/html",
           responseBodyFormat: "html",
           upstreamServer: "cloudflare"
         } : {}),
@@ -490,24 +508,36 @@ export class BrokerStreamDO extends PortfolioStateDO {
       };
       throw error;
     }
+    return {
+      sid: await this.requestFreedomTradeNetSession(),
+      cacheTtlMs: FREEDOM_TRADENET_SESSION_CACHE_TTL_MS
+    };
+  }
 
-    if (!this.freedomTradeNetLoginPromise) {
-      const loginPromise = this.requestFreedomTradeNetSession();
-      this.freedomTradeNetLoginPromise = loginPromise;
+  async getFreedomTradeNetSession() {
+    const now = Date.now();
+    if (this.freedomTradeNetSession && this.freedomTradeNetSession.expiresAt > now) {
+      return this.freedomTradeNetSession.sid;
     }
-    const pending = this.freedomTradeNetLoginPromise;
+    if (this.freedomTradeNetSession) this.freedomTradeNetSession = null;
+
+    if (!this.freedomTradeNetSessionPromise) {
+      const sessionPromise = this.requestFreedomTradeNetSessionWithRecovery();
+      this.freedomTradeNetSessionPromise = sessionPromise;
+    }
+    const pending = this.freedomTradeNetSessionPromise;
     try {
-      const sid = await pending;
-      if (this.freedomTradeNetLoginPromise === pending) {
+      const session = await pending;
+      if (this.freedomTradeNetSessionPromise === pending) {
         this.freedomTradeNetSession = {
-          sid,
-          expiresAt: Date.now() + FREEDOM_TRADENET_SESSION_CACHE_TTL_MS
+          sid: session.sid,
+          expiresAt: Date.now() + session.cacheTtlMs
         };
       }
-      return sid;
+      return session.sid;
     } finally {
-      if (this.freedomTradeNetLoginPromise === pending) {
-        this.freedomTradeNetLoginPromise = null;
+      if (this.freedomTradeNetSessionPromise === pending) {
+        this.freedomTradeNetSessionPromise = null;
       }
     }
   }
@@ -1059,9 +1089,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const eventName = packet[0];
     if (eventName === "userData") {
       const userData = packet[1];
-      const validProductionSession = sid
-        ? isTradeNetProductionSession(userData)
-        : isTradeNetProductionSessionForLogin(userData, this.env?.FREEDOM_LOGIN || "");
+      const validProductionSession = isTradeNetProductionSessionForLogin(userData, this.env?.FREEDOM_LOGIN || "");
       if (!validProductionSession) {
         if (sid) this.invalidateFreedomTradeNetSession(sid);
         const error = createTradeNetSafeError("market_depth_non_production_session");
@@ -1599,7 +1627,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const eventName = packet[0];
     if (eventName === "userData") {
       const userData = packet[1];
-      if (!isTradeNetProductionSession(userData)) {
+      if (!isTradeNetProductionSessionForLogin(userData, this.env?.FREEDOM_LOGIN || "")) {
         this.invalidateFreedomTradeNetSession(sid);
         const error = new Error("TradeNet authenticated a demo or non-production account stream.");
         this.freedomAccountUpstreamWaiter?.reject(error);
@@ -1860,9 +1888,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const eventName = packet[0];
     if (eventName === "userData") {
       const userData = packet[1];
-      const validProductionSession = sid
-        ? isTradeNetProductionSession(userData)
-        : isTradeNetProductionSessionForLogin(userData, this.env?.FREEDOM_LOGIN || "");
+      const validProductionSession = isTradeNetProductionSessionForLogin(userData, this.env?.FREEDOM_LOGIN || "");
       if (!validProductionSession) {
         if (sid) this.invalidateFreedomTradeNetSession(sid);
         const error = new Error("TradeNet authenticated a non-production or unexpected quote identity.");
