@@ -98,9 +98,18 @@ describe("TradeNet request timeout policy", () => {
     );
   });
 
-  it("recovers the latest active SID through the API-key HMAC request path", async () => {
-    stubCrypto();
+  it("recovers the latest active SID with an empty body and timestamp-only HMAC", async () => {
     vi.spyOn(AbortSignal, "timeout").mockImplementation(() => new AbortController().signal);
+    const signedMessages: string[] = [];
+    vi.stubGlobal("crypto", {
+      subtle: {
+        importKey: vi.fn().mockResolvedValue({} as CryptoKey),
+        sign: vi.fn(async (_algorithm: AlgorithmIdentifier, _key: CryptoKey, data: BufferSource) => {
+          signedMessages.push(new TextDecoder().decode(data));
+          return new Uint8Array([1, 2, 3]).buffer;
+        })
+      }
+    } as unknown as Crypto);
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ SID: "0123456789abcdef0123456789abcdef", user_id: 123456 }), { status: 200 })
     );
@@ -114,14 +123,45 @@ describe("TradeNet request timeout policy", () => {
       "https://tradernet.com/api/getSidInfo",
       expect.objectContaining({
         method: "POST",
-        body: "{}",
+        body: "",
         headers: expect.objectContaining({
+          "Content-Type": "application/json",
           "X-NtApi-PublicKey": "public-key",
           "X-NtApi-Sig": "010203",
           "X-NtApi-Timestamp": expect.any(String)
         })
       })
     );
+    const requestInit = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    const timestamp = new Headers(requestInit.headers).get("X-NtApi-Timestamp");
+    expect(timestamp).not.toBeNull();
+    expect(signedMessages).toEqual([timestamp]);
+  });
+
+  it("signs parameterized requests over the exact JSON body and timestamp", async () => {
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => new AbortController().signal);
+    const signedMessages: string[] = [];
+    vi.stubGlobal("crypto", {
+      subtle: {
+        importKey: vi.fn().mockResolvedValue({} as CryptoKey),
+        sign: vi.fn(async (_algorithm: AlgorithmIdentifier, _key: CryptoKey, data: BufferSource) => {
+          signedMessages.push(new TextDecoder().decode(data));
+          return new Uint8Array([1, 2, 3]).buffer;
+        })
+      }
+    } as unknown as Crypto);
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ result: { trades: [] } }), { status: 200 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await requestTradeNet(env, "getTradesHistory", { sort: 0 });
+
+    const requestInit = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    const timestamp = new Headers(requestInit.headers).get("X-NtApi-Timestamp");
+    expect(requestInit.body).toBe('{"sort":0}');
+    expect(timestamp).not.toBeNull();
+    expect(signedMessages).toEqual(['{"sort":0}' + timestamp]);
   });
 
   it("classifies rejected SID-recovery responses without exposing upstream bodies", async () => {
