@@ -124,6 +124,68 @@ describe("TradeNet request timeout policy", () => {
     );
   });
 
+  it("classifies rejected SID-recovery responses without exposing upstream bodies", async () => {
+    stubCrypto();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => new AbortController().signal);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response("<html>challenge private-marker</html>", {
+        status: 403,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Server": "cloudflare",
+          "CF-Mitigated": "challenge",
+          "CF-Ray": "a71fac816c702af4-EVN"
+        }
+      }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        error: "provider-private-message",
+        code: "AUTH_DENIED"
+      }), {
+        status: 403,
+        headers: {
+          "Content-Type": "application/json",
+          "Server": "cloudflare",
+          "CF-Ray": "a71fac816c702af5-EVN"
+        }
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const htmlFailure = await requestTradeNetSessionInfo(env).catch(value => value);
+    expect(htmlFailure).toMatchObject({
+      code: "access_forbidden",
+      status: 403,
+      diagnostics: {
+        phase: "api_response",
+        reason: "upstream_http_error",
+        requestCommand: "getSidInfo",
+        upstreamHttpStatus: 403,
+        responseContentType: "html",
+        responseBodyFormat: "html",
+        upstreamServer: "cloudflare",
+        cloudflareMitigated: "challenge",
+        cloudflareRay: "a71fac816c702af4-EVN"
+      }
+    });
+    expect(JSON.stringify(htmlFailure)).not.toContain("challenge private-marker");
+
+    const jsonFailure = await requestTradeNetSessionInfo(env).catch(value => value);
+    expect(jsonFailure).toMatchObject({
+      code: "access_forbidden",
+      status: 403,
+      diagnostics: {
+        phase: "api_response",
+        reason: "upstream_http_error",
+        requestCommand: "getSidInfo",
+        upstreamHttpStatus: 403,
+        responseContentType: "json",
+        responseBodyFormat: "json",
+        upstreamServer: "cloudflare",
+        cloudflareRay: "a71fac816c702af5-EVN"
+      }
+    });
+    expect(JSON.stringify(jsonFailure)).not.toContain("provider-private-message");
+  });
+
   it("distinguishes an explicit no-active-session response from malformed session data", async () => {
     stubCrypto();
     vi.spyOn(AbortSignal, "timeout").mockImplementation(() => new AbortController().signal);

@@ -13,6 +13,38 @@ interface TradeNetWorkerEnv {
 
 export type TradeNetReadCommand = "getPositionJson" | "getOPQ" | "getTradingLimits" | "getTradesHistory" | "getStockQuotesJson" | "getNews" | "getHloc" | "getUserCashFlows" | "getNotifyOrderJson" | "getCrossRatesForDate" | "getBrokerReport" | "getSidInfo";
 
+type TradeNetResponseContentType = "json" | "html" | "text" | "other" | "missing";
+type TradeNetResponseBodyFormat = "json" | "html" | "empty" | "invalid_json" | "non_json" | "truncated" | "unreadable";
+
+/** Retain only bounded metadata from a failed upstream response; never forward its body. */
+function getTradeNetUpstreamResponseDiagnostics(
+    response: Response,
+    responseBodyFormat: TradeNetResponseBodyFormat
+): Record<string, string> {
+    const rawContentType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
+    const responseContentType: TradeNetResponseContentType = !rawContentType ? "missing"
+        : rawContentType.includes("json") ? "json"
+            : rawContentType.includes("html") ? "html"
+                : rawContentType.startsWith("text/") ? "text" : "other";
+    const rawServer = response.headers.get("server")?.toLowerCase() ?? "";
+    const upstreamServer = rawServer.includes("cloudflare") ? "cloudflare"
+        : rawServer ? "other" : "missing";
+    const cloudflareRay = response.headers.get("cf-ray");
+    const cloudflareMitigation = response.headers.get("cf-mitigated");
+
+    return {
+        responseContentType,
+        responseBodyFormat,
+        upstreamServer,
+        ...(cloudflareRay && /^[a-f0-9]{8,32}(?:-[a-z]{2,4})?$/i.test(cloudflareRay)
+            ? { cloudflareRay } : {}),
+        ...(cloudflareMitigation
+            ? { cloudflareMitigated: cloudflareMitigation.toLowerCase() === "challenge" ? "challenge" : "other" }
+            : {})
+    };
+}
+
+
 export async function requestTradeNet(
     env: TradeNetWorkerEnv,
     command: TradeNetReadCommand = "getPositionJson",
@@ -98,8 +130,10 @@ export async function requestTradeNet(
     }
 
     let data: unknown = null;
+    let responseBodyFormat: TradeNetResponseBodyFormat = "unreadable";
     try {
         data = await response.json();
+        responseBodyFormat = "json";
     } catch (error) {
         // Broker reports retain their established specific timeout/validation contract.
         // Other commands distinguish invalid JSON from a failed response-body read.
@@ -117,6 +151,11 @@ export async function requestTradeNet(
             // Preserve upstream HTTP status even when the error page is not JSON.
             // Some supported provider fallbacks (for example, news HTTP 404) depend on it.
             data = null;
+            const rawContentType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
+            responseBodyFormat = response.headers.get("content-length") === "0" ? "empty"
+                : rawContentType.includes("html") ? "html"
+                    : rawContentType.startsWith("text/") ? "non_json"
+                        : error instanceof SyntaxError ? "invalid_json" : "unreadable";
         } else if (error instanceof SyntaxError) {
             throw createTradeNetSafeError("invalid_response", 502, {
                 phase: "api_response", reason: "invalid_json", requestCommand: command
@@ -131,6 +170,9 @@ export async function requestTradeNet(
             );
         }
     }
+    const upstreamResponseDiagnostics = !response.ok
+        ? getTradeNetUpstreamResponseDiagnostics(response, responseBodyFormat)
+        : {};
     if (!data || typeof data !== "object" || Array.isArray(data)) {
         if (!response.ok) {
             throw createTradeNetUpstreamError(response.status, command === "getBrokerReport" ? {
@@ -141,7 +183,8 @@ export async function requestTradeNet(
                 phase: "api_response",
                 reason: "upstream_http_error",
                 requestCommand: command,
-                upstreamHttpStatus: response.status
+                upstreamHttpStatus: response.status,
+                ...upstreamResponseDiagnostics
             });
         }
         if (command === "getBrokerReport") {
@@ -171,7 +214,8 @@ export async function requestTradeNet(
             phase: "api_response",
             reason: "upstream_http_error",
             requestCommand: command,
-            upstreamHttpStatus: response.status
+            upstreamHttpStatus: response.status,
+            ...upstreamResponseDiagnostics
         });
     }
     if (errorValue) {
