@@ -282,27 +282,30 @@ describe("TradeNet request timeout policy", () => {
     });
   });
 
-  it("rejects malformed, non-digit and unsafe numeric-string user_id values", async () => {
+  it("rejects malformed, non-digit and unsafe user_id values", async () => {
     stubCrypto();
     vi.spyOn(AbortSignal, "timeout").mockImplementation(() => new AbortController().signal);
-    const invalidUserIds = [" 123", "+123", "-123", "1.23", "1e3", "9007199254740992", "0"];
-    const fetchMock = vi.fn().mockImplementation(() => new Response(JSON.stringify({
-      SID: "0123456789abcdef0123456789abcdef",
-      user_id: invalidUserIds[fetchMock.mock.calls.length]
-    }), { status: 200 }));
+    const invalidUserIds: unknown[] = [
+      " 123", "+123", "-123", "1.23", "1e3", "9007199254740992", "0", 1.5, 0,
+      Number.MAX_SAFE_INTEGER + 1
+    ];
+    const fetchMock = vi.fn();
+    for (const userId of invalidUserIds) {
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+        SID: "0123456789abcdef0123456789abcdef",
+        user_id: userId
+      }), { status: 200 }));
+    }
     vi.stubGlobal("fetch", fetchMock);
 
-    for (const _value of invalidUserIds) {
+    for (const _userId of invalidUserIds) {
       await expect(requestTradeNetSessionInfo(env)).rejects.toMatchObject({
         code: "invalid_response",
         status: 502,
         diagnostics: { phase: "sid_recovery", reason: "invalid_payload", requestCommand: "getSidInfo" }
       });
     }
-    await expect(requestTradeNetSessionInfo(env)).rejects.toMatchObject({
-      code: "invalid_response",
-      status: 502
-    });
+    expect(fetchMock).toHaveBeenCalledTimes(invalidUserIds.length);
   });
 
   it("does not treat getSidInfo HTTP 401 or 403 as an inactive session", async () => {
