@@ -352,6 +352,26 @@ describe("Freedom stream upstream proxy", () => {
       .rejects.toMatchObject({ status: 403, freedomDiagnosticSid: "broker-session-sentinel-123456" });
   });
 
+  it("rejects a one-shot private portfolio snapshot when its SID belongs to another broker login", async () => {
+    const h = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", {
+        data: JSON.stringify(["userData", {
+          isDemo: false, real: true, mode: "prod", authLogin: "another-login"
+        }])
+      }));
+    } });
+
+    await expect(h.proxy.diagnoseFreedomEventStream(
+      productionEnv, "portfolio", true, undefined, undefined, 0, {}
+    )).rejects.toMatchObject({
+      status: 403,
+      freedomDiagnosticSid: "broker-session-sentinel-123456",
+      diagnostics: { phase: "identity_mismatch" }
+    });
+    expect(h.stub.fetch).toHaveBeenCalledOnce();
+    expect(openTradeNetWebSocket).toHaveBeenCalledOnce();
+  });
+
   it("distinguishes upstream WebSocket errors from session rejection", async () => {
     const upstream = createHarness({ onSend: (_packet, socket) => {
       queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["error", "provider unavailable"]) }));
@@ -411,6 +431,24 @@ describe("Freedom stream upstream proxy", () => {
     expect(h.stub.fetch).toHaveBeenCalledOnce();
     expect(openTradeNetWebSocket).toHaveBeenCalledOnce();
     expect(openTradeNetApiKeyWebSocket).not.toHaveBeenCalled();
+  });
+
+  it("rejects a one-shot private orders snapshot when its SID belongs to another broker login", async () => {
+    const h = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", {
+        data: JSON.stringify(["userData", {
+          isDemo: false, real: true, mode: "prod", authLogin: "another-login"
+        }])
+      }));
+    } });
+
+    await expect(h.proxy.diagnoseFreedomOrdersStream(productionEnv, {})).rejects.toMatchObject({
+      status: 403,
+      freedomDiagnosticSid: "broker-session-sentinel-123456",
+      diagnostics: { phase: "identity_mismatch" }
+    });
+    expect(h.stub.fetch).toHaveBeenCalledOnce();
+    expect(openTradeNetWebSocket).toHaveBeenCalledOnce();
   });
 
   it("fails closed when HMAC WebSocket userData identifies another account", async () => {

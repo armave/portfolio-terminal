@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { requestTradeNet } from "./freedomTradeNet";
+import { requestTradeNet, requestTradeNetSessionInfo } from "./freedomTradeNet";
 import { TRADE_NET_UPSTREAM_TIMEOUT_MS } from "./tradeNetTimeouts.js";
 
 const env = {
@@ -96,6 +96,47 @@ describe("TradeNet request timeout policy", () => {
         })
       })
     );
+  });
+
+  it("recovers the latest active SID through the API-key HMAC request path", async () => {
+    stubCrypto();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => new AbortController().signal);
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ SID: "0123456789abcdef0123456789abcdef", user_id: 123456 }), { status: 200 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(requestTradeNetSessionInfo(env)).resolves.toEqual({
+      sid: "0123456789abcdef0123456789abcdef",
+      userId: 123456
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://tradernet.com/api/getSidInfo",
+      expect.objectContaining({
+        method: "POST",
+        body: "{}",
+        headers: expect.objectContaining({
+          "X-NtApi-PublicKey": "public-key",
+          "X-NtApi-Sig": "010203",
+          "X-NtApi-Timestamp": expect.any(String)
+        })
+      })
+    );
+  });
+
+  it("distinguishes an explicit no-active-session response from malformed session data", async () => {
+    stubCrypto();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => new AbortController().signal);
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ SID: null, user_id: null }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ SID: null, user_id: 123456 }), { status: 200 })));
+
+    await expect(requestTradeNetSessionInfo(env)).resolves.toEqual({ sid: null, userId: null });
+    await expect(requestTradeNetSessionInfo(env)).rejects.toMatchObject({
+      code: "invalid_response",
+      status: 502,
+      diagnostics: { phase: "sid_recovery", reason: "invalid_payload", requestCommand: "getSidInfo" }
+    });
   });
 
   it("uses the longer caller-provided timeout for broker reports", async () => {

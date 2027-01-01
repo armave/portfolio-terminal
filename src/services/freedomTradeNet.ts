@@ -11,7 +11,7 @@ interface TradeNetWorkerEnv {
     FREEDOM_PRIVATE_KEY?: string;
 }
 
-export type TradeNetReadCommand = "getPositionJson" | "getOPQ" | "getTradingLimits" | "getTradesHistory" | "getStockQuotesJson" | "getNews" | "getHloc" | "getUserCashFlows" | "getNotifyOrderJson" | "getCrossRatesForDate" | "getBrokerReport";
+export type TradeNetReadCommand = "getPositionJson" | "getOPQ" | "getTradingLimits" | "getTradesHistory" | "getStockQuotesJson" | "getNews" | "getHloc" | "getUserCashFlows" | "getNotifyOrderJson" | "getCrossRatesForDate" | "getBrokerReport" | "getSidInfo";
 
 export async function requestTradeNet(
     env: TradeNetWorkerEnv,
@@ -24,7 +24,7 @@ export async function requestTradeNet(
             phase: "api_signing", reason: "credentials_missing", requestCommand: command
         });
     }
-    if (!["getPositionJson", "getOPQ", "getTradingLimits", "getTradesHistory", "getStockQuotesJson", "getNews", "getHloc", "getUserCashFlows", "getNotifyOrderJson", "getCrossRatesForDate", "getBrokerReport"].includes(command)) {
+    if (!["getPositionJson", "getOPQ", "getTradingLimits", "getTradesHistory", "getStockQuotesJson", "getNews", "getHloc", "getUserCashFlows", "getNotifyOrderJson", "getCrossRatesForDate", "getBrokerReport", "getSidInfo"].includes(command)) {
         throw createTradeNetSafeError("unsupported_command");
     }
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
@@ -193,4 +193,34 @@ export async function requestTradeNet(
             : createTradeNetSafeError("upstream_unavailable", 502, diagnostics);
     }
     return dataRecord;
+}
+
+/**
+ * Recover the broker account's latest active SID through the API-key HMAC
+ * channel. TradeNet returns { SID: null, user_id: null } when no session exists.
+ */
+export interface TradeNetSessionInfo {
+    sid: string | null;
+    userId: number | null;
+}
+
+export async function requestTradeNetSessionInfo(
+    env: TradeNetWorkerEnv
+): Promise<TradeNetSessionInfo> {
+    const response = await requestTradeNet(env, "getSidInfo");
+    const sid = response.SID;
+    const userId = response.user_id;
+
+    if (sid === null && userId === null) {
+        return { sid: null, userId: null };
+    }
+    if (typeof sid !== "string" || sid.length < 10 ||
+        typeof userId !== "number" || !Number.isSafeInteger(userId) || userId <= 0) {
+        throw createTradeNetSafeError("invalid_response", 502, {
+            phase: "sid_recovery",
+            reason: "invalid_payload",
+            requestCommand: "getSidInfo"
+        });
+    }
+    return { sid, userId };
 }
