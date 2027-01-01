@@ -109,8 +109,8 @@ describe("TradeNet request timeout policy", () => {
         })
       }
     } as unknown as Crypto);
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ result: {} }), { status: 200 })
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify({ result: {} }), { status: 200 }))
     );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -224,8 +224,8 @@ describe("TradeNet request timeout policy", () => {
         })
       }
     } as unknown as Crypto);
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ result: {} }), { status: 200 })
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify({ result: {} }), { status: 200 }))
     );
     vi.stubGlobal("fetch", fetchMock);
 
