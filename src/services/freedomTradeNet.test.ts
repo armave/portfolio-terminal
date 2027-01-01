@@ -298,7 +298,7 @@ describe("TradeNet request timeout policy", () => {
     }
     vi.stubGlobal("fetch", fetchMock);
 
-    for (const _userId of invalidUserIds) {
+    for (let index = 0; index < invalidUserIds.length; index += 1) {
       await expect(requestTradeNetSessionInfo(env)).rejects.toMatchObject({
         code: "invalid_response",
         status: 502,
