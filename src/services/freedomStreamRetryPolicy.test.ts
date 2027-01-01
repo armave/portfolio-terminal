@@ -76,29 +76,53 @@ describe('TradeNet stream login retry policy', () => {
     })).toBeNull();
   });
 
-  it('pauses only the explicit TradeNet Cloudflare edge-denial contract', () => {
-    const edgeDenied = getFreedomStreamLoginBlock({
+  it('distinguishes password-login, API-key and legacy Cloudflare edge denials', () => {
+    const loginDenied = getFreedomStreamLoginBlock({
       status: 403,
       code: 'access_forbidden',
-      diagnostics: { phase: 'login_edge_denied_cooldown' },
+      diagnostics: { phase: 'login_edge_denied_response' },
       message: 'TradeNet access is forbidden.'
     });
-    expect(edgeDenied).toEqual({
-      retryAfterMs: null,
-      message: expect.stringContaining('not evidence of an incorrect password')
-    });
-    expect(edgeDenied?.message).toContain('Signed REST refreshes continue');
+    expect(loginDenied?.retryAfterMs).toBeNull();
+    expect(loginDenied?.message).toContain('password-login request');
+    expect(loginDenied?.message).toContain('Public API-key market-data streams');
 
-    expect(getFreedomStreamLoginBlock({
+    const apiKeyDenied = getFreedomStreamLoginBlock({
       status: 403,
       code: 'access_forbidden',
-      diagnostics: { phase: 'login_http_response' },
+      diagnostics: { phase: 'api_key_websocket_edge_denied_cooldown' },
       message: 'TradeNet access is forbidden.'
-    })).toBeNull();
-    expect(getFreedomStreamLoginBlock({
+    });
+    expect(apiKeyDenied?.retryAfterMs).toBeNull();
+    expect(apiKeyDenied?.message).toContain('API-key WebSocket authentication');
+    expect(apiKeyDenied?.message).toContain('does not indicate a password or private SID failure');
+    expect(apiKeyDenied?.message).toContain('Market Depth');
+
+    const legacyDenied = getFreedomStreamLoginBlock({
       status: 403,
       code: 'access_forbidden',
-      message: 'Guest accounts have read-only access.'
+      diagnostics: { phase: 'legacy_edge_denied_cooldown' },
+      message: 'TradeNet access is forbidden.'
+    });
+    expect(legacyDenied?.retryAfterMs).toBeNull();
+    expect(legacyDenied?.message).toContain('does not identify which authentication method');
+
+    for (const diagnostics of [
+      { phase: 'login_http_response' },
+      { phase: 'api_request' },
+      undefined
+    ]) {
+      expect(getFreedomStreamLoginBlock({
+        status: 403,
+        code: 'access_forbidden',
+        diagnostics,
+        message: 'TradeNet access is forbidden.'
+      })).toBeNull();
+    }
+    expect(getFreedomStreamLoginBlock({
+      status: 403,
+      code: 'authentication_failed',
+      diagnostics: { phase: 'api_key_websocket_edge_denied_cooldown' }
     })).toBeNull();
   });
 
