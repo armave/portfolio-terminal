@@ -24,6 +24,8 @@ A SID recovered by `getSidInfo` is cached in `BrokerStreamDO` memory for 15 minu
 
 For failed signed API-key REST responses, the Worker returns only the allowlisted command name, upstream status, response content-type/body-format classifications, upstream server classification, and validated Cloudflare challenge/Ray metadata. It never forwards the upstream response body. The `getSidInfo` command is included in this diagnostic allowlist so an administrator can distinguish a signed API rejection from an upstream edge denial without exposing credentials or session identifiers.
 
+For signed API-key REST POSTs, parameterless commands such as `getSidInfo` use a zero-byte request body and sign the Unix timestamp alone. Commands with parameters send the exact JSON body bytes and sign those bytes followed by the timestamp. This matches TradeNet's published `PublicApiClient` behavior; serializing an empty parameter object as `{}` changes the signature input and is not equivalent.
+
 TradeNet password-login and signed API-key REST requests identify the client with `User-Agent: PortfolioNavigator/1.0.0 (+https://github.com/armave/portfolio-terminal)` and request JSON responses. The REST requests continue to use API-key HMAC authentication and do not trigger password login. WebSocket authentication remains on the documented SID or HMAC protocol for each subscription.
 
 ## Worker implementation
