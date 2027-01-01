@@ -1,5 +1,7 @@
 // @ts-check
 
+import { TRADE_NET_USER_AGENT } from "./tradenetHttp.js";
+
 const FREEDOM_TRADENET_SOCKET_CONNECT_TIMEOUT_MS = 12_000;
 
 /**
@@ -64,7 +66,7 @@ export async function fetchFreedomTradeNetWebSocket(url, fetchImpl = fetch) {
   const timeout = setTimeout(() => controller.abort(), FREEDOM_TRADENET_SOCKET_CONNECT_TIMEOUT_MS);
   try {
     const response = await fetchImpl(url, {
-      headers: { Upgrade: "websocket" },
+      headers: { Upgrade: "websocket", "User-Agent": TRADE_NET_USER_AGENT },
       signal: controller.signal
     });
     return /** @type {Response & { webSocket?: WebSocket | null }} */ (response);

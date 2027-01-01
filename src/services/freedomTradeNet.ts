@@ -13,6 +13,65 @@ interface TradeNetWorkerEnv {
 
 export type TradeNetReadCommand = "getPositionJson" | "getOPQ" | "getTradingLimits" | "getTradesHistory" | "getStockQuotesJson" | "getNews" | "getHloc" | "getUserCashFlows" | "getNotifyOrderJson" | "getCrossRatesForDate" | "getBrokerReport" | "getSidInfo";
 
+type TradeNetHttpMethod = "GET" | "POST";
+
+/** Explicit API V3 transport contract; keep this exhaustive when commands change. */
+export const TRADE_NET_COMMAND_METHODS = {
+    getPositionJson: "GET",
+    getOPQ: "GET",
+    getTradingLimits: "POST",
+    getTradesHistory: "POST",
+    getStockQuotesJson: "POST",
+    getNews: "POST",
+    getHloc: "POST",
+    getUserCashFlows: "POST",
+    getNotifyOrderJson: "POST",
+    getCrossRatesForDate: "POST",
+    getBrokerReport: "POST",
+    getSidInfo: "GET"
+} as const satisfies Record<TradeNetReadCommand, TradeNetHttpMethod>;
+
+const TRADE_NET_GET_QUERY_PARAMETERS = new Set([
+    "client_trader_systems_id",
+    "ctsi",
+    "client_auth_login",
+    "client_user_id",
+    "user_id"
+]);
+
+function appendTradeNetGetParameters(
+    url: URL,
+    command: TradeNetReadCommand,
+    params: Record<string, unknown>
+): void {
+    const entries = Object.entries(params);
+    if (command === "getSidInfo" && entries.length > 0) {
+        throw new TypeError("TradeNet getSidInfo does not accept parameters.");
+    }
+
+    const accountSelectors = entries.filter(([key]) =>
+        key === "client_trader_systems_id" || key === "ctsi" ||
+        key === "client_auth_login" || key === "client_user_id" || key === "user_id"
+    );
+    if (accountSelectors.length > 1) {
+        throw new TypeError("TradeNet GET commands accept at most one client account selector.");
+    }
+
+    for (const [key, value] of entries) {
+        if (!TRADE_NET_GET_QUERY_PARAMETERS.has(key)) {
+            throw new TypeError("Unsupported TradeNet GET query parameter.");
+        }
+        if (value === null || value === undefined) continue;
+        if (typeof value === "string" || typeof value === "boolean") {
+            url.searchParams.set(key, String(value));
+        } else if (typeof value === "number" && Number.isFinite(value)) {
+            url.searchParams.set(key, String(value));
+        } else {
+            throw new TypeError("TradeNet GET query parameters must be finite scalar values.");
+        }
+    }
+}
+
 type TradeNetResponseContentType = "json" | "html" | "text" | "other" | "missing";
 type TradeNetResponseBodyFormat = "json" | "html" | "empty" | "invalid_json" | "non_json" | "truncated" | "unreadable";
 
@@ -63,14 +122,16 @@ export async function requestTradeNet(
         throw new RangeError("TradeNet request timeout must be a positive safe integer.");
     }
 
-    // The API-key endpoint already identifies the command in the URL. POST only
-    // command parameters as JSON (not the legacy { cmd, params } q-envelope). Match
-    // TradeNet's public client exactly: an empty parameter set has a zero-byte body
-    // and signs the timestamp alone; non-empty bodies sign their exact bytes + timestamp.
+    // TradeNet API V3 assigns the HTTP method per command. GET parameters are
+    // query-string scalars and are not part of the HMAC input; POST parameters are
+    // sent as the exact JSON body bytes and are signed with the timestamp.
     // For trade history, sort=0 with no max asks TradeNet for the full history so FIFO
     // opening executions are not dropped by the API-key endpoint latest-100 default.
     const params: Record<string, unknown> = paramsOverride ?? (command === "getTradesHistory" ? { sort: 0 } : {});
-    const body = Object.keys(params).length === 0 ? "" : JSON.stringify(params);
+    const method = TRADE_NET_COMMAND_METHODS[command];
+    const url = new URL(`https://tradernet.com/api/${command}`);
+    const body = method === "POST" ? JSON.stringify(params) : undefined;
+    if (method === "GET") appendTradeNetGetParameters(url, command, params);
     const timestamp = Math.floor(Date.now() / 1000).toString();
     let signature: string;
     try {
@@ -84,7 +145,7 @@ export async function requestTradeNet(
         const bytes = await crypto.subtle.sign(
             "HMAC",
             key,
-            new TextEncoder().encode(body + timestamp)
+            new TextEncoder().encode((body ?? "") + timestamp)
         );
         signature = Array.from(new Uint8Array(bytes))
             .map((byte) => byte.toString(16).padStart(2, "0"))
@@ -100,17 +161,18 @@ export async function requestTradeNet(
     // Keep the upstream host and command fixed server-side.
     let response: Response;
     try {
-        response = await fetch(`https://tradernet.com/api/${command}`, {
-            method: "POST",
-            headers: {
-                "Accept": "application/json",
-                "Content-Type": "application/json",
-                "User-Agent": TRADE_NET_USER_AGENT,
-                "X-NtApi-PublicKey": env.FREEDOM_PUBLIC_KEY,
-                "X-NtApi-Sig": signature,
-                "X-NtApi-Timestamp": timestamp
-            },
-            body,
+        const headers: Record<string, string> = {
+            "Accept": "application/json",
+            "User-Agent": TRADE_NET_USER_AGENT,
+            "X-NtApi-PublicKey": env.FREEDOM_PUBLIC_KEY,
+            "X-NtApi-Sig": signature,
+            "X-NtApi-Timestamp": timestamp
+        };
+        if (method === "POST") headers["Content-Type"] = "application/json";
+        response = await fetch(url.toString(), {
+            method,
+            headers,
+            ...(body !== undefined ? { body } : {}),
             signal: AbortSignal.timeout(timeoutMs)
         });
     } catch (error) {
@@ -254,9 +316,14 @@ export async function requestTradeNetSessionInfo(
 ): Promise<TradeNetSessionInfo> {
     const response = await requestTradeNet(env, "getSidInfo");
     const sid = response.SID;
-    const userId = response.user_id;
+    const rawUserId = response.user_id;
+    const userId = typeof rawUserId === "number"
+        ? rawUserId
+        : typeof rawUserId === "string" && /^\d+$/.test(rawUserId)
+            ? Number(rawUserId)
+            : null;
 
-    if (sid === null && userId === null) {
+    if (sid === null && rawUserId === null) {
         return { sid: null, userId: null };
     }
     if (typeof sid !== "string" || sid.length < 10 ||
