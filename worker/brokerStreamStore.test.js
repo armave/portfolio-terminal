@@ -107,6 +107,7 @@ describe("BrokerStreamDO remembered TradeNet SID cache", () => {
         .mockResolvedValueOnce("first-remembered-sid")
         .mockResolvedValueOnce("renewed-remembered-sid");
       durableObject.requestFreedomTradeNetSession = login;
+      durableObject.requestFreedomTradeNetSidInfo = vi.fn(async () => ({ sid: null, userId: null }));
 
       await expect(durableObject.getFreedomTradeNetSession()).resolves.toBe("first-remembered-sid");
       await vi.advanceTimersByTimeAsync(13 * 24 * 60 * 60 * 1000 - 1);
@@ -189,6 +190,19 @@ describe("BrokerStreamDO remembered TradeNet SID cache", () => {
       code: "access_forbidden"
     });
     expect(sidInfo).toHaveBeenCalledOnce();
+    expect(passwordLogin).not.toHaveBeenCalled();
+  });
+
+  it("fails closed without API-key credentials instead of password-login fallback", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const passwordLogin = vi.fn();
+    durableObject.requestFreedomTradeNetSession = passwordLogin;
+
+    await expect(durableObject.getFreedomTradeNetSession()).rejects.toMatchObject({
+      code: "api_secrets_missing",
+      status: 503,
+      diagnostics: { phase: "api_signing", reason: "credentials_missing", requestCommand: "getSidInfo" }
+    });
     expect(passwordLogin).not.toHaveBeenCalled();
   });
 
@@ -1385,6 +1399,7 @@ describe("BrokerStreamDO malformed and rejected request paths", () => {
         until: null
       });
       expect(storage.values.has(FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY)).toBe(false);
+      durableObject.requestFreedomTradeNetSidInfo = vi.fn(async () => ({ sid: null, userId: null }));
 
       await expect(durableObject.getFreedomTradeNetSession()).rejects.toMatchObject({
         code: "access_forbidden",
@@ -1404,6 +1419,7 @@ describe("BrokerStreamDO malformed and rejected request paths", () => {
   it("labels a pre-upgrade ambiguous edge denial as legacy, not a confirmed login denial", async () => {
     const { storage, durableObject } = createBrokerStreamDO();
     storage.values.set(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY, { kind: "edge_denied", until: null });
+    durableObject.requestFreedomTradeNetSidInfo = vi.fn(async () => ({ sid: null, userId: null }));
     const originalFetch = globalThis.fetch;
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);

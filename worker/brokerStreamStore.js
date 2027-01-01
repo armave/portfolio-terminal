@@ -446,7 +446,8 @@ export class BrokerStreamDO extends PortfolioStateDO {
   }
 
   async requestFreedomTradeNetSidInfo() {
-    if (!this.env.FREEDOM_PUBLIC_KEY || !this.env.FREEDOM_PRIVATE_KEY) return null;
+    // Missing HMAC credentials are a configuration failure, never evidence
+    // that TradeNet has no active session and never a reason to password-login.
     return requestTradeNetSessionInfo(this.env);
   }
 
