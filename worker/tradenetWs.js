@@ -90,7 +90,8 @@ export function isTradeNetProductionSessionForLogin(value, expectedLogin) {
     if (!value || typeof value !== "object" || Array.isArray(value) ||
         typeof expectedLogin !== "string" || !expectedLogin.trim()) return false;
     const userData = /** @type {Record<string, unknown>} */ (value);
-    if (userData.isDemo !== false ||
+    if ((userData.isDemo !== undefined && typeof userData.isDemo !== "boolean") ||
+        userData.isDemo === true ||
         String(userData.mode || "").trim().toLowerCase() !== "prod" ||
         userData.real === false) return false;
     const expected = expectedLogin.trim().toLowerCase();
