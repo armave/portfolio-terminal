@@ -49,7 +49,7 @@ function appendTradeNetGetParameters(
         throw new TypeError("TradeNet getSidInfo does not accept parameters.");
     }
 
-    const accountSelectors = entries.filter(([key, value]) =>
+    const accountSelectors = entries.filter(([key]) =>
         key === "client_trader_systems_id" || key === "ctsi" ||
         key === "client_auth_login" || key === "client_user_id" || key === "user_id"
     );
