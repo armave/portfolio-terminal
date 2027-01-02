@@ -52,7 +52,7 @@ export const PORTFOLIO_TRANSACTION_ACTOR_TYPES = [
   'import',
   'unknown'
 ] as const;
-export type PortfolioTransactionActorType = typeof PORTFOLIO_TRANSACTION_ACTOR_TYPES[number];
+type PortfolioTransactionActorType = typeof PORTFOLIO_TRANSACTION_ACTOR_TYPES[number];
 
 interface PortfolioTransactionActor {
   type: PortfolioTransactionActorType;
