@@ -27,13 +27,14 @@
   },
   "overrides": {
     "@trickfilm400/rollup-plugin-off-main-thread": "4.0.0",
-    "glob": "14.0.6",
-    "minimatch": "11.0.10",
+    "glob": "14.0.9",
+    "minimatch": "11.0.25",
     "@rollup/pluginutils@4.2.1": {
       "picomatch": "file:../../../../../../vendor/picomatch-v2"
     },
     "terser": "5.51.3",
     "css-what": "8.1.0",
+    "ws": "8.23.4",
     "semver@^6.0.0": "6.3.2"
   },
   "devDependencies": {
