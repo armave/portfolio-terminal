@@ -31,7 +31,7 @@ const readCashCushionComponentSources = () => [
   '../components/cashCushion/useCashCushionDeskViewModel.ts',
   '../components/cashCushion/cashCushionDeskViewModel.ts',
   '../components/cashCushion/CashCushionDeskPanels.tsx'
-].map((filePath) => readFileSync(new URL(filePath, import.meta.url), 'utf8')).join('\\n');
+].map((filePath) => readFileSync(new URL(filePath, import.meta.url), 'utf8').replace(/\r\n/g, '\n')).join('\n');
 
 beforeAll(() => loadRussianTranslations());
 

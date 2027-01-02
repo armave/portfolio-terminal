@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 export const TABLE_PAGE_SIZE_OPTIONS = [5, 8, 10, 12, 25, 50, 100] as const;
 export type TablePageSize = typeof TABLE_PAGE_SIZE_OPTIONS[number];
@@ -72,9 +72,23 @@ export function useTablePagination(
     () => readTablePageSize(tableId, defaultPageSize)
   );
   const [page, setPage] = useState(1);
+  const previousTableIdRef = useRef(tableId);
+  const suppressPageSizeWriteRef = useRef(false);
   const range = getTablePaginationRange(totalItems, page, pageSize);
 
   useEffect(() => {
+    if (previousTableIdRef.current === tableId) return;
+    previousTableIdRef.current = tableId;
+    suppressPageSizeWriteRef.current = true;
+    setPageSizeState(readTablePageSize(tableId, defaultPageSize));
+    setPage(1);
+  }, [tableId, defaultPageSize]);
+
+  useEffect(() => {
+    if (suppressPageSizeWriteRef.current) {
+      suppressPageSizeWriteRef.current = false;
+      return;
+    }
     writeTablePageSize(tableId, pageSize);
   }, [tableId, pageSize]);
 

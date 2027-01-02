@@ -65,6 +65,12 @@ The current client store audit distinguishes app-owned financial commands from b
 
 The expanded regression fixtures assert broker cashflow classification for dividend, deposit, withdrawal, transfer, fee, margin interest and corporate action, and verify that those source facts do not double-post into canonical balances.
 
+The replay-coverage classifier exhaustively switches over the `PortfolioTransactionEventType` union. Adding a declared event type therefore requires an explicit replay, evidence-only, audit-only, incomplete or unsupported disposition instead of silently inheriting the fallback classification.
+
+The runtime event validator keeps the same exported validation boundary and schema while separating acquisition-lot, sale-allocation, corporate-action-lot and closed-history-correction checks into focused helpers. This is a code-organization change only: event fields, accepted values, tolerances, persistence, replay and accounting behavior remain unchanged.
+
+The replay-coverage inspector likewise delegates each validated event to a named classification helper while preserving the exported report contract and its exhaustive `never` fallback. The public inspector remains responsible only for duplicate IDs/keys, malformed events, known-event linkage and report/status aggregation.
+
 Manual free-cash, cash-balance and margin-debt setters (`setFreeCash`, `setCashBalance`, `setMarginDebt`) share the `updateFinancialMutation` commit boundary. Each derives a stable request fingerprint from the command and requested balance, records the caller-supplied idempotency key where present, and defaults actor/source to user/manual-cash-adjustment or user/manual-margin-adjustment. Effective and recorded timestamps are retained on the event. Identical-key retries return an idempotent success without publishing a second snapshot/event; conflicting reuse is rejected. The regression matrix now explicitly verifies these retry/conflict rules and proves that failure to persist any of the three commands preserves the prior in-memory snapshot, stored snapshot, journal and subscriber stream.
 Direct snapshot edits are checked for reconciliation deltas across positions, cash-holding quantities, free cash, margin debt and the realized margin-charge total. App-owned rollover events distinguish interest capitalized into debt from charges recorded in `realizedMarginCharged`; older margin-interest events that lack that distinction remain incomplete in replay coverage.
 
