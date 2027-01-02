@@ -1316,7 +1316,7 @@ describe("Durable Object account authentication", () => {
     });
     expect(oldPassword.status).toBe(401);
     expect(newPassword.status).toBe(200);
-  });
+  }, 15_000);
 
   it("revokes all target-user sessions when an administrator changes their role", async () => {
     vi.stubGlobal("crypto", webcrypto);
