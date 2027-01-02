@@ -129,6 +129,24 @@ The current GitHub connection cannot read or modify repository environment setti
 
 The repository connection also exposes no ruleset-write operation. The observed `dev-protection` ruleset still has no required CI contexts; this was not changed by removal of manual production evidence. The active `main-protection` ruleset's always-bypass actor remains an administrator-controlled exception.
 
+## Live recheck — 2027-01-02
+
+Read-only GitHub REST API inspection confirmed the following effective repository settings:
+
+| Setting | `main-protection` (ID `25641648`) | `dev-protection` (ID `29004837`) |
+|---|---|---|
+| Enforcement and branch target | Active; `refs/heads/main` | Active; `refs/heads/dev` |
+| Required status checks | Eight contexts; strict policy enabled | Empty list; strict policy enabled |
+| Pull-request rule | Present; 0 approvals required | Absent |
+| Non-fast-forward protection | Present | Absent |
+| Bypass | RepositoryRole actor ID 5, mode `always`; current connection can bypass | None; current connection cannot bypass |
+
+The eight required `main` contexts remain Static validation and unit tests, Production build and artifact, Production browser smoke and performance, Operations Browser Journey / Account, Settings and guest browser journey, Workflow lint and security analysis, New-commit secret scan, CodeQL JavaScript and TypeScript, and Coverage baseline and thresholds.
+
+The `cloudflare-production` environment is present, but the environment API reports an empty `protection_rules` list, `deployment_branch_policy: null`, and `can_admins_bypass: true`. The deployment-branch-policies endpoint returned HTTP 404. Treat the absence of environment protection rules and a configured branch restriction as an open production-release control gap; do not infer `main`-only protection from the Worker workflow guard. The environment secret values were not requested or read.
+
+No live ruleset or environment setting was changed. An administrator must decide and configure `dev` PR/update/non-fast-forward rules with required CI checks, deliberately review the `main` always-bypass role, and restrict `cloudflare-production` to `main` with the repository's approved reviewer policy. The read-only findings above supersede the earlier 2026-12-22 snapshot.
+
 
 ## Live recheck — 2026-12-22
 

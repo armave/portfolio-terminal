@@ -127,7 +127,7 @@ This is a source-level regression guard for the enumerated sinks, not a complete
 
 The hosted client is GitHub Pages and is published by the `actions/deploy-pages` workflow. The repository does not configure response headers for the static HTML origin, and the Worker is a separate API origin that cannot set headers on the Pages document.
 
-The partial CSP meta policy restricts scripts to same-origin modules, styles to same-origin and Preact inline styles, worker content to same-origin, objects to none, and form submissions to same-origin. Its `connect-src` allowlist contains the application Worker HTTPS/WebSocket origins and `https://finnhub.io`, the direct Finnhub Insights API origin used by `src/features/quotes/finnhubInsights.ts`. Other broker and market-data requests use the Worker proxy. The source-level endpoint inventory is not a substitute for reviewing the built artifact and browser network journeys.
+The partial CSP meta policy restricts scripts to same-origin modules, styles to same-origin and Preact inline styles, worker content to same-origin, media and objects to none, the PWA manifest to same-origin, and form submissions to same-origin. Images and fonts permit same-origin resources plus data URLs. Its `connect-src` allowlist contains the application Worker HTTPS/WebSocket origins and `https://finnhub.io`, the direct Finnhub Insights API origin used by `src/features/quotes/finnhubInsights.ts`. Other broker and market-data requests use the Worker proxy. The source-level endpoint inventory is not a substitute for reviewing the built artifact and browser network journeys.
 
 This is a partial mitigation, not a complete hosting-header rollout:
 

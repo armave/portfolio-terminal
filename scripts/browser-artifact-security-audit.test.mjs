@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { auditBrowserArtifact, loadBrowserArtifactAllowlist } from './browser-artifact-security-audit.mjs';
 
-const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://trading-proxy.armenavetisyan-sa.workers.dev wss://trading-proxy.armenavetisyan-sa.workers.dev https://finnhub.io; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
+const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://trading-proxy.armenavetisyan-sa.workers.dev wss://trading-proxy.armenavetisyan-sa.workers.dev https://finnhub.io; worker-src 'self'; frame-src 'none'; media-src 'none'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
 const roots = new Set();
 
 function makeArtifact({ html, js, css, manifest } = {}) {
