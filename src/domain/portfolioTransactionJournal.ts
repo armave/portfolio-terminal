@@ -1056,12 +1056,16 @@ export function inspectPortfolioTransactionJournalReplayCoverage(
         });
         break;
 
-      default:
+      default: {
+        const unhandledEventType: never = event.type;
         findings.push({
           ...base,
+          eventType: unhandledEventType,
           disposition: 'unsupported',
           reason: 'Event type is not supported by the current quantity/cash/debt replay contract.'
         });
+        break;
+      }
     }
   }
 
