@@ -183,3 +183,21 @@ A workflow-only PR exposed a required-check naming gap. When the caller job in `
 The caller now always invokes the reusable workflow and passes two explicit booleans: whether the browser journey applies, and whether change classification/build prerequisites were completed consistently. The reusable workflow always emits the fully-qualified child check. It runs the actual account/Settings/guest browser journey when applicable; it emits a successful no-op only when classification succeeded, the browser journey was correctly classified as unnecessary, and the production-build job was skipped as expected. If classification fails or the build result conflicts with the classification, the child check fails closed instead of reporting success.
 
 This preserves the exact required context without running Chromium or installing application dependencies for documentation/workflow-only changes. It also prevents skipped change-detection/build prerequisites from being mistaken for a passed browser check. The release-integrity suite covers this caller/callee contract.
+
+## Live recheck — 2027-01-02
+
+The live repository and environment settings were re-read after external approvals were recorded.
+
+| Setting | `main-protection` (ID `25641648`) | `dev-protection` (ID `29004837`) | `cloudflare-production` |
+|---|---|---|---|
+| Enforcement | Active | Active | Environment protection active |
+| Branch target | `refs/heads/main` | `refs/heads/dev` | Custom policy names `main` |
+| Required status checks | Eight contexts; strict policy enabled | Eight contexts; strict policy enabled | N/A |
+| Pull-request rule | Present; one approval required | Present; zero approvals required | N/A |
+| Non-fast-forward protection | Present | Present | N/A |
+| Deletion protection | Present | Present | N/A |
+| Bypass actors | None | None | Admin bypass disabled |
+
+The live `dev-protection` ruleset now includes deletion, non-fast-forward, pull-request, update and the eight required CI/security contexts. The live `main-protection` ruleset retains all eight required contexts and now requires one approving review with no bypass actor. The `cloudflare-production` environment now has a custom `main` deployment-branch policy and admin bypass disabled.
+
+Environment secret values were not requested or read. This live read-back does not prove live AWS/KMS configuration, live provider credentials, tenant migration readiness or deployment health. Those remain operational verification evidence rather than repository ruleset configuration.
