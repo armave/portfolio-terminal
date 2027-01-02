@@ -230,7 +230,7 @@ jobs:
           failure-artifacts: >-
             [{"label":"V8 coverage report","url":"${{ steps.upload_coverage.outputs.artifact-url || '' }}"}]
   production-build:
-    name: Production build and artifact
+    name: Build production artifact for browser-impacting changes
     needs: detect-changes
     if: ${{ needs.detect-changes.outputs.run_browser == 'true' }}
     runs-on: ubuntu-24.04
@@ -311,7 +311,7 @@ jobs:
         if: ${{ failure() || cancelled() }}
         uses: ./.github/actions/ci-failure-summary
         with:
-          job-name: Production build and artifact
+          job-name: Build production artifact for browser-impacting changes
           job-status: ${{ job.status }}
           failure-stages: >-
             [
@@ -324,8 +324,46 @@ jobs:
             ]
           failure-artifacts: >-
             [{"label":"Production build artifact","url":"${{ steps.upload_build.outputs.artifact-url || '' }}"}]
+  production-build-check:
+    name: Production build and artifact
+    needs: [detect-changes, production-build]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Confirm build ran or was correctly classified as unnecessary
+        env:
+          CLASSIFICATION_RESULT: ${{ needs.detect-changes.result }}
+          RUN_BROWSER: ${{ needs.detect-changes.outputs.run_browser }}
+          BUILD_RESULT: ${{ needs.production-build.result }}
+        run: |
+          if [[ "$CLASSIFICATION_RESULT" != "success" ]]; then
+            echo "::error::Changed-file classification did not succeed; the required build context fails closed."
+            exit 1
+          fi
+
+          case "$RUN_BROWSER" in
+            true)
+              if [[ "$BUILD_RESULT" != "success" ]]; then
+                echo "::error::Browser-impacting changes require a successful production build; got '$BUILD_RESULT'."
+                exit 1
+              fi
+              echo "The production build completed successfully for this browser-impacting change."
+              ;;
+            false)
+              if [[ "$BUILD_RESULT" != "skipped" ]]; then
+                echo "::error::A non-browser change must have a correctly skipped build; got '$BUILD_RESULT'."
+                exit 1
+              fi
+              echo "Changed-file classification succeeded and confirmed the production build is not applicable."
+              ;;
+            *)
+              echo "::error::Changed-file classification did not produce a valid run_browser value."
+              exit 1
+              ;;
+          esac
   browser-smoke:
-    name: Production browser smoke and performance
+    name: Production browser smoke and performance execution
     needs: [detect-changes, production-build]
     if: ${{ needs.detect-changes.outputs.run_browser == 'true' }}
     runs-on: ubuntu-24.04
@@ -557,7 +595,7 @@ jobs:
         if: ${{ failure() || cancelled() }}
         uses: ./.github/actions/ci-failure-summary
         with:
-          job-name: Production browser smoke and performance
+          job-name: Production browser smoke and performance execution
           job-status: ${{ job.status }}
           failure-stages: >-
             [
@@ -581,6 +619,45 @@ jobs:
               {"label":"Before/after UX screenshots","url":"${{ steps.upload_ux_review.outputs.artifact-url || '' }}"},
               {"label":"Desktop/mobile performance baseline","url":"${{ steps.upload_browser_performance.outputs.artifact-url || '' }}"}
             ]
+  browser-smoke-check:
+    name: Production browser smoke and performance
+    needs: [detect-changes, production-build, browser-smoke]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Confirm browser smoke ran or was correctly classified as unnecessary
+        env:
+          CLASSIFICATION_RESULT: ${{ needs.detect-changes.result }}
+          RUN_BROWSER: ${{ needs.detect-changes.outputs.run_browser }}
+          BUILD_RESULT: ${{ needs.production-build.result }}
+          BROWSER_RESULT: ${{ needs.browser-smoke.result }}
+        run: |
+          if [[ "$CLASSIFICATION_RESULT" != "success" ]]; then
+            echo "::error::Changed-file classification did not succeed; the required browser context fails closed."
+            exit 1
+          fi
+
+          case "$RUN_BROWSER" in
+            true)
+              if [[ "$BUILD_RESULT" != "success" || "$BROWSER_RESULT" != "success" ]]; then
+                echo "::error::Browser-impacting changes require successful build and browser smoke jobs; got build='$BUILD_RESULT', browser='$BROWSER_RESULT'."
+                exit 1
+              fi
+              echo "The production browser smoke and performance checks completed successfully."
+              ;;
+            false)
+              if [[ "$BUILD_RESULT" != "skipped" || "$BROWSER_RESULT" != "skipped" ]]; then
+                echo "::error::A non-browser change requires correctly skipped build and browser jobs; got build='$BUILD_RESULT', browser='$BROWSER_RESULT'."
+                exit 1
+              fi
+              echo "Changed-file classification succeeded and confirmed production browser smoke is not applicable."
+              ;;
+            *)
+              echo "::error::Changed-file classification did not produce a valid run_browser value."
+              exit 1
+              ;;
+          esac
   operations-browser:
     name: Operations Browser Journey
     needs: [detect-changes, production-build]
