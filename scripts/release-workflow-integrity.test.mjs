@@ -81,6 +81,32 @@ describe('automated promotion checks without manual evidence', () => {
     expect(checks).toContain('Coverage baseline and thresholds');
     expect(checks).not.toContain('Production release acceptance');
   });
+
+  it('keeps both branch ruleset references PR-gated with required checks and no bypass actors', () => {
+    for (const [file, branch] of [
+      ['docs/ci/github-rulesets/dev-protection.json', 'refs/heads/dev'],
+      ['docs/ci/github-rulesets/main-protection.json', '~DEFAULT_BRANCH']
+    ]) {
+      const ruleset = JSON.parse(readRepoFile(file));
+      const ruleTypes = ruleset.rules.map(rule => rule.type);
+      const pullRequest = ruleset.rules.find(rule => rule.type === 'pull_request');
+      const requiredChecks = ruleset.rules.find(rule => rule.type === 'required_status_checks');
+
+      expect(ruleset.conditions.ref_name.include).toEqual([branch]);
+      expect(ruleset.bypass_actors).toEqual([]);
+      expect(ruleTypes).toEqual(expect.arrayContaining([
+        'deletion',
+        'non_fast_forward',
+        'pull_request',
+        'required_status_checks',
+        'update'
+      ]));
+      expect(pullRequest.parameters.required_approving_review_count).toBe(0);
+      expect(pullRequest.parameters.require_extra_approval_for_unattributed_changes).toBe(false);
+      expect(requiredChecks.parameters.strict_required_status_checks_policy).toBe(true);
+      expect(requiredChecks.parameters.required_status_checks).toHaveLength(8);
+    }
+  });
 });
 
 describe('required Operations Browser branch-protection context', () => {

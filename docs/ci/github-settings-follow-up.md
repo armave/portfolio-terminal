@@ -201,3 +201,26 @@ The live repository and environment settings were re-read after external approva
 The live `dev-protection` ruleset now includes deletion, non-fast-forward, pull-request, update and the eight required CI/security contexts. The live `main-protection` ruleset retains all eight required contexts and now requires one approving review with no bypass actor. The `cloudflare-production` environment now has a custom `main` deployment-branch policy and admin bypass disabled.
 
 Environment secret values were not requested or read. This live read-back does not prove live AWS/KMS configuration, live provider credentials, tenant migration readiness or deployment health. Those remain operational verification evidence rather than repository ruleset configuration.
+
+This snapshot was superseded by the post-PR #1420 live recheck below: the current main ruleset has zero required approvals, matching the current dev policy.
+
+## Live recheck after PR #1420 — 2027-01-02
+
+The PR merged into `dev` at `313b08b8e56696787508b97c53ea04a0e72a7548`. Exact-merge-SHA push workflows [Pull Request CI #53311215802](https://github.com/armave/portfolio-terminal/actions/runs/53311215802) and [Security & Workflow Validation #53311215974](https://github.com/armave/portfolio-terminal/actions/runs/53311215974) completed successfully. The change classifier identified the merge diff as documentation-only; application validation, build, coverage and browser-smoke jobs were skipped. The Operations Browser Journey and new-commit secret scan passed.
+
+The live rulesets were re-read after the PR merge:
+
+| Setting | `main-protection` (ID `25641648`) | `dev-protection` (ID `29004837`) |
+|---|---|---|
+| Enforcement / target | Active; `~DEFAULT_BRANCH` (`main`) | Active; `refs/heads/dev` |
+| Required status checks | Eight contexts; strict | Eight contexts; strict |
+| Pull-request rule | Required; 0 approvals | Required; 0 approvals; extra approval for unattributed changes disabled |
+| Deletion / non-fast-forward / update rules | All present | All present |
+| Bypass actors | None | None |
+| Current connection bypass capability | Never | Never |
+
+The zero-approval rule is the current solo-maintainer policy. It permits a PR author to merge without an independent review after required checks pass; this is a documented residual review risk, not an administrator bypass. Both branches remain PR-gated and require the listed automated contexts.
+
+The `cloudflare-production` environment has a custom deployment-branch policy for `main`, an active branch-policy protection rule, and administrator bypass disabled. No required environment reviewer is configured. Environment secret values were not read. This confirms the branch restriction only; it does not prove AWS/KMS readiness or authorize tenant financial-data activation.
+
+The repository reference payloads now contain no bypass actors. `dev-protection` has deletion, non-fast-forward, pull-request, required-check and update rules. The read-only live recheck and payload validation are recorded here; no production deployment or tenant-data operation occurred.
