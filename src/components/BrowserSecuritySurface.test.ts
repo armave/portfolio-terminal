@@ -27,6 +27,8 @@ describe('browser security source boundaries', () => {
     expect(index).toContain("script-src 'self'");
     expect(index).toContain("style-src 'self' 'unsafe-inline'");
     expect(index).toContain("frame-src 'none'");
+    expect(index).toContain("media-src 'none'");
+    expect(index).toContain("manifest-src 'self'");
     expect(index).toContain("object-src 'none'");
     expect(index).toContain("base-uri 'self'");
     expect(index).not.toContain('frame-ancestors');
