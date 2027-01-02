@@ -215,7 +215,7 @@ The live rulesets were re-read after the PR merge:
 | Enforcement / target | Active; `~DEFAULT_BRANCH` (`main`) | Active; `refs/heads/dev` |
 | Required status checks | Eight contexts; strict | Eight contexts; strict |
 | Pull-request rule | Required; 0 approvals | Required; 0 approvals; extra approval for unattributed changes disabled |
-| Deletion / non-fast-forward / update rules | All present | All present |
+| Deletion / non-fast-forward rules | All present | All present |
 | Bypass actors | None | None |
 | Current connection bypass capability | Never | Never |
 
@@ -223,10 +223,14 @@ The zero-approval rule is the current solo-maintainer policy. It permits a PR au
 
 The `cloudflare-production` environment has a custom deployment-branch policy for `main`, an active branch-policy protection rule, and administrator bypass disabled. No required environment reviewer is configured. Environment secret values were not read. This confirms the branch restriction only; it does not prove AWS/KMS readiness or authorize tenant financial-data activation.
 
-The repository reference payloads now contain no bypass actors. `dev-protection` has deletion, non-fast-forward, pull-request, required-check and update rules. The read-only live recheck and payload validation are recorded here; no production deployment or tenant-data operation occurred.
+The repository reference payloads now contain no bypass actors. Both rulesets retain deletion, non-fast-forward, pull-request and required-check rules. The read-only live recheck and payload validation are recorded here; no production deployment or tenant-data operation occurred.
 
 ## Required-context continuity for classified changes
 
 PR [#1421](https://github.com/armave/portfolio-terminal/pull/1421) exposed that the required production-build and browser-smoke jobs were reported as skipped for a successfully classified docs/test-only change. The live `dev-protection` ruleset requires both exact contexts, so the PR remained blocked despite every applicable check passing.
 
 The workflow now separates the resource-intensive build/browser execution jobs from the required status contexts. The required contexts always run a small outcome gate: they pass when classification succeeds and either the applicable job succeeds or a non-applicable job is correctly skipped; classifier failures, invalid classifications, unexpected skips, and failed applicable jobs fail closed. This preserves strict PR protection without bypassing rules or pretending skipped app validation ran.
+
+## Protected merge-path correction — 2027-01-02
+
+The same PR demonstrated that the active `update` rule is GitHub's **Restrict updates** rule. With no bypass actors, it blocked normal PR merges even when every required context passed. The `pull_request` rule already requires changes to be associated with a PR, so the `update` rule was removed from both live rulesets and both versioned references. Deletion/non-fast-forward protection, required PRs, all eight strict checks, and empty bypass lists remain active. This restores the normal PR merge path without granting an administrator or actor bypass.
