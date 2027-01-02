@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
   getTablePaginationRange,
   normalizeTablePageSize,
@@ -10,6 +12,16 @@ import {
 describe('table pagination preferences', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('reloads the preference and resets the page when a mounted hook changes table identity', () => {
+    const sourceUrl = new URL('./useTablePagination.ts', import.meta.url);
+    const source = readFileSync(fileURLToPath(sourceUrl), 'utf8');
+
+    expect(source).toContain('previousTableIdRef.current === tableId');
+    expect(source).toContain('setPageSizeState(readTablePageSize(tableId, defaultPageSize))');
+    expect(source).toContain('setPage(1)');
+    expect(source).toContain('suppressPageSizeWriteRef.current');
   });
 
   it('normalizes page sizes to the supported compact options', () => {

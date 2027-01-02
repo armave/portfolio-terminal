@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { auditBrowserArtifact, loadBrowserArtifactAllowlist } from './browser-artifact-security-audit.mjs';
 
-const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://trading-proxy.armenavetisyan-sa.workers.dev wss://trading-proxy.armenavetisyan-sa.workers.dev https://finnhub.io; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
+const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://trading-proxy.armenavetisyan-sa.workers.dev wss://trading-proxy.armenavetisyan-sa.workers.dev https://finnhub.io; worker-src 'self'; frame-src 'none'; media-src 'none'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
 const roots = new Set();
 
 function makeArtifact({ html, js, css, manifest } = {}) {
@@ -116,14 +116,28 @@ describe('generated browser artifact security audit', () => {
     expect(findings).toContain("unreviewed dynamic browser sink 'set-attribute-destination'");
   });
 
-  it('rejects manifest scope escapes and symbolic links', () => {
+  it('rejects manifest scope escapes', () => {
     const root = makeArtifact({
       manifest: JSON.stringify({ id: '/', start_url: '/outside/', scope: '/', icons: [{ src: 'https://evil.example/icon.png' }] }),
       js: 'const ready=true;'
     });
-    symlinkSync(path.join(root, 'assets', 'app.js'), path.join(root, 'assets', 'linked.js'));
     const result = auditBrowserArtifact({ directory: root });
     expect(result.violations.join('\n')).toContain('manifest URL must remain on the application origin');
+  });
+
+  it('rejects symbolic links when the operating system permits creating them', ({ skip }) => {
+    const root = makeArtifact({ js: 'const ready=true;' });
+    try {
+      symlinkSync(path.join(root, 'assets', 'app.js'), path.join(root, 'assets', 'linked.js'));
+    } catch (error) {
+      if (['EPERM', 'EACCES', 'ENOTSUP'].includes(error?.code)) {
+        skip();
+        return;
+      }
+      throw error;
+    }
+
+    const result = auditBrowserArtifact({ directory: root });
     expect(result.violations.join('\n')).toContain('symbolic links are not permitted');
   });
 

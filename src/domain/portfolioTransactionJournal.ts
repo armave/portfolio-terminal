@@ -1,11 +1,12 @@
 import {
+  CASHFLOW_CATEGORIES,
+  PORTFOLIO_TRANSACTION_ACTOR_TYPES,
+  PORTFOLIO_TRANSACTION_EVENT_TYPES,
   PORTFOLIO_TRANSACTION_EVENT_SCHEMA_VERSION,
-  type PortfolioTransactionActorType,
   type PortfolioTransactionContext,
   type PortfolioTransactionDraft,
   type PortfolioTransactionEvent,
   type PortfolioTransactionEventType,
-  type CashflowCategory,
   type PortfolioTransactionLotAllocation,
   type PortfolioTransactionHistoryFeeSnapshot,
   type PortfolioCorporateActionLotAdjustment
@@ -13,37 +14,9 @@ import {
 import { classifyCashflow, normalizeClassifiedCashflowAmount } from './cashflowClassification';
 import { isValidFreeCashInput, isValidSignedAccountBalance } from './portfolioValuation';
 
-const EVENT_TYPES = new Set<PortfolioTransactionEventType>([
-  'trade.buy',
-  'trade.sell',
-  'cash-holding.buy',
-  'cash-holding.sell',
-  'cash-holding.adjustment',
-  'cash.deposit',
-  'cash.withdrawal',
-  'broker.execution',
-  'portfolio.reconciliation',
-  'position.adjustment',
-  'history.correction',
-  'portfolio.reset',
-  'cash.adjustment',
-  'cash.transfer',
-  'dividend',
-  'interest.income',
-  'fee',
-  'margin.adjustment',
-  'margin.interest',
-  'corporate-action',
-  'correction'
-]);
-const ACTOR_TYPES = new Set<PortfolioTransactionActorType>([
-  'user',
-  'system',
-  'broker',
-  'ai',
-  'import',
-  'unknown'
-]);
+const EVENT_TYPES = new Set<string>(PORTFOLIO_TRANSACTION_EVENT_TYPES);
+const ACTOR_TYPES = new Set<string>(PORTFOLIO_TRANSACTION_ACTOR_TYPES);
+const CASHFLOW_CATEGORY_SET = new Set<string>(CASHFLOW_CATEGORIES);
 let fallbackIdSequence = 0;
 
 export interface AppendPortfolioTransactionResult {
@@ -130,16 +103,199 @@ function freezeHistoryFeeSnapshot(value: PortfolioTransactionHistoryFeeSnapshot)
   });
 }
 
+function hasValidAcquisitionLot(value: Record<string, unknown>): boolean {
+  if (value.lotId === undefined) return true;
+
+  const isCashHoldingBuy = value.type === 'cash-holding.buy';
+  if ((!isCashHoldingBuy && value.type !== 'trade.buy') || !value.ticker ||
+    typeof value.quantity !== 'number' || !Number.isFinite(value.quantity) || value.quantity <= 0 ||
+    typeof value.unitPrice !== 'number' || !Number.isFinite(value.unitPrice) || value.unitPrice <= 0 ||
+    typeof value.grossAmount !== 'number' || !Number.isFinite(value.grossAmount) || value.grossAmount < 0 ||
+    (isCashHoldingBuy
+      ? typeof value.cashHoldingQuantityDelta !== 'number' || !Number.isFinite(value.cashHoldingQuantityDelta)
+      : typeof value.positionQuantityDelta !== 'number' || !Number.isFinite(value.positionQuantityDelta)) ||
+    typeof value.fees !== 'number' || !Number.isFinite(value.fees) || value.fees < 0) return false;
+
+  const closeEnough = (left: number, right: number) => Math.abs(left - right) <= 0.011;
+  const quantityDelta = isCashHoldingBuy
+    ? value.cashHoldingQuantityDelta as number
+    : value.positionQuantityDelta as number;
+  return closeEnough(value.quantity * value.unitPrice, value.grossAmount) &&
+    closeEnough(quantityDelta, value.quantity);
+}
+
+function isValidSaleLotAllocation(
+  value: unknown,
+  eventType: string,
+  unitPrice: number,
+  stableLotIds: Set<string>
+): value is Record<string, unknown> & {
+  quantity: number;
+  sellPrice: number;
+  buyCommissionAllocated: number;
+  sellCommissionAllocated: number;
+  financingCostAllocated: number;
+  realizedPnl: number;
+} {
+  if (!isPlainRecord(value)) return false;
+  if (value.identity !== 'stable' && value.identity !== 'legacy-unmapped') return false;
+  if (eventType === 'cash-holding.sell' && value.identity !== 'stable') return false;
+  if (value.identity === 'stable') {
+    if (typeof value.lotId !== 'string' || !value.lotId.trim() || value.lotId.length > 200 ||
+      stableLotIds.has(value.lotId)) return false;
+    stableLotIds.add(value.lotId);
+  }
+  if (value.identity === 'legacy-unmapped' && value.lotId !== undefined) return false;
+  if (typeof value.quantity !== 'number' || !Number.isFinite(value.quantity) || value.quantity <= 0) return false;
+  if (typeof value.acquisitionPrice !== 'number' || !Number.isFinite(value.acquisitionPrice) || value.acquisitionPrice <= 0) return false;
+  if (value.acquisitionDate !== undefined &&
+    (typeof value.acquisitionDate !== 'string' || !value.acquisitionDate.trim())) return false;
+  if (value.acquiredAt !== undefined &&
+    (typeof value.acquiredAt !== 'number' || !Number.isFinite(value.acquiredAt) || value.acquiredAt <= 0)) return false;
+  if (typeof value.buyCommissionAllocated !== 'number' ||
+    !Number.isFinite(value.buyCommissionAllocated) || value.buyCommissionAllocated < 0) return false;
+  if (typeof value.sellPrice !== 'number' || !Number.isFinite(value.sellPrice) || value.sellPrice <= 0) return false;
+  if (Math.abs(value.sellPrice - unitPrice) > 0.011) return false;
+  if (typeof value.sellCommissionAllocated !== 'number' ||
+    !Number.isFinite(value.sellCommissionAllocated) || value.sellCommissionAllocated < 0) return false;
+  if (typeof value.financingCostAllocated !== 'number' ||
+    !Number.isFinite(value.financingCostAllocated) || value.financingCostAllocated < 0) return false;
+  return typeof value.realizedPnl === 'number' && Number.isFinite(value.realizedPnl);
+}
+
+function hasValidSaleLotAllocations(value: Record<string, unknown>): boolean {
+  if (value.lotAllocations === undefined) return true;
+  if ((value.type !== 'trade.sell' && value.type !== 'cash-holding.sell') || !Array.isArray(value.lotAllocations) ||
+    value.lotAllocations.length === 0 || value.lotAllocations.length > 500 ||
+    !value.ticker ||
+    typeof value.quantity !== 'number' || !Number.isFinite(value.quantity) || value.quantity <= 0 ||
+    typeof value.unitPrice !== 'number' || !Number.isFinite(value.unitPrice) || value.unitPrice <= 0 ||
+    typeof value.grossAmount !== 'number' || !Number.isFinite(value.grossAmount) || value.grossAmount < 0 ||
+    (value.type === 'cash-holding.sell'
+      ? typeof value.cashHoldingQuantityDelta !== 'number' || !Number.isFinite(value.cashHoldingQuantityDelta)
+      : typeof value.positionQuantityDelta !== 'number' || !Number.isFinite(value.positionQuantityDelta)) ||
+    typeof value.fees !== 'number' || !Number.isFinite(value.fees) || value.fees < 0 ||
+    typeof value.financingCost !== 'number' || !Number.isFinite(value.financingCost) || value.financingCost < 0 ||
+    typeof value.realizedPnl !== 'number' || !Number.isFinite(value.realizedPnl)) return false;
+
+  const closeEnough = (left: number, right: number) => Math.abs(left - right) <= 0.011;
+  let allocatedQuantity = 0;
+  let allocatedFees = 0;
+  let allocatedFinancing = 0;
+  let allocatedPnl = 0;
+  let allocatedGross = 0;
+  const stableLotIds = new Set<string>();
+  for (const rawAllocation of value.lotAllocations) {
+    if (!isValidSaleLotAllocation(rawAllocation, value.type, value.unitPrice, stableLotIds)) return false;
+    const allocation = rawAllocation;
+    allocatedQuantity += allocation.quantity;
+    allocatedGross += allocation.quantity * allocation.sellPrice;
+    allocatedFees += allocation.buyCommissionAllocated + allocation.sellCommissionAllocated;
+    allocatedFinancing += allocation.financingCostAllocated;
+    allocatedPnl += allocation.realizedPnl;
+  }
+
+  if (value.quantity === undefined || !closeEnough(allocatedQuantity, value.quantity)) return false;
+  const saleQuantityDelta = value.type === 'cash-holding.sell'
+    ? value.cashHoldingQuantityDelta as number
+    : value.positionQuantityDelta as number;
+  return closeEnough(saleQuantityDelta, -value.quantity) &&
+    closeEnough(allocatedGross, value.grossAmount) &&
+    value.fees !== undefined && closeEnough(allocatedFees, value.fees) &&
+    value.financingCost !== undefined && closeEnough(allocatedFinancing, value.financingCost) &&
+    value.realizedPnl !== undefined && closeEnough(allocatedPnl, value.realizedPnl);
+}
+
+function hasValidCorporateActionLots(value: Record<string, unknown>): boolean {
+  if (value.corporateActionMultiplier === undefined &&
+    value.corporateActionLotAdjustments === undefined) return true;
+  if (value.type !== 'corporate-action' ||
+    typeof value.corporateActionMultiplier !== 'number' ||
+    !Number.isFinite(value.corporateActionMultiplier) ||
+    value.corporateActionMultiplier <= 0 ||
+    value.corporateActionMultiplier === 1 ||
+    !Array.isArray(value.corporateActionLotAdjustments) ||
+    value.corporateActionLotAdjustments.length === 0 ||
+    value.corporateActionLotAdjustments.length > 500 ||
+    !value.ticker || !value.externalReferenceId) return false;
+
+  const seenLotIds = new Set<string>();
+  const ledgerDeltas = { position: 0, 'cash-holding': 0 };
+  const multiplier = value.corporateActionMultiplier;
+  let quantityBeforeTotal = 0;
+  if ([value.cashDelta, value.marginDebtDelta, value.realizedMarginChargeDelta,
+    value.netAmount, value.externalCashFlowAmount, value.realizedPnl]
+    .some(amount => amount !== undefined && amount !== 0)) return false;
+  for (const rawAdjustment of value.corporateActionLotAdjustments) {
+    if (!isPlainRecord(rawAdjustment) ||
+      (rawAdjustment.ledger !== 'position' && rawAdjustment.ledger !== 'cash-holding') ||
+      typeof rawAdjustment.lotId !== 'string' || !rawAdjustment.lotId.trim() ||
+      rawAdjustment.lotId.length > 200 || seenLotIds.has(rawAdjustment.lotId) ||
+      typeof rawAdjustment.quantityBefore !== 'number' || !Number.isFinite(rawAdjustment.quantityBefore) || rawAdjustment.quantityBefore <= 0 ||
+      typeof rawAdjustment.quantityAfter !== 'number' || !Number.isFinite(rawAdjustment.quantityAfter) || rawAdjustment.quantityAfter <= 0 ||
+      typeof rawAdjustment.priceBefore !== 'number' || !Number.isFinite(rawAdjustment.priceBefore) || rawAdjustment.priceBefore <= 0 ||
+      typeof rawAdjustment.priceAfter !== 'number' || !Number.isFinite(rawAdjustment.priceAfter) || rawAdjustment.priceAfter <= 0 ||
+      typeof rawAdjustment.acquisitionDate !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(rawAdjustment.acquisitionDate) ||
+      !Number.isFinite(Date.parse(rawAdjustment.acquisitionDate + 'T00:00:00.000Z')) ||
+      new Date(Date.parse(rawAdjustment.acquisitionDate + 'T00:00:00.000Z')).toISOString().slice(0, 10) !== rawAdjustment.acquisitionDate ||
+      typeof rawAdjustment.acquiredAt !== 'number' || !Number.isSafeInteger(rawAdjustment.acquiredAt) || rawAdjustment.acquiredAt <= 0 ||
+      !Number.isFinite(new Date(rawAdjustment.acquiredAt).getTime()) ||
+      !(rawAdjustment.openBuyCommission === null ||
+        (typeof rawAdjustment.openBuyCommission === 'number' && Number.isFinite(rawAdjustment.openBuyCommission) && rawAdjustment.openBuyCommission >= 0))) return false;
+    const acquiredDate = new Date(rawAdjustment.acquiredAt).toISOString().slice(0, 10);
+    if (acquiredDate !== rawAdjustment.acquisitionDate) return false;
+    if (Math.abs(rawAdjustment.quantityAfter - rawAdjustment.quantityBefore * multiplier) >
+      Math.max(1e-8, rawAdjustment.quantityAfter * 1e-8) ||
+      Math.abs(rawAdjustment.priceAfter - rawAdjustment.priceBefore / multiplier) >
+      Math.max(1e-8, rawAdjustment.priceAfter * 1e-8) ||
+      Math.abs(rawAdjustment.quantityBefore * rawAdjustment.priceBefore -
+        rawAdjustment.quantityAfter * rawAdjustment.priceAfter) >
+      Math.max(1e-6, rawAdjustment.quantityBefore * rawAdjustment.priceBefore * 1e-8)) return false;
+    seenLotIds.add(rawAdjustment.lotId);
+    quantityBeforeTotal += rawAdjustment.quantityBefore;
+    ledgerDeltas[rawAdjustment.ledger] += rawAdjustment.quantityAfter - rawAdjustment.quantityBefore;
+  }
+
+  const closeEnough = (left: number, right: number) =>
+    Math.abs(left - right) <= Math.max(1e-8, Math.max(Math.abs(left), Math.abs(right)) * 1e-8);
+  if (typeof value.quantity !== 'number' || !closeEnough(value.quantity, quantityBeforeTotal)) return false;
+  return (Math.abs(ledgerDeltas.position) > 1e-8
+    ? typeof value.positionQuantityDelta === 'number' && closeEnough(value.positionQuantityDelta, ledgerDeltas.position)
+    : value.positionQuantityDelta === undefined ||
+      (typeof value.positionQuantityDelta === 'number' && Math.abs(value.positionQuantityDelta) <= 1e-8)) &&
+    (Math.abs(ledgerDeltas['cash-holding']) > 1e-8
+      ? typeof value.cashHoldingQuantityDelta === 'number' && closeEnough(value.cashHoldingQuantityDelta, ledgerDeltas['cash-holding'])
+      : value.cashHoldingQuantityDelta === undefined ||
+        (typeof value.cashHoldingQuantityDelta === 'number' && Math.abs(value.cashHoldingQuantityDelta) <= 1e-8));
+}
+
+function hasValidHistoryFeeCorrection(value: Record<string, unknown>): boolean {
+  if (value.historyFeeCorrection === undefined) return true;
+  const correction = value.historyFeeCorrection;
+  return value.type === 'history.correction' &&
+    !hasTransactionJournalDeltaCandidate(value) &&
+    isPlainRecord(correction) &&
+    correction.kind === 'closed-trade-margin-fee' &&
+    typeof correction.closedTradeId === 'string' && Boolean(correction.closedTradeId.trim()) && correction.closedTradeId.length <= 180 &&
+    typeof correction.saleEventId === 'string' && Boolean(correction.saleEventId.trim()) && correction.saleEventId.length <= 180 &&
+    (correction.revisionOfEventId === undefined ||
+      (typeof correction.revisionOfEventId === 'string' && Boolean(correction.revisionOfEventId.trim()) && correction.revisionOfEventId.length <= 200)) &&
+    correction.saleEventId === value.relatedEventId &&
+    isHistoryFeeSnapshot(correction.before, true) &&
+    isHistoryFeeSnapshot(correction.after, false);
+}
+
 export function isPortfolioTransactionEvent(value: unknown): value is PortfolioTransactionEvent {
   if (!isPlainRecord(value)) return false;
   if (typeof value.id !== 'string' || !value.id.trim()) return false;
   if (value.schemaVersion !== PORTFOLIO_TRANSACTION_EVENT_SCHEMA_VERSION) return false;
-  if (typeof value.type !== 'string' || !EVENT_TYPES.has(value.type as PortfolioTransactionEventType)) return false;
-  const cashflowCategories = new Set<CashflowCategory>(['deposit','withdrawal','dividend','interest_income','commission','fee','tax','margin_interest','trade','order_reservation','transfer','adjustment','correction','corporate_action','unclassified']);
-  if (value.cashflowCategory !== undefined && (typeof value.cashflowCategory !== 'string' || !cashflowCategories.has(value.cashflowCategory as CashflowCategory))) return false;
+  if (typeof value.type !== 'string' || !EVENT_TYPES.has(value.type)) return false;
+  if (value.cashflowCategory !== undefined &&
+    (typeof value.cashflowCategory !== 'string' || !CASHFLOW_CATEGORY_SET.has(value.cashflowCategory))) return false;
   if (!isPlainRecord(value.actor) ||
     typeof value.actor.type !== 'string' ||
-    !ACTOR_TYPES.has(value.actor.type as PortfolioTransactionActorType)) return false;
+    !ACTOR_TYPES.has(value.actor.type)) return false;
   if (value.actor.id !== undefined &&
     (typeof value.actor.id !== 'string' || !value.actor.id.trim() || value.actor.id.length > 128)) return false;
   if (typeof value.source !== 'string' || !value.source.trim() || value.source.length > 80) return false;
@@ -178,160 +334,12 @@ export function isPortfolioTransactionEvent(value: unknown): value is PortfolioT
   if (value.acquisitionDate !== undefined &&
     ((value.type !== 'trade.buy' && value.type !== 'cash-holding.buy') ||
       typeof value.acquisitionDate !== 'string' || !value.acquisitionDate.trim())) return false;
-  if (value.lotId !== undefined) {
-    const isCashHoldingBuy = value.type === 'cash-holding.buy';
-    if ((!isCashHoldingBuy && value.type !== 'trade.buy') || !value.ticker ||
-      typeof value.quantity !== 'number' || !Number.isFinite(value.quantity) || value.quantity <= 0 ||
-      typeof value.unitPrice !== 'number' || !Number.isFinite(value.unitPrice) || value.unitPrice <= 0 ||
-      typeof value.grossAmount !== 'number' || !Number.isFinite(value.grossAmount) || value.grossAmount < 0 ||
-      (isCashHoldingBuy
-        ? typeof value.cashHoldingQuantityDelta !== 'number' || !Number.isFinite(value.cashHoldingQuantityDelta)
-        : typeof value.positionQuantityDelta !== 'number' || !Number.isFinite(value.positionQuantityDelta)) ||
-      typeof value.fees !== 'number' || !Number.isFinite(value.fees) || value.fees < 0) return false;
-    const closeEnough = (left: number, right: number) => Math.abs(left - right) <= 0.011;
-    const quantityDelta = isCashHoldingBuy
-      ? value.cashHoldingQuantityDelta as number
-      : value.positionQuantityDelta as number;
-    if (!closeEnough(value.quantity * value.unitPrice, value.grossAmount) ||
-      !closeEnough(quantityDelta, value.quantity)) return false;
-  }
-  if (value.lotAllocations !== undefined) {
-    if ((value.type !== 'trade.sell' && value.type !== 'cash-holding.sell') || !Array.isArray(value.lotAllocations) ||
-      value.lotAllocations.length === 0 || value.lotAllocations.length > 500 ||
-      !value.ticker ||
-      typeof value.quantity !== 'number' || !Number.isFinite(value.quantity) || value.quantity <= 0 ||
-      typeof value.unitPrice !== 'number' || !Number.isFinite(value.unitPrice) || value.unitPrice <= 0 ||
-      typeof value.grossAmount !== 'number' || !Number.isFinite(value.grossAmount) || value.grossAmount < 0 ||
-      (value.type === 'cash-holding.sell'
-        ? typeof value.cashHoldingQuantityDelta !== 'number' || !Number.isFinite(value.cashHoldingQuantityDelta)
-        : typeof value.positionQuantityDelta !== 'number' || !Number.isFinite(value.positionQuantityDelta)) ||
-      typeof value.fees !== 'number' || !Number.isFinite(value.fees) || value.fees < 0 ||
-      typeof value.financingCost !== 'number' || !Number.isFinite(value.financingCost) || value.financingCost < 0 ||
-      typeof value.realizedPnl !== 'number' || !Number.isFinite(value.realizedPnl)) return false;
-    const closeEnough = (left: number, right: number) => Math.abs(left - right) <= 0.011;
-    let allocatedQuantity = 0;
-    let allocatedFees = 0;
-    let allocatedFinancing = 0;
-    let allocatedPnl = 0;
-    let allocatedGross = 0;
-    const stableLotIds = new Set<string>();
-    for (const rawAllocation of value.lotAllocations) {
-      if (!isPlainRecord(rawAllocation)) return false;
-      const allocation = rawAllocation;
-      if (allocation.identity !== 'stable' && allocation.identity !== 'legacy-unmapped') return false;
-      if (value.type === 'cash-holding.sell' && allocation.identity !== 'stable') return false;
-      if (allocation.identity === 'stable') {
-        if (typeof allocation.lotId !== 'string' || !allocation.lotId.trim() || allocation.lotId.length > 200 ||
-          stableLotIds.has(allocation.lotId)) return false;
-        stableLotIds.add(allocation.lotId);
-      }
-      if (allocation.identity === 'legacy-unmapped' && allocation.lotId !== undefined) return false;
-      if (typeof allocation.quantity !== 'number' || !Number.isFinite(allocation.quantity) || allocation.quantity <= 0) return false;
-      if (typeof allocation.acquisitionPrice !== 'number' || !Number.isFinite(allocation.acquisitionPrice) || allocation.acquisitionPrice <= 0) return false;
-      if (allocation.acquisitionDate !== undefined &&
-        (typeof allocation.acquisitionDate !== 'string' || !allocation.acquisitionDate.trim())) return false;
-      if (allocation.acquiredAt !== undefined &&
-        (typeof allocation.acquiredAt !== 'number' || !Number.isFinite(allocation.acquiredAt) || allocation.acquiredAt <= 0)) return false;
-      if (typeof allocation.buyCommissionAllocated !== 'number' ||
-        !Number.isFinite(allocation.buyCommissionAllocated) || allocation.buyCommissionAllocated < 0) return false;
-      if (typeof allocation.sellPrice !== 'number' || !Number.isFinite(allocation.sellPrice) || allocation.sellPrice <= 0 ||
-        !closeEnough(allocation.sellPrice, value.unitPrice)) return false;
-      if (typeof allocation.sellCommissionAllocated !== 'number' ||
-        !Number.isFinite(allocation.sellCommissionAllocated) || allocation.sellCommissionAllocated < 0) return false;
-      if (typeof allocation.financingCostAllocated !== 'number' ||
-        !Number.isFinite(allocation.financingCostAllocated) || allocation.financingCostAllocated < 0) return false;
-      if (typeof allocation.realizedPnl !== 'number' || !Number.isFinite(allocation.realizedPnl)) return false;
-      allocatedQuantity += allocation.quantity;
-      allocatedGross += allocation.quantity * allocation.sellPrice;
-      allocatedFees += allocation.buyCommissionAllocated + allocation.sellCommissionAllocated;
-      allocatedFinancing += allocation.financingCostAllocated;
-      allocatedPnl += allocation.realizedPnl;
-    }
-    if (value.quantity === undefined || !closeEnough(allocatedQuantity, value.quantity)) return false;
-    const saleQuantityDelta = value.type === 'cash-holding.sell'
-      ? value.cashHoldingQuantityDelta as number
-      : value.positionQuantityDelta as number;
-    if (!closeEnough(saleQuantityDelta, -value.quantity)) return false;
-    if (!closeEnough(allocatedGross, value.grossAmount)) return false;
-    if (value.fees === undefined || !closeEnough(allocatedFees, value.fees)) return false;
-    if (value.financingCost === undefined || !closeEnough(allocatedFinancing, value.financingCost)) return false;
-    if (value.realizedPnl === undefined || !closeEnough(allocatedPnl, value.realizedPnl)) return false;
-  }
-  if (value.corporateActionMultiplier !== undefined || value.corporateActionLotAdjustments !== undefined) {
-    if (value.type !== 'corporate-action' ||
-        typeof value.corporateActionMultiplier !== 'number' ||
-        !Number.isFinite(value.corporateActionMultiplier) ||
-        value.corporateActionMultiplier <= 0 ||
-        value.corporateActionMultiplier === 1 ||
-        !Array.isArray(value.corporateActionLotAdjustments) ||
-        value.corporateActionLotAdjustments.length === 0 ||
-        value.corporateActionLotAdjustments.length > 500 ||
-        !value.ticker || !value.externalReferenceId) return false;
-    const seenLotIds = new Set<string>();
-    const ledgerDeltas = { position: 0, 'cash-holding': 0 };
-    const multiplier = value.corporateActionMultiplier;
-    let quantityBeforeTotal = 0;
-    if ([value.cashDelta, value.marginDebtDelta, value.realizedMarginChargeDelta,
-      value.netAmount, value.externalCashFlowAmount, value.realizedPnl]
-      .some(amount => amount !== undefined && amount !== 0)) return false;
-    for (const rawAdjustment of value.corporateActionLotAdjustments) {
-      if (!isPlainRecord(rawAdjustment) ||
-          (rawAdjustment.ledger !== 'position' && rawAdjustment.ledger !== 'cash-holding') ||
-          typeof rawAdjustment.lotId !== 'string' || !rawAdjustment.lotId.trim() ||
-          rawAdjustment.lotId.length > 200 || seenLotIds.has(rawAdjustment.lotId) ||
-          typeof rawAdjustment.quantityBefore !== 'number' || !Number.isFinite(rawAdjustment.quantityBefore) || rawAdjustment.quantityBefore <= 0 ||
-          typeof rawAdjustment.quantityAfter !== 'number' || !Number.isFinite(rawAdjustment.quantityAfter) || rawAdjustment.quantityAfter <= 0 ||
-          typeof rawAdjustment.priceBefore !== 'number' || !Number.isFinite(rawAdjustment.priceBefore) || rawAdjustment.priceBefore <= 0 ||
-          typeof rawAdjustment.priceAfter !== 'number' || !Number.isFinite(rawAdjustment.priceAfter) || rawAdjustment.priceAfter <= 0 ||
-          typeof rawAdjustment.acquisitionDate !== 'string' ||
-          !/^\d{4}-\d{2}-\d{2}$/.test(rawAdjustment.acquisitionDate) ||
-          !Number.isFinite(Date.parse(rawAdjustment.acquisitionDate + 'T00:00:00.000Z')) ||
-          new Date(Date.parse(rawAdjustment.acquisitionDate + 'T00:00:00.000Z')).toISOString().slice(0, 10) !== rawAdjustment.acquisitionDate ||
-          typeof rawAdjustment.acquiredAt !== 'number' || !Number.isSafeInteger(rawAdjustment.acquiredAt) || rawAdjustment.acquiredAt <= 0 ||
-          !Number.isFinite(new Date(rawAdjustment.acquiredAt).getTime()) ||
-          !(rawAdjustment.openBuyCommission === null ||
-            (typeof rawAdjustment.openBuyCommission === 'number' && Number.isFinite(rawAdjustment.openBuyCommission) && rawAdjustment.openBuyCommission >= 0))) return false;
-      const acquiredDate = new Date(rawAdjustment.acquiredAt).toISOString().slice(0, 10);
-      if (acquiredDate !== rawAdjustment.acquisitionDate) return false;
-      if (Math.abs(rawAdjustment.quantityAfter - rawAdjustment.quantityBefore * multiplier) >
-            Math.max(1e-8, rawAdjustment.quantityAfter * 1e-8) ||
-          Math.abs(rawAdjustment.priceAfter - rawAdjustment.priceBefore / multiplier) >
-            Math.max(1e-8, rawAdjustment.priceAfter * 1e-8) ||
-          Math.abs(rawAdjustment.quantityBefore * rawAdjustment.priceBefore -
-            rawAdjustment.quantityAfter * rawAdjustment.priceAfter) >
-            Math.max(1e-6, rawAdjustment.quantityBefore * rawAdjustment.priceBefore * 1e-8)) return false;
-      seenLotIds.add(rawAdjustment.lotId);
-      quantityBeforeTotal += rawAdjustment.quantityBefore;
-      ledgerDeltas[rawAdjustment.ledger] += rawAdjustment.quantityAfter - rawAdjustment.quantityBefore;
-    }
-    const closeEnough = (left: number, right: number) =>
-      Math.abs(left - right) <= Math.max(1e-8, Math.max(Math.abs(left), Math.abs(right)) * 1e-8);
-    if (typeof value.quantity !== 'number' || !closeEnough(value.quantity, quantityBeforeTotal)) return false;
-    if ((Math.abs(ledgerDeltas.position) > 1e-8
-          ? typeof value.positionQuantityDelta !== 'number' || !closeEnough(value.positionQuantityDelta, ledgerDeltas.position)
-          : value.positionQuantityDelta !== undefined &&
-            (typeof value.positionQuantityDelta !== 'number' || Math.abs(value.positionQuantityDelta) > 1e-8)) ||
-        (Math.abs(ledgerDeltas['cash-holding']) > 1e-8
-          ? typeof value.cashHoldingQuantityDelta !== 'number' || !closeEnough(value.cashHoldingQuantityDelta, ledgerDeltas['cash-holding'])
-          : value.cashHoldingQuantityDelta !== undefined &&
-            (typeof value.cashHoldingQuantityDelta !== 'number' || Math.abs(value.cashHoldingQuantityDelta) > 1e-8))) return false;
-  }
+  if (!hasValidAcquisitionLot(value) ||
+    !hasValidSaleLotAllocations(value) ||
+    !hasValidCorporateActionLots(value)) return false;
   if (value.relatedEventId !== undefined && typeof value.relatedEventId !== 'string') return false;
   if (value.note !== undefined && typeof value.note !== 'string') return false;
-  if (value.historyFeeCorrection !== undefined) {
-    const correction = value.historyFeeCorrection;
-    if (value.type !== 'history.correction' || hasTransactionJournalDeltaCandidate(value) ||
-        !isPlainRecord(correction) ||
-        correction.kind !== 'closed-trade-margin-fee' ||
-        typeof correction.closedTradeId !== 'string' || !correction.closedTradeId.trim() || correction.closedTradeId.length > 180 ||
-        typeof correction.saleEventId !== 'string' || !correction.saleEventId.trim() || correction.saleEventId.length > 180 ||
-        (correction.revisionOfEventId !== undefined &&
-          (typeof correction.revisionOfEventId !== 'string' || !correction.revisionOfEventId.trim() || correction.revisionOfEventId.length > 200)) ||
-        correction.saleEventId !== value.relatedEventId ||
-        !isHistoryFeeSnapshot(correction.before, true) ||
-        !isHistoryFeeSnapshot(correction.after, false)) return false;
-  }
-  return true;
+  return hasValidHistoryFeeCorrection(value);
 }
 
 export function isPortfolioTransactionEventList(value: unknown): value is PortfolioTransactionEvent[] {
@@ -756,6 +764,264 @@ function hasNonZeroJournalDelta(event: PortfolioTransactionEvent): boolean {
   return JOURNAL_DELTA_FIELDS.some((field) => Number(event[field] || 0) !== 0);
 }
 
+function inspectReplayEventCoverage(
+  event: PortfolioTransactionEvent,
+  knownEvents: ReadonlyMap<string, PortfolioTransactionEvent>
+): PortfolioTransactionJournalCoverageFinding {
+  const base = { eventId: event.id, eventType: event.type };
+  const hasDeltas = hasJournalDelta(event);
+  const hasNonZeroDeltas = hasNonZeroJournalDelta(event);
+
+  if (event.type === 'broker.execution') {
+    if (hasDeltas) {
+      return {
+        ...base,
+        disposition: 'unsupported',
+        reason: 'Broker execution evidence must not post directly to app-owned portfolio balances.'
+      };
+    }
+    if (!event.externalReferenceId || !event.ticker || !event.side || !event.quantity) {
+      return {
+        ...base,
+        disposition: 'incomplete',
+        reason: 'Broker execution evidence is missing its source reference, instrument, side or quantity.'
+      };
+    }
+    return {
+      ...base,
+      disposition: 'evidence-only',
+      reason: 'External broker execution is retained as source evidence and is not replayed into canonical state.'
+    };
+  }
+
+  if (EXTERNAL_CASHFLOW_TYPES.has(event.type) &&
+    event.externalReferenceId &&
+    event.externalCashFlowAmount !== undefined &&
+    !hasDeltas &&
+    (event.actor.type === 'broker' || event.actor.type === 'import')) {
+    return {
+      ...base,
+      disposition: 'evidence-only',
+      reason: 'External cashflow is retained as broker/import evidence and is not posted a second time.'
+    };
+  }
+
+  switch (event.type) {
+    case 'portfolio.reset':
+      return {
+        ...base,
+        disposition: 'replayable',
+        reason: 'Explicit reset marker clears the replayed position, cash-holding, free-cash and debt projection.'
+      };
+
+    case 'history.correction': {
+      const correction = event.historyFeeCorrection;
+      const sale = correction ? knownEvents.get(correction.saleEventId) : undefined;
+      const revision = correction?.revisionOfEventId ? knownEvents.get(correction.revisionOfEventId) : undefined;
+      const structured = Boolean(
+        correction &&
+        event.relatedEventId === correction.saleEventId &&
+        sale?.type === 'trade.sell' &&
+        event.source === 'closed-history-fee-allocation' &&
+        event.actor.type === 'system' &&
+        event.note?.trim() &&
+        (!correction.revisionOfEventId ||
+          (revision?.type === 'history.correction' &&
+            revision.historyFeeCorrection?.closedTradeId === correction.closedTradeId &&
+            revision.historyFeeCorrection?.saleEventId === correction.saleEventId))
+      );
+      return {
+        ...base,
+        disposition: hasDeltas ? 'unsupported' : structured ? 'audit-only' : 'incomplete',
+        reason: hasDeltas
+          ? 'Closed-history fee corrections must not post cash, debt, quantity or realized-margin deltas.'
+          : structured
+            ? 'Closed-trade fee correction is linked to its sale event and records source allocations plus before/after fee and P&L snapshots; it is audit-only for the current balance replay.'
+            : 'History correction requires a stable closed-trade ID, linked app sale event, immutable fee/P&L snapshots and a valid revision chain.'
+      };
+    }
+
+    case 'trade.buy':
+    case 'trade.sell': {
+      const expectedSign = event.type === 'trade.buy' ? 1 : -1;
+      const validDelta = event.positionQuantityDelta !== undefined &&
+        Math.sign(event.positionQuantityDelta) === expectedSign &&
+        event.quantity !== undefined &&
+        Math.abs(Math.abs(event.positionQuantityDelta) - event.quantity) <= 1e-8;
+      return {
+        ...base,
+        disposition: event.ticker && validDelta ? 'replayable' : 'incomplete',
+        reason: event.ticker && validDelta
+          ? 'Trade event contains an explicit active-position quantity delta.'
+          : 'Trade event requires an instrument, positive quantity and matching signed position delta.'
+      };
+    }
+
+    case 'cash-holding.buy': {
+      const validDelta = event.cashHoldingQuantityDelta !== undefined &&
+        event.cashHoldingQuantityDelta > 0 &&
+        event.quantity !== undefined &&
+        Math.abs(event.cashHoldingQuantityDelta - event.quantity) <= 1e-8;
+      const hasLotCostBasis = Boolean(event.lotId && event.acquisitionDate &&
+        event.unitPrice !== undefined && event.grossAmount !== undefined && event.fees !== undefined);
+      return {
+        ...base,
+        disposition: event.ticker && validDelta && hasLotCostBasis ? 'replayable' : 'incomplete',
+        reason: event.ticker && validDelta && hasLotCostBasis
+          ? 'Cash-holding buy contains a stable acquisition lot and explicit quantity delta.'
+          : 'Cash-holding buy is missing a stable lot ID, acquisition date, price, fee evidence or matching quantity delta.'
+      };
+    }
+
+    case 'cash-holding.sell': {
+      const validDelta = event.cashHoldingQuantityDelta !== undefined &&
+        event.cashHoldingQuantityDelta < 0 &&
+        event.quantity !== undefined &&
+        Math.abs(Math.abs(event.cashHoldingQuantityDelta) - event.quantity) <= 1e-8;
+      const hasLotAllocations = Array.isArray(event.lotAllocations) && event.lotAllocations.length > 0;
+      return {
+        ...base,
+        disposition: event.ticker && validDelta && hasLotAllocations ? 'replayable' : 'incomplete',
+        reason: event.ticker && validDelta && hasLotAllocations
+          ? 'Cash-holding sale contains exact FIFO acquisition-lot allocations.'
+          : 'Cash-holding sale is missing exact FIFO lot allocations or a matching negative quantity delta.'
+      };
+    }
+
+    case 'cash-holding.adjustment':
+      return {
+        ...base,
+        disposition: 'incomplete',
+        reason: 'Cash-holding removal is a tracking correction without sale proceeds or realized-P&L semantics.'
+      };
+
+    case 'position.adjustment':
+      return {
+        ...base,
+        disposition: event.ticker && event.positionQuantityDelta !== undefined
+          ? 'replayable'
+          : 'incomplete',
+        reason: event.ticker && event.positionQuantityDelta !== undefined
+          ? 'Position tracking adjustment contains an explicit quantity delta.'
+          : 'Position adjustment requires an instrument and an explicit quantity delta.'
+      };
+
+    case 'portfolio.reconciliation': {
+      const auditReview = !hasDeltas &&
+        event.actor.type === 'user' &&
+        event.source === 'broker-reconciliation-review' &&
+        Boolean(event.idempotencyKey?.startsWith('reconciliation-review:')) &&
+        Boolean(event.requestFingerprint?.trim()) &&
+        Boolean(event.note?.trim());
+      return {
+        ...base,
+        disposition: auditReview ? 'audit-only' : hasDeltas ? 'replayable' : 'incomplete',
+        reason: auditReview
+          ? 'User review note records an audit decision only; it does not change canonical portfolio state.'
+          : hasDeltas
+            ? 'Snapshot reconciliation records an observed canonical-state delta without inferring a trade.'
+            : 'Snapshot reconciliation has no explicit state delta or complete audit-review contract.'
+      };
+    }
+
+    case 'cash.adjustment':
+      return {
+        ...base,
+        disposition: event.cashDelta !== undefined || event.marginDebtDelta !== undefined
+          ? 'replayable'
+          : 'incomplete',
+        reason: event.cashDelta !== undefined || event.marginDebtDelta !== undefined
+          ? 'Cash/debt adjustment contains explicit balance deltas.'
+          : 'Cash adjustment requires an explicit free-cash or margin-debt delta.'
+      };
+
+    case 'margin.adjustment':
+      return {
+        ...base,
+        disposition: event.marginDebtDelta !== undefined ? 'replayable' : 'incomplete',
+        reason: event.marginDebtDelta !== undefined
+          ? 'Margin adjustment contains an explicit debt delta.'
+          : 'Margin adjustment requires an explicit debt delta.'
+      };
+
+    case 'margin.interest': {
+      const hasDebtDelta = event.marginDebtDelta !== undefined;
+      const hasRealizedChargeDelta = event.realizedMarginChargeDelta !== undefined;
+      return {
+        ...base,
+        disposition: hasDebtDelta && hasRealizedChargeDelta ? 'replayable' : 'incomplete',
+        reason: hasDebtDelta && hasRealizedChargeDelta
+          ? 'Margin-interest event explicitly separates debt capitalization from realized margin charges.'
+          : 'Margin-interest event requires explicit debt and realized-charge deltas; legacy events without the realized-charge delta remain incomplete.'
+      };
+    }
+
+    case 'correction': {
+      const original = event.relatedEventId ? knownEvents.get(event.relatedEventId) : undefined;
+      if (!event.note?.trim() || !event.relatedEventId || !hasNonZeroDeltas) {
+        return {
+          ...base,
+          disposition: 'incomplete',
+          reason: 'Financial correction requires an original event reference, reason and non-zero inverse state delta.'
+        };
+      }
+      if (!original) {
+        return {
+          ...base,
+          disposition: 'incomplete',
+          reason: 'Financial correction references an event that is not present in the supplied journal.'
+        };
+      }
+      if (original.type !== 'cash.adjustment' && original.type !== 'margin.adjustment') {
+        return {
+          ...base,
+          disposition: 'unsupported',
+          reason: 'Only cash/debt balance-adjustment reversals are currently supported; trade, lot and corporate-action reversals remain gated.'
+        };
+      }
+      const exactInverse = JOURNAL_DELTA_FIELDS.every((field) => {
+        const originalValue = original[field];
+        const correctionValue = event[field];
+        if (originalValue === undefined) return correctionValue === undefined;
+        return correctionValue !== undefined &&
+          Math.abs(correctionValue + originalValue) <= 1e-8;
+      });
+      return {
+        ...base,
+        disposition: exactInverse ? 'replayable' : 'incomplete',
+        reason: exactInverse
+          ? 'Correction is the exact inverse of a linked cash/debt balance adjustment.'
+          : 'Correction state deltas must be the exact inverse of the linked original balance adjustment.'
+      };
+    }
+
+    case 'cash.deposit':
+    case 'interest.income':
+    case 'cash.withdrawal':
+    case 'cash.transfer':
+    case 'dividend':
+    case 'fee':
+    case 'corporate-action':
+      return {
+        ...base,
+        disposition: hasDeltas ? 'replayable' : 'incomplete',
+        reason: hasDeltas
+          ? 'App-owned posting contains an explicit position, cash-holding, cash or debt delta.'
+          : 'Financial posting has neither an app-owned state delta nor a complete external evidence reference.'
+      };
+
+    default: {
+      const unhandledEventType: never = event.type;
+      return {
+        ...base,
+        eventType: unhandledEventType,
+        disposition: 'unsupported',
+        reason: 'Event type is not supported by the current quantity/cash/debt replay contract.'
+      };
+    }
+  }
+}
+
 /**
  * Inspect which journal events can safely participate in the current shadow
  * replay. This report covers active-position quantities, cash-holding
@@ -822,274 +1088,7 @@ export function inspectPortfolioTransactionJournalReplayCoverage(
       continue;
     }
 
-    const event = raw;
-    const base = { eventId: event.id, eventType: event.type };
-    const hasDeltas = hasJournalDelta(event);
-    const hasNonZeroDeltas = hasNonZeroJournalDelta(event);
-
-    if (event.type === 'broker.execution') {
-      if (hasDeltas) {
-        findings.push({
-          ...base,
-          disposition: 'unsupported',
-          reason: 'Broker execution evidence must not post directly to app-owned portfolio balances.'
-        });
-      } else if (!event.externalReferenceId || !event.ticker || !event.side || !event.quantity) {
-        findings.push({
-          ...base,
-          disposition: 'incomplete',
-          reason: 'Broker execution evidence is missing its source reference, instrument, side or quantity.'
-        });
-      } else {
-        findings.push({
-          ...base,
-          disposition: 'evidence-only',
-          reason: 'External broker execution is retained as source evidence and is not replayed into canonical state.'
-        });
-      }
-      continue;
-    }
-
-    if (EXTERNAL_CASHFLOW_TYPES.has(event.type) &&
-      event.externalReferenceId &&
-      event.externalCashFlowAmount !== undefined &&
-      !hasDeltas &&
-      (event.actor.type === 'broker' || event.actor.type === 'import')) {
-      findings.push({
-        ...base,
-        disposition: 'evidence-only',
-        reason: 'External cashflow is retained as broker/import evidence and is not posted a second time.'
-      });
-      continue;
-    }
-
-    switch (event.type) {
-      case 'portfolio.reset':
-        findings.push({
-          ...base,
-          disposition: 'replayable',
-          reason: 'Explicit reset marker clears the replayed position, cash-holding, free-cash and debt projection.'
-        });
-        break;
-
-      case 'history.correction': {
-        const correction = event.historyFeeCorrection;
-        const sale = correction ? knownEvents.get(correction.saleEventId) : undefined;
-        const revision = correction?.revisionOfEventId ? knownEvents.get(correction.revisionOfEventId) : undefined;
-        const structured = Boolean(
-          correction &&
-          event.relatedEventId === correction.saleEventId &&
-          sale?.type === 'trade.sell' &&
-          event.source === 'closed-history-fee-allocation' &&
-          event.actor.type === 'system' &&
-          event.note?.trim() &&
-          (!correction.revisionOfEventId ||
-            (revision?.type === 'history.correction' &&
-              revision.historyFeeCorrection?.closedTradeId === correction.closedTradeId &&
-              revision.historyFeeCorrection?.saleEventId === correction.saleEventId))
-        );
-        findings.push({
-          ...base,
-          disposition: hasDeltas ? 'unsupported' : structured ? 'audit-only' : 'incomplete',
-          reason: hasDeltas
-            ? 'Closed-history fee corrections must not post cash, debt, quantity or realized-margin deltas.'
-            : structured
-              ? 'Closed-trade fee correction is linked to its sale event and records source allocations plus before/after fee and P&L snapshots; it is audit-only for the current balance replay.'
-              : 'History correction requires a stable closed-trade ID, linked app sale event, immutable fee/P&L snapshots and a valid revision chain.'
-        });
-        break;
-      }
-
-      case 'trade.buy':
-      case 'trade.sell': {
-        const expectedSign = event.type === 'trade.buy' ? 1 : -1;
-        const validDelta = event.positionQuantityDelta !== undefined &&
-          Math.sign(event.positionQuantityDelta) === expectedSign &&
-          event.quantity !== undefined &&
-          Math.abs(Math.abs(event.positionQuantityDelta) - event.quantity) <= 1e-8;
-        findings.push({
-          ...base,
-          disposition: event.ticker && validDelta ? 'replayable' : 'incomplete',
-          reason: event.ticker && validDelta
-            ? 'Trade event contains an explicit active-position quantity delta.'
-            : 'Trade event requires an instrument, positive quantity and matching signed position delta.'
-        });
-        break;
-      }
-
-      case 'cash-holding.buy': {
-        const validDelta = event.cashHoldingQuantityDelta !== undefined &&
-          event.cashHoldingQuantityDelta > 0 &&
-          event.quantity !== undefined &&
-          Math.abs(event.cashHoldingQuantityDelta - event.quantity) <= 1e-8;
-        const hasLotCostBasis = Boolean(event.lotId && event.acquisitionDate &&
-          event.unitPrice !== undefined && event.grossAmount !== undefined && event.fees !== undefined);
-        findings.push({
-          ...base,
-          disposition: event.ticker && validDelta && hasLotCostBasis ? 'replayable' : 'incomplete',
-          reason: event.ticker && validDelta && hasLotCostBasis
-            ? 'Cash-holding buy contains a stable acquisition lot and explicit quantity delta.'
-            : 'Cash-holding buy is missing a stable lot ID, acquisition date, price, fee evidence or matching quantity delta.'
-        });
-        break;
-      }
-
-      case 'cash-holding.sell': {
-        const validDelta = event.cashHoldingQuantityDelta !== undefined &&
-          event.cashHoldingQuantityDelta < 0 &&
-          event.quantity !== undefined &&
-          Math.abs(Math.abs(event.cashHoldingQuantityDelta) - event.quantity) <= 1e-8;
-        const hasLotAllocations = Array.isArray(event.lotAllocations) && event.lotAllocations.length > 0;
-        findings.push({
-          ...base,
-          disposition: event.ticker && validDelta && hasLotAllocations ? 'replayable' : 'incomplete',
-          reason: event.ticker && validDelta && hasLotAllocations
-            ? 'Cash-holding sale contains exact FIFO acquisition-lot allocations.'
-            : 'Cash-holding sale is missing exact FIFO lot allocations or a matching negative quantity delta.'
-        });
-        break;
-      }
-
-      case 'cash-holding.adjustment':
-        findings.push({
-          ...base,
-          disposition: 'incomplete',
-          reason: 'Cash-holding removal is a tracking correction without sale proceeds or realized-P&L semantics.'
-        });
-        break;
-
-      case 'position.adjustment':
-        findings.push({
-          ...base,
-          disposition: event.ticker && event.positionQuantityDelta !== undefined
-            ? 'replayable'
-            : 'incomplete',
-          reason: event.ticker && event.positionQuantityDelta !== undefined
-            ? 'Position tracking adjustment contains an explicit quantity delta.'
-            : 'Position adjustment requires an instrument and an explicit quantity delta.'
-        });
-        break;
-
-      case 'portfolio.reconciliation': {
-        const auditReview = !hasDeltas &&
-          event.actor.type === 'user' &&
-          event.source === 'broker-reconciliation-review' &&
-          Boolean(event.idempotencyKey?.startsWith('reconciliation-review:')) &&
-          Boolean(event.requestFingerprint?.trim()) &&
-          Boolean(event.note?.trim());
-        findings.push({
-          ...base,
-          disposition: auditReview ? 'audit-only' : hasDeltas ? 'replayable' : 'incomplete',
-          reason: auditReview
-            ? 'User review note records an audit decision only; it does not change canonical portfolio state.'
-            : hasDeltas
-              ? 'Snapshot reconciliation records an observed canonical-state delta without inferring a trade.'
-              : 'Snapshot reconciliation has no explicit state delta or complete audit-review contract.'
-        });
-        break;
-      }
-
-      case 'cash.adjustment':
-        findings.push({
-          ...base,
-          disposition: event.cashDelta !== undefined || event.marginDebtDelta !== undefined
-            ? 'replayable'
-            : 'incomplete',
-          reason: event.cashDelta !== undefined || event.marginDebtDelta !== undefined
-            ? 'Cash/debt adjustment contains explicit balance deltas.'
-            : 'Cash adjustment requires an explicit free-cash or margin-debt delta.'
-        });
-        break;
-
-      case 'margin.adjustment':
-        findings.push({
-          ...base,
-          disposition: event.marginDebtDelta !== undefined ? 'replayable' : 'incomplete',
-          reason: event.marginDebtDelta !== undefined
-            ? 'Margin adjustment contains an explicit debt delta.'
-            : 'Margin adjustment requires an explicit debt delta.'
-        });
-        break;
-
-      case 'margin.interest': {
-        const hasDebtDelta = event.marginDebtDelta !== undefined;
-        const hasRealizedChargeDelta = event.realizedMarginChargeDelta !== undefined;
-        findings.push({
-          ...base,
-          disposition: hasDebtDelta && hasRealizedChargeDelta ? 'replayable' : 'incomplete',
-          reason: hasDebtDelta && hasRealizedChargeDelta
-            ? 'Margin-interest event explicitly separates debt capitalization from realized margin charges.'
-            : 'Margin-interest event requires explicit debt and realized-charge deltas; legacy events without the realized-charge delta remain incomplete.'
-        });
-        break;
-      }
-
-      case 'correction': {
-        const original = event.relatedEventId ? knownEvents.get(event.relatedEventId) : undefined;
-        if (!event.note?.trim() || !event.relatedEventId || !hasNonZeroDeltas) {
-          findings.push({
-            ...base,
-            disposition: 'incomplete',
-            reason: 'Financial correction requires an original event reference, reason and non-zero inverse state delta.'
-          });
-          break;
-        }
-        if (!original) {
-          findings.push({
-            ...base,
-            disposition: 'incomplete',
-            reason: 'Financial correction references an event that is not present in the supplied journal.'
-          });
-          break;
-        }
-        if (original.type !== 'cash.adjustment' && original.type !== 'margin.adjustment') {
-          findings.push({
-            ...base,
-            disposition: 'unsupported',
-            reason: 'Only cash/debt balance-adjustment reversals are currently supported; trade, lot and corporate-action reversals remain gated.'
-          });
-          break;
-        }
-        const exactInverse = JOURNAL_DELTA_FIELDS.every((field) => {
-          const originalValue = original[field];
-          const correctionValue = event[field];
-          if (originalValue === undefined) return correctionValue === undefined;
-          return correctionValue !== undefined &&
-            Math.abs(correctionValue + originalValue) <= 1e-8;
-        });
-        findings.push({
-          ...base,
-          disposition: exactInverse ? 'replayable' : 'incomplete',
-          reason: exactInverse
-            ? 'Correction is the exact inverse of a linked cash/debt balance adjustment.'
-            : 'Correction state deltas must be the exact inverse of the linked original balance adjustment.'
-        });
-        break;
-      }
-
-      case 'cash.deposit':
-      case 'interest.income':
-      case 'cash.withdrawal':
-      case 'cash.transfer':
-      case 'dividend':
-      case 'fee':
-      case 'corporate-action':
-        findings.push({
-          ...base,
-          disposition: hasDeltas ? 'replayable' : 'incomplete',
-          reason: hasDeltas
-            ? 'App-owned posting contains an explicit position, cash-holding, cash or debt delta.'
-            : 'Financial posting has neither an app-owned state delta nor a complete external evidence reference.'
-        });
-        break;
-
-      default:
-        findings.push({
-          ...base,
-          disposition: 'unsupported',
-          reason: 'Event type is not supported by the current quantity/cash/debt replay contract.'
-        });
-    }
+    findings.push(inspectReplayEventCoverage(raw, knownEvents));
   }
 
   const issues = findings.filter((finding) =>

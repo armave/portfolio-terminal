@@ -53,7 +53,7 @@ describe('application architecture boundaries', () => {
   });
 
   it('keeps root app.ts as a compatibility façade and the bootstrap module as the composition root', () => {
-    const appSource = readFileSync(join(REPOSITORY_ROOT, 'app.ts'), 'utf8');
+    const appSource = readFileSync(join(REPOSITORY_ROOT, 'app.ts'), 'utf8').replace(/\r\n/g, '\n');
     const bootstrapSource = readFileSync(join(SOURCE_ROOT, 'bootstrap/portfolioApplicationRuntime.ts'), 'utf8');
     const syncController = readFileSync(join(APPLICATION_ROOT, 'syncController.ts'), 'utf8');
     const navigationController = readFileSync(join(APPLICATION_ROOT, 'navigationController.ts'), 'utf8');

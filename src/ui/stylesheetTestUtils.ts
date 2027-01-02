@@ -27,7 +27,7 @@ export function readStylesheetModules(): StylesheetModule[] {
     }
     return {
       path: modulePath,
-      content: readFileSync(absolutePath, 'utf8')
+      content: readFileSync(absolutePath, 'utf8').replace(/\r\n/g, '\n')
     };
   });
 }
@@ -37,5 +37,5 @@ export function readStylesheet(): string {
 }
 
 export function readStylesheetEntry(): string {
-  return readFileSync(ENTRY_PATH, 'utf8');
+  return readFileSync(ENTRY_PATH, 'utf8').replace(/\r\n/g, '\n');
 }

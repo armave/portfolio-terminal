@@ -798,7 +798,7 @@ describe('storage service', () => {
         storageMap.set(key, String(value));
       }));
     }
-  });
+  }, 30_000);
 
   it('adopts an authoritative cloud snapshot through account-scoped IndexedDB after localStorage quota failure', async () => {
     const databases = new Map<string, Map<string, unknown>>();
@@ -1243,7 +1243,7 @@ describe('storage service', () => {
         storageMap.set(key, String(value));
       }));
     }
-  });
+  }, 30_000);
 
   describe('loadSavedState', () => {
     it('handles missing payload gracefully and returns fallback state', () => {

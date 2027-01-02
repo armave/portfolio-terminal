@@ -13,7 +13,8 @@ const CSP_EXPECTED = {
   'default-src': ["'self'"], 'script-src': ["'self'"],
   'style-src': ["'self'", "'unsafe-inline'"], 'img-src': ["'self'", 'data:'],
   'font-src': ["'self'", 'data:'], 'worker-src': ["'self'"],
-  'frame-src': ["'none'"], 'object-src': ["'none'"],
+  'frame-src': ["'none'"], 'media-src': ["'none'"],
+  'manifest-src': ["'self'"], 'object-src': ["'none'"],
   'base-uri': ["'self'"], 'form-action': ["'self'"]
 };
 const CSP_DIRECTIVES = new Set([...Object.keys(CSP_EXPECTED), 'connect-src', 'upgrade-insecure-requests']);

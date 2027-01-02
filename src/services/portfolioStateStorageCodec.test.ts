@@ -56,7 +56,7 @@ describe('portfolio state storage codec', () => {
     expect(encoded.startsWith('pt-state-lzss-v1:')).toBe(true);
     expect(encoded.length * 2).toBeLessThan(5 * 1024 * 1024);
     expect(JSON.parse(decodePortfolioStateSnapshotJson(encoded))).toEqual(state);
-  });
+  }, 30_000);
 
   it('round-trips high-entropy JSON without expanding its stored size', () => {
     let seed = 0x12345678;

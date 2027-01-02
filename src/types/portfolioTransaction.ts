@@ -1,41 +1,58 @@
 export const PORTFOLIO_TRANSACTION_EVENT_SCHEMA_VERSION = 1 as const;
 
-export type CashflowCategory =
-  | 'deposit' | 'withdrawal' | 'dividend' | 'interest_income'
-  | 'commission' | 'fee' | 'tax' | 'margin_interest'
-  | 'trade' | 'order_reservation'
-  | 'transfer' | 'adjustment' | 'correction' | 'corporate_action' | 'unclassified';
+export const CASHFLOW_CATEGORIES = [
+  'deposit',
+  'withdrawal',
+  'dividend',
+  'interest_income',
+  'commission',
+  'fee',
+  'tax',
+  'margin_interest',
+  'trade',
+  'order_reservation',
+  'transfer',
+  'adjustment',
+  'correction',
+  'corporate_action',
+  'unclassified'
+] as const;
+export type CashflowCategory = typeof CASHFLOW_CATEGORIES[number];
 
-export type PortfolioTransactionEventType =
-  | 'trade.buy'
-  | 'trade.sell'
-  | 'cash-holding.buy'
-  | 'cash-holding.sell'
-  | 'cash-holding.adjustment'
-  | 'cash.deposit'
-  | 'cash.withdrawal'
-  | 'broker.execution'
-  | 'portfolio.reconciliation'
-  | 'position.adjustment'
-  | 'history.correction'
-  | 'portfolio.reset'
-  | 'cash.adjustment'
-  | 'cash.transfer'
-  | 'dividend'
-  | 'interest.income'
-  | 'fee'
-  | 'margin.adjustment'
-  | 'margin.interest'
-  | 'corporate-action'
-  | 'correction';
+export const PORTFOLIO_TRANSACTION_EVENT_TYPES = [
+  'trade.buy',
+  'trade.sell',
+  'cash-holding.buy',
+  'cash-holding.sell',
+  'cash-holding.adjustment',
+  'cash.deposit',
+  'cash.withdrawal',
+  'broker.execution',
+  'portfolio.reconciliation',
+  'position.adjustment',
+  'history.correction',
+  'portfolio.reset',
+  'cash.adjustment',
+  'cash.transfer',
+  'dividend',
+  'interest.income',
+  'fee',
+  'margin.adjustment',
+  'margin.interest',
+  'corporate-action',
+  'correction'
+] as const;
+export type PortfolioTransactionEventType = typeof PORTFOLIO_TRANSACTION_EVENT_TYPES[number];
 
-export type PortfolioTransactionActorType =
-  | 'user'
-  | 'system'
-  | 'broker'
-  | 'ai'
-  | 'import'
-  | 'unknown';
+export const PORTFOLIO_TRANSACTION_ACTOR_TYPES = [
+  'user',
+  'system',
+  'broker',
+  'ai',
+  'import',
+  'unknown'
+] as const;
+type PortfolioTransactionActorType = typeof PORTFOLIO_TRANSACTION_ACTOR_TYPES[number];
 
 interface PortfolioTransactionActor {
   type: PortfolioTransactionActorType;

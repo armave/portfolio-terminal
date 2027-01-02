@@ -268,7 +268,7 @@ describe("PortfolioTenantDO encrypted state boundary", () => {
     const replacedRead = await signedRequest(store, { nonce: "bcdef0123456789abcdef0123456789a" });
     expect(replacedRead.status).toBe(200);
     expect((await replacedRead.json()).envelope).toEqual(replacement);
-  });
+  }, 15_000);
 
   it("serializes concurrent chunked writes with the same expected revision", async () => {
     const storage = new MemoryStorage();

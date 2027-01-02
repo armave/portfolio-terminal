@@ -27,6 +27,8 @@ describe('browser security source boundaries', () => {
     expect(index).toContain("script-src 'self'");
     expect(index).toContain("style-src 'self' 'unsafe-inline'");
     expect(index).toContain("frame-src 'none'");
+    expect(index).toContain("media-src 'none'");
+    expect(index).toContain("manifest-src 'self'");
     expect(index).toContain("object-src 'none'");
     expect(index).toContain("base-uri 'self'");
     expect(index).not.toContain('frame-ancestors');
@@ -50,6 +52,17 @@ describe('browser security source boundaries', () => {
 
     expect(index).toContain("frame-src 'none'");
     expect(iframeEmbeds).toEqual([]);
+  });
+
+  it('keeps active-origin resource loading limited to the reviewed production document', () => {
+    const resourceSink = /<(?:img|iframe|video|audio|source|object|embed|script)\b|(?:document\.)?createElement\s*\(\s*['"](?:img|iframe|video|audio|source|object|embed|script)['"]\s*\)|\b(?:src|srcSet|poster)\s*=|(?:\.|\[['"])(?:src|srcset|poster)(?:['"]\])?\s*=/i;
+    const resourceFiles = productionSourceFiles(SOURCE_ROOT).flatMap(path =>
+      resourceSink.test(readFileSync(path, 'utf8'))
+        ? [path.slice(SOURCE_ROOT.length + 1)]
+        : []
+    );
+
+    expect(resourceFiles).toEqual([]);
   });
 
   it('keeps raw HTML insertion APIs out of production application source', () => {
