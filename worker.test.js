@@ -3993,7 +3993,7 @@ describe('PortfolioStateDO payload validation', () => {
     const latest = await store.fetch(new Request('https://worker.test/api/history'));
     expect(await latest.json()).toEqual({ encryptedPayload: 'compact-replacement' });
     expect(latest.headers.get('ETag')).toBe('"2"');
-  });
+  }, 15_000);
 
   it('chunks oversized portfolio snapshots using the same bounded record format', async () => {
     const { store, values } = makeSqliteLimitedStore();

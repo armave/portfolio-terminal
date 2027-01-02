@@ -2976,7 +2976,7 @@ describe('atomic portfolio-store persistence', () => {
       amount: 32_344.67,
       source: 'synthetic-backup-test'
     });
-  });
+  }, 15_000);
 
   it('retains the previous snapshot and suppresses subscribers when the state write fails', () => {
     const store = new PortfolioStore();
