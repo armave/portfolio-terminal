@@ -1,11 +1,12 @@
 import {
+  CASHFLOW_CATEGORIES,
+  PORTFOLIO_TRANSACTION_ACTOR_TYPES,
+  PORTFOLIO_TRANSACTION_EVENT_TYPES,
   PORTFOLIO_TRANSACTION_EVENT_SCHEMA_VERSION,
-  type PortfolioTransactionActorType,
   type PortfolioTransactionContext,
   type PortfolioTransactionDraft,
   type PortfolioTransactionEvent,
   type PortfolioTransactionEventType,
-  type CashflowCategory,
   type PortfolioTransactionLotAllocation,
   type PortfolioTransactionHistoryFeeSnapshot,
   type PortfolioCorporateActionLotAdjustment
@@ -13,37 +14,9 @@ import {
 import { classifyCashflow, normalizeClassifiedCashflowAmount } from './cashflowClassification';
 import { isValidFreeCashInput, isValidSignedAccountBalance } from './portfolioValuation';
 
-const EVENT_TYPES = new Set<PortfolioTransactionEventType>([
-  'trade.buy',
-  'trade.sell',
-  'cash-holding.buy',
-  'cash-holding.sell',
-  'cash-holding.adjustment',
-  'cash.deposit',
-  'cash.withdrawal',
-  'broker.execution',
-  'portfolio.reconciliation',
-  'position.adjustment',
-  'history.correction',
-  'portfolio.reset',
-  'cash.adjustment',
-  'cash.transfer',
-  'dividend',
-  'interest.income',
-  'fee',
-  'margin.adjustment',
-  'margin.interest',
-  'corporate-action',
-  'correction'
-]);
-const ACTOR_TYPES = new Set<PortfolioTransactionActorType>([
-  'user',
-  'system',
-  'broker',
-  'ai',
-  'import',
-  'unknown'
-]);
+const EVENT_TYPES = new Set<string>(PORTFOLIO_TRANSACTION_EVENT_TYPES);
+const ACTOR_TYPES = new Set<string>(PORTFOLIO_TRANSACTION_ACTOR_TYPES);
+const CASHFLOW_CATEGORY_SET = new Set<string>(CASHFLOW_CATEGORIES);
 let fallbackIdSequence = 0;
 
 export interface AppendPortfolioTransactionResult {
@@ -134,12 +107,12 @@ export function isPortfolioTransactionEvent(value: unknown): value is PortfolioT
   if (!isPlainRecord(value)) return false;
   if (typeof value.id !== 'string' || !value.id.trim()) return false;
   if (value.schemaVersion !== PORTFOLIO_TRANSACTION_EVENT_SCHEMA_VERSION) return false;
-  if (typeof value.type !== 'string' || !EVENT_TYPES.has(value.type as PortfolioTransactionEventType)) return false;
-  const cashflowCategories = new Set<CashflowCategory>(['deposit','withdrawal','dividend','interest_income','commission','fee','tax','margin_interest','trade','order_reservation','transfer','adjustment','correction','corporate_action','unclassified']);
-  if (value.cashflowCategory !== undefined && (typeof value.cashflowCategory !== 'string' || !cashflowCategories.has(value.cashflowCategory as CashflowCategory))) return false;
+  if (typeof value.type !== 'string' || !EVENT_TYPES.has(value.type)) return false;
+  if (value.cashflowCategory !== undefined &&
+      (typeof value.cashflowCategory !== 'string' || !CASHFLOW_CATEGORY_SET.has(value.cashflowCategory))) return false;
   if (!isPlainRecord(value.actor) ||
     typeof value.actor.type !== 'string' ||
-    !ACTOR_TYPES.has(value.actor.type as PortfolioTransactionActorType)) return false;
+    !ACTOR_TYPES.has(value.actor.type)) return false;
   if (value.actor.id !== undefined &&
     (typeof value.actor.id !== 'string' || !value.actor.id.trim() || value.actor.id.length > 128)) return false;
   if (typeof value.source !== 'string' || !value.source.trim() || value.source.length > 80) return false;

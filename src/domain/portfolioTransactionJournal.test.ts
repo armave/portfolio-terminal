@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CASHFLOW_CATEGORIES,
+  PORTFOLIO_TRANSACTION_ACTOR_TYPES,
+  PORTFOLIO_TRANSACTION_EVENT_TYPES
+} from '../types/portfolioTransaction';
+import {
   appendPortfolioTransactionEvent,
   appendBrokerHistoryAuditEvents,
   createPortfolioTransactionEvent,
@@ -28,6 +33,33 @@ const draft = {
 };
 
 describe('portfolio transaction journal', () => {
+  it('uses the declared event, actor, and cashflow contracts for runtime validation', () => {
+    for (const [index, type] of PORTFOLIO_TRANSACTION_EVENT_TYPES.entries()) {
+      const event = createPortfolioTransactionEvent({
+        type,
+        effectiveAt: Date.parse('2026-11-06T09:00:00.000Z')
+      }, { eventId: `event-contract-${index}` });
+      expect(isPortfolioTransactionEvent(event), type).toBe(true);
+    }
+
+    for (const category of CASHFLOW_CATEGORIES) {
+      const event = createPortfolioTransactionEvent({
+        type: 'cash.adjustment',
+        cashflowCategory: category,
+        effectiveAt: Date.parse('2026-11-06T09:00:00.000Z')
+      });
+      expect(isPortfolioTransactionEvent(event), category).toBe(true);
+    }
+
+    for (const [index, type] of PORTFOLIO_TRANSACTION_ACTOR_TYPES.entries()) {
+      const event = createPortfolioTransactionEvent({
+        type: 'cash.adjustment',
+        effectiveAt: Date.parse('2026-11-06T09:00:00.000Z')
+      }, { actor: { type }, eventId: `actor-contract-${index}` });
+      expect(isPortfolioTransactionEvent(event), type).toBe(true);
+    }
+  });
+
   it('creates a versioned event with actor, source, effective time, and recorded time', () => {
     const event = createPortfolioTransactionEvent(draft, {
       eventId: 'event-1',
