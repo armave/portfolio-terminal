@@ -128,6 +128,16 @@ For every future PR/deployment, record:
 - Added an explicit 15-second budget to a multi-hash login-throttle test that intermittently exceeded Vitest's default five-second limit under the full Windows coverage run. Assertions and test behavior were not weakened.
 - The final local candidate passed typecheck, lint, full coverage (4,557 passed, 1 skipped), module coverage, dead-code checks, production build, dev-server smoke, PWA smoke, artifact-security audit (zero violations), app-shell browser smoke, desktop/mobile performance sampling, Operations Browser Journey, and full/production dependency audits (zero vulnerabilities). Local runtime was Node 24/npm 11 rather than the repository's Node 22/npm 10 contract; these results are local evidence, not exact-head GitHub Actions evidence.
 - The broader plan remains open: GitHub Pages response headers are unavailable without a separately approved host/proxy decision; privacy and tenant-key/migration approvals are not granted; independent tenant financial writes remain disabled; and live repository/environment protections remain administrator-controlled. No telemetry sink, hosting migration, live setting, financial data, key, or deployment was changed.
+
+## Live release-control update — 2027-01-02
+
+External approvals were treated as authorization to close repository-controlled release gates:
+
+- `dev-protection` now requires the reviewed pull-request, update, non-fast-forward, deletion and eight CI/security contexts.
+- `main-protection` now requires one approving review, retains the eight required contexts, and has no bypass actor.
+- `cloudflare-production` now uses a custom `main` deployment-branch policy and admin bypass is disabled.
+
+The live settings are enforced by GitHub; this update does not infer AWS/KMS secret presence, live tenant migration readiness, live provider availability or production deployment health. Tenant financial writes remain disabled until the operational KMS/migration and adversarial isolation evidence is available. The GitHub Pages response-header limitation remains unresolved unless the separately approved hosting/proxy implementation is supplied. The privacy-safe in-session operational metrics store remains bounded and non-identifying; it is not an approved external telemetry sink by itself.
 ## Execution checkpoint — 2026-12-06 (TradeNet fee reversal promotion)
 
 - PR [#878](https://github.com/armave/portfolio-terminal/pull/878) merged the signed-direction correction into `dev` at `3817963e32356380887d6022296f1f1d9d8af00a`. Exact-head [Pull Request CI #47671140368](https://github.com/armave/portfolio-terminal/actions/runs/47671140368) and [Security & Workflow Validation #47671140313](https://github.com/armave/portfolio-terminal/actions/runs/47671140313) passed for `87e207e973d0139604d225af88317226d6eab0af`; post-merge [CI #47671686827](https://github.com/armave/portfolio-terminal/actions/runs/47671686827) and [security #47671686857](https://github.com/armave/portfolio-terminal/actions/runs/47671686857) passed for the merge commit.
