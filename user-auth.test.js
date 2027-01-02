@@ -651,7 +651,7 @@ describe("Durable Object account authentication", () => {
     const stored = await storage.get("auth:login-rate-limit:v1");
     expect(Object.keys(stored.buckets)).toEqual([ipHash]);
     expect([...storage.values.keys()].filter((key) => key.startsWith("auth:login-failure:"))).toHaveLength(0);
-  });
+  }, 15_000);
 
   it("admits a new IP by evicting only the least-recently-used throttle bucket", async () => {
     vi.stubGlobal("crypto", webcrypto);

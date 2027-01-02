@@ -103,13 +103,196 @@ function freezeHistoryFeeSnapshot(value: PortfolioTransactionHistoryFeeSnapshot)
   });
 }
 
+function hasValidAcquisitionLot(value: Record<string, unknown>): boolean {
+  if (value.lotId === undefined) return true;
+
+  const isCashHoldingBuy = value.type === 'cash-holding.buy';
+  if ((!isCashHoldingBuy && value.type !== 'trade.buy') || !value.ticker ||
+    typeof value.quantity !== 'number' || !Number.isFinite(value.quantity) || value.quantity <= 0 ||
+    typeof value.unitPrice !== 'number' || !Number.isFinite(value.unitPrice) || value.unitPrice <= 0 ||
+    typeof value.grossAmount !== 'number' || !Number.isFinite(value.grossAmount) || value.grossAmount < 0 ||
+    (isCashHoldingBuy
+      ? typeof value.cashHoldingQuantityDelta !== 'number' || !Number.isFinite(value.cashHoldingQuantityDelta)
+      : typeof value.positionQuantityDelta !== 'number' || !Number.isFinite(value.positionQuantityDelta)) ||
+    typeof value.fees !== 'number' || !Number.isFinite(value.fees) || value.fees < 0) return false;
+
+  const closeEnough = (left: number, right: number) => Math.abs(left - right) <= 0.011;
+  const quantityDelta = isCashHoldingBuy
+    ? value.cashHoldingQuantityDelta as number
+    : value.positionQuantityDelta as number;
+  return closeEnough(value.quantity * value.unitPrice, value.grossAmount) &&
+    closeEnough(quantityDelta, value.quantity);
+}
+
+function isValidSaleLotAllocation(
+  value: unknown,
+  eventType: string,
+  unitPrice: number,
+  stableLotIds: Set<string>
+): value is Record<string, unknown> & {
+  quantity: number;
+  sellPrice: number;
+  buyCommissionAllocated: number;
+  sellCommissionAllocated: number;
+  financingCostAllocated: number;
+  realizedPnl: number;
+} {
+  if (!isPlainRecord(value)) return false;
+  if (value.identity !== 'stable' && value.identity !== 'legacy-unmapped') return false;
+  if (eventType === 'cash-holding.sell' && value.identity !== 'stable') return false;
+  if (value.identity === 'stable') {
+    if (typeof value.lotId !== 'string' || !value.lotId.trim() || value.lotId.length > 200 ||
+      stableLotIds.has(value.lotId)) return false;
+    stableLotIds.add(value.lotId);
+  }
+  if (value.identity === 'legacy-unmapped' && value.lotId !== undefined) return false;
+  if (typeof value.quantity !== 'number' || !Number.isFinite(value.quantity) || value.quantity <= 0) return false;
+  if (typeof value.acquisitionPrice !== 'number' || !Number.isFinite(value.acquisitionPrice) || value.acquisitionPrice <= 0) return false;
+  if (value.acquisitionDate !== undefined &&
+    (typeof value.acquisitionDate !== 'string' || !value.acquisitionDate.trim())) return false;
+  if (value.acquiredAt !== undefined &&
+    (typeof value.acquiredAt !== 'number' || !Number.isFinite(value.acquiredAt) || value.acquiredAt <= 0)) return false;
+  if (typeof value.buyCommissionAllocated !== 'number' ||
+    !Number.isFinite(value.buyCommissionAllocated) || value.buyCommissionAllocated < 0) return false;
+  if (typeof value.sellPrice !== 'number' || !Number.isFinite(value.sellPrice) || value.sellPrice <= 0) return false;
+  if (Math.abs(value.sellPrice - unitPrice) > 0.011) return false;
+  if (typeof value.sellCommissionAllocated !== 'number' ||
+    !Number.isFinite(value.sellCommissionAllocated) || value.sellCommissionAllocated < 0) return false;
+  if (typeof value.financingCostAllocated !== 'number' ||
+    !Number.isFinite(value.financingCostAllocated) || value.financingCostAllocated < 0) return false;
+  return typeof value.realizedPnl === 'number' && Number.isFinite(value.realizedPnl);
+}
+
+function hasValidSaleLotAllocations(value: Record<string, unknown>): boolean {
+  if (value.lotAllocations === undefined) return true;
+  if ((value.type !== 'trade.sell' && value.type !== 'cash-holding.sell') || !Array.isArray(value.lotAllocations) ||
+    value.lotAllocations.length === 0 || value.lotAllocations.length > 500 ||
+    !value.ticker ||
+    typeof value.quantity !== 'number' || !Number.isFinite(value.quantity) || value.quantity <= 0 ||
+    typeof value.unitPrice !== 'number' || !Number.isFinite(value.unitPrice) || value.unitPrice <= 0 ||
+    typeof value.grossAmount !== 'number' || !Number.isFinite(value.grossAmount) || value.grossAmount < 0 ||
+    (value.type === 'cash-holding.sell'
+      ? typeof value.cashHoldingQuantityDelta !== 'number' || !Number.isFinite(value.cashHoldingQuantityDelta)
+      : typeof value.positionQuantityDelta !== 'number' || !Number.isFinite(value.positionQuantityDelta)) ||
+    typeof value.fees !== 'number' || !Number.isFinite(value.fees) || value.fees < 0 ||
+    typeof value.financingCost !== 'number' || !Number.isFinite(value.financingCost) || value.financingCost < 0 ||
+    typeof value.realizedPnl !== 'number' || !Number.isFinite(value.realizedPnl)) return false;
+
+  const closeEnough = (left: number, right: number) => Math.abs(left - right) <= 0.011;
+  let allocatedQuantity = 0;
+  let allocatedFees = 0;
+  let allocatedFinancing = 0;
+  let allocatedPnl = 0;
+  let allocatedGross = 0;
+  const stableLotIds = new Set<string>();
+  for (const rawAllocation of value.lotAllocations) {
+    if (!isValidSaleLotAllocation(rawAllocation, value.type, value.unitPrice, stableLotIds)) return false;
+    const allocation = rawAllocation;
+    allocatedQuantity += allocation.quantity;
+    allocatedGross += allocation.quantity * allocation.sellPrice;
+    allocatedFees += allocation.buyCommissionAllocated + allocation.sellCommissionAllocated;
+    allocatedFinancing += allocation.financingCostAllocated;
+    allocatedPnl += allocation.realizedPnl;
+  }
+
+  if (value.quantity === undefined || !closeEnough(allocatedQuantity, value.quantity)) return false;
+  const saleQuantityDelta = value.type === 'cash-holding.sell'
+    ? value.cashHoldingQuantityDelta as number
+    : value.positionQuantityDelta as number;
+  return closeEnough(saleQuantityDelta, -value.quantity) &&
+    closeEnough(allocatedGross, value.grossAmount) &&
+    value.fees !== undefined && closeEnough(allocatedFees, value.fees) &&
+    value.financingCost !== undefined && closeEnough(allocatedFinancing, value.financingCost) &&
+    value.realizedPnl !== undefined && closeEnough(allocatedPnl, value.realizedPnl);
+}
+
+function hasValidCorporateActionLots(value: Record<string, unknown>): boolean {
+  if (value.corporateActionMultiplier === undefined &&
+    value.corporateActionLotAdjustments === undefined) return true;
+  if (value.type !== 'corporate-action' ||
+    typeof value.corporateActionMultiplier !== 'number' ||
+    !Number.isFinite(value.corporateActionMultiplier) ||
+    value.corporateActionMultiplier <= 0 ||
+    value.corporateActionMultiplier === 1 ||
+    !Array.isArray(value.corporateActionLotAdjustments) ||
+    value.corporateActionLotAdjustments.length === 0 ||
+    value.corporateActionLotAdjustments.length > 500 ||
+    !value.ticker || !value.externalReferenceId) return false;
+
+  const seenLotIds = new Set<string>();
+  const ledgerDeltas = { position: 0, 'cash-holding': 0 };
+  const multiplier = value.corporateActionMultiplier;
+  let quantityBeforeTotal = 0;
+  if ([value.cashDelta, value.marginDebtDelta, value.realizedMarginChargeDelta,
+    value.netAmount, value.externalCashFlowAmount, value.realizedPnl]
+    .some(amount => amount !== undefined && amount !== 0)) return false;
+  for (const rawAdjustment of value.corporateActionLotAdjustments) {
+    if (!isPlainRecord(rawAdjustment) ||
+      (rawAdjustment.ledger !== 'position' && rawAdjustment.ledger !== 'cash-holding') ||
+      typeof rawAdjustment.lotId !== 'string' || !rawAdjustment.lotId.trim() ||
+      rawAdjustment.lotId.length > 200 || seenLotIds.has(rawAdjustment.lotId) ||
+      typeof rawAdjustment.quantityBefore !== 'number' || !Number.isFinite(rawAdjustment.quantityBefore) || rawAdjustment.quantityBefore <= 0 ||
+      typeof rawAdjustment.quantityAfter !== 'number' || !Number.isFinite(rawAdjustment.quantityAfter) || rawAdjustment.quantityAfter <= 0 ||
+      typeof rawAdjustment.priceBefore !== 'number' || !Number.isFinite(rawAdjustment.priceBefore) || rawAdjustment.priceBefore <= 0 ||
+      typeof rawAdjustment.priceAfter !== 'number' || !Number.isFinite(rawAdjustment.priceAfter) || rawAdjustment.priceAfter <= 0 ||
+      typeof rawAdjustment.acquisitionDate !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(rawAdjustment.acquisitionDate) ||
+      !Number.isFinite(Date.parse(rawAdjustment.acquisitionDate + 'T00:00:00.000Z')) ||
+      new Date(Date.parse(rawAdjustment.acquisitionDate + 'T00:00:00.000Z')).toISOString().slice(0, 10) !== rawAdjustment.acquisitionDate ||
+      typeof rawAdjustment.acquiredAt !== 'number' || !Number.isSafeInteger(rawAdjustment.acquiredAt) || rawAdjustment.acquiredAt <= 0 ||
+      !Number.isFinite(new Date(rawAdjustment.acquiredAt).getTime()) ||
+      !(rawAdjustment.openBuyCommission === null ||
+        (typeof rawAdjustment.openBuyCommission === 'number' && Number.isFinite(rawAdjustment.openBuyCommission) && rawAdjustment.openBuyCommission >= 0))) return false;
+    const acquiredDate = new Date(rawAdjustment.acquiredAt).toISOString().slice(0, 10);
+    if (acquiredDate !== rawAdjustment.acquisitionDate) return false;
+    if (Math.abs(rawAdjustment.quantityAfter - rawAdjustment.quantityBefore * multiplier) >
+      Math.max(1e-8, rawAdjustment.quantityAfter * 1e-8) ||
+      Math.abs(rawAdjustment.priceAfter - rawAdjustment.priceBefore / multiplier) >
+      Math.max(1e-8, rawAdjustment.priceAfter * 1e-8) ||
+      Math.abs(rawAdjustment.quantityBefore * rawAdjustment.priceBefore -
+        rawAdjustment.quantityAfter * rawAdjustment.priceAfter) >
+      Math.max(1e-6, rawAdjustment.quantityBefore * rawAdjustment.priceBefore * 1e-8)) return false;
+    seenLotIds.add(rawAdjustment.lotId);
+    quantityBeforeTotal += rawAdjustment.quantityBefore;
+    ledgerDeltas[rawAdjustment.ledger] += rawAdjustment.quantityAfter - rawAdjustment.quantityBefore;
+  }
+
+  const closeEnough = (left: number, right: number) =>
+    Math.abs(left - right) <= Math.max(1e-8, Math.max(Math.abs(left), Math.abs(right)) * 1e-8);
+  if (typeof value.quantity !== 'number' || !closeEnough(value.quantity, quantityBeforeTotal)) return false;
+  return (Math.abs(ledgerDeltas.position) > 1e-8
+    ? typeof value.positionQuantityDelta === 'number' && closeEnough(value.positionQuantityDelta, ledgerDeltas.position)
+    : value.positionQuantityDelta === undefined ||
+      (typeof value.positionQuantityDelta === 'number' && Math.abs(value.positionQuantityDelta) <= 1e-8)) &&
+    (Math.abs(ledgerDeltas['cash-holding']) > 1e-8
+      ? typeof value.cashHoldingQuantityDelta === 'number' && closeEnough(value.cashHoldingQuantityDelta, ledgerDeltas['cash-holding'])
+      : value.cashHoldingQuantityDelta === undefined ||
+        (typeof value.cashHoldingQuantityDelta === 'number' && Math.abs(value.cashHoldingQuantityDelta) <= 1e-8));
+}
+
+function hasValidHistoryFeeCorrection(value: Record<string, unknown>): boolean {
+  if (value.historyFeeCorrection === undefined) return true;
+  const correction = value.historyFeeCorrection;
+  return value.type === 'history.correction' &&
+    !hasTransactionJournalDeltaCandidate(value) &&
+    isPlainRecord(correction) &&
+    correction.kind === 'closed-trade-margin-fee' &&
+    typeof correction.closedTradeId === 'string' && Boolean(correction.closedTradeId.trim()) && correction.closedTradeId.length <= 180 &&
+    typeof correction.saleEventId === 'string' && Boolean(correction.saleEventId.trim()) && correction.saleEventId.length <= 180 &&
+    (correction.revisionOfEventId === undefined ||
+      (typeof correction.revisionOfEventId === 'string' && Boolean(correction.revisionOfEventId.trim()) && correction.revisionOfEventId.length <= 200)) &&
+    correction.saleEventId === value.relatedEventId &&
+    isHistoryFeeSnapshot(correction.before, true) &&
+    isHistoryFeeSnapshot(correction.after, false);
+}
+
 export function isPortfolioTransactionEvent(value: unknown): value is PortfolioTransactionEvent {
   if (!isPlainRecord(value)) return false;
   if (typeof value.id !== 'string' || !value.id.trim()) return false;
   if (value.schemaVersion !== PORTFOLIO_TRANSACTION_EVENT_SCHEMA_VERSION) return false;
   if (typeof value.type !== 'string' || !EVENT_TYPES.has(value.type)) return false;
   if (value.cashflowCategory !== undefined &&
-      (typeof value.cashflowCategory !== 'string' || !CASHFLOW_CATEGORY_SET.has(value.cashflowCategory))) return false;
+    (typeof value.cashflowCategory !== 'string' || !CASHFLOW_CATEGORY_SET.has(value.cashflowCategory))) return false;
   if (!isPlainRecord(value.actor) ||
     typeof value.actor.type !== 'string' ||
     !ACTOR_TYPES.has(value.actor.type)) return false;
@@ -151,160 +334,12 @@ export function isPortfolioTransactionEvent(value: unknown): value is PortfolioT
   if (value.acquisitionDate !== undefined &&
     ((value.type !== 'trade.buy' && value.type !== 'cash-holding.buy') ||
       typeof value.acquisitionDate !== 'string' || !value.acquisitionDate.trim())) return false;
-  if (value.lotId !== undefined) {
-    const isCashHoldingBuy = value.type === 'cash-holding.buy';
-    if ((!isCashHoldingBuy && value.type !== 'trade.buy') || !value.ticker ||
-      typeof value.quantity !== 'number' || !Number.isFinite(value.quantity) || value.quantity <= 0 ||
-      typeof value.unitPrice !== 'number' || !Number.isFinite(value.unitPrice) || value.unitPrice <= 0 ||
-      typeof value.grossAmount !== 'number' || !Number.isFinite(value.grossAmount) || value.grossAmount < 0 ||
-      (isCashHoldingBuy
-        ? typeof value.cashHoldingQuantityDelta !== 'number' || !Number.isFinite(value.cashHoldingQuantityDelta)
-        : typeof value.positionQuantityDelta !== 'number' || !Number.isFinite(value.positionQuantityDelta)) ||
-      typeof value.fees !== 'number' || !Number.isFinite(value.fees) || value.fees < 0) return false;
-    const closeEnough = (left: number, right: number) => Math.abs(left - right) <= 0.011;
-    const quantityDelta = isCashHoldingBuy
-      ? value.cashHoldingQuantityDelta as number
-      : value.positionQuantityDelta as number;
-    if (!closeEnough(value.quantity * value.unitPrice, value.grossAmount) ||
-      !closeEnough(quantityDelta, value.quantity)) return false;
-  }
-  if (value.lotAllocations !== undefined) {
-    if ((value.type !== 'trade.sell' && value.type !== 'cash-holding.sell') || !Array.isArray(value.lotAllocations) ||
-      value.lotAllocations.length === 0 || value.lotAllocations.length > 500 ||
-      !value.ticker ||
-      typeof value.quantity !== 'number' || !Number.isFinite(value.quantity) || value.quantity <= 0 ||
-      typeof value.unitPrice !== 'number' || !Number.isFinite(value.unitPrice) || value.unitPrice <= 0 ||
-      typeof value.grossAmount !== 'number' || !Number.isFinite(value.grossAmount) || value.grossAmount < 0 ||
-      (value.type === 'cash-holding.sell'
-        ? typeof value.cashHoldingQuantityDelta !== 'number' || !Number.isFinite(value.cashHoldingQuantityDelta)
-        : typeof value.positionQuantityDelta !== 'number' || !Number.isFinite(value.positionQuantityDelta)) ||
-      typeof value.fees !== 'number' || !Number.isFinite(value.fees) || value.fees < 0 ||
-      typeof value.financingCost !== 'number' || !Number.isFinite(value.financingCost) || value.financingCost < 0 ||
-      typeof value.realizedPnl !== 'number' || !Number.isFinite(value.realizedPnl)) return false;
-    const closeEnough = (left: number, right: number) => Math.abs(left - right) <= 0.011;
-    let allocatedQuantity = 0;
-    let allocatedFees = 0;
-    let allocatedFinancing = 0;
-    let allocatedPnl = 0;
-    let allocatedGross = 0;
-    const stableLotIds = new Set<string>();
-    for (const rawAllocation of value.lotAllocations) {
-      if (!isPlainRecord(rawAllocation)) return false;
-      const allocation = rawAllocation;
-      if (allocation.identity !== 'stable' && allocation.identity !== 'legacy-unmapped') return false;
-      if (value.type === 'cash-holding.sell' && allocation.identity !== 'stable') return false;
-      if (allocation.identity === 'stable') {
-        if (typeof allocation.lotId !== 'string' || !allocation.lotId.trim() || allocation.lotId.length > 200 ||
-          stableLotIds.has(allocation.lotId)) return false;
-        stableLotIds.add(allocation.lotId);
-      }
-      if (allocation.identity === 'legacy-unmapped' && allocation.lotId !== undefined) return false;
-      if (typeof allocation.quantity !== 'number' || !Number.isFinite(allocation.quantity) || allocation.quantity <= 0) return false;
-      if (typeof allocation.acquisitionPrice !== 'number' || !Number.isFinite(allocation.acquisitionPrice) || allocation.acquisitionPrice <= 0) return false;
-      if (allocation.acquisitionDate !== undefined &&
-        (typeof allocation.acquisitionDate !== 'string' || !allocation.acquisitionDate.trim())) return false;
-      if (allocation.acquiredAt !== undefined &&
-        (typeof allocation.acquiredAt !== 'number' || !Number.isFinite(allocation.acquiredAt) || allocation.acquiredAt <= 0)) return false;
-      if (typeof allocation.buyCommissionAllocated !== 'number' ||
-        !Number.isFinite(allocation.buyCommissionAllocated) || allocation.buyCommissionAllocated < 0) return false;
-      if (typeof allocation.sellPrice !== 'number' || !Number.isFinite(allocation.sellPrice) || allocation.sellPrice <= 0 ||
-        !closeEnough(allocation.sellPrice, value.unitPrice)) return false;
-      if (typeof allocation.sellCommissionAllocated !== 'number' ||
-        !Number.isFinite(allocation.sellCommissionAllocated) || allocation.sellCommissionAllocated < 0) return false;
-      if (typeof allocation.financingCostAllocated !== 'number' ||
-        !Number.isFinite(allocation.financingCostAllocated) || allocation.financingCostAllocated < 0) return false;
-      if (typeof allocation.realizedPnl !== 'number' || !Number.isFinite(allocation.realizedPnl)) return false;
-      allocatedQuantity += allocation.quantity;
-      allocatedGross += allocation.quantity * allocation.sellPrice;
-      allocatedFees += allocation.buyCommissionAllocated + allocation.sellCommissionAllocated;
-      allocatedFinancing += allocation.financingCostAllocated;
-      allocatedPnl += allocation.realizedPnl;
-    }
-    if (value.quantity === undefined || !closeEnough(allocatedQuantity, value.quantity)) return false;
-    const saleQuantityDelta = value.type === 'cash-holding.sell'
-      ? value.cashHoldingQuantityDelta as number
-      : value.positionQuantityDelta as number;
-    if (!closeEnough(saleQuantityDelta, -value.quantity)) return false;
-    if (!closeEnough(allocatedGross, value.grossAmount)) return false;
-    if (value.fees === undefined || !closeEnough(allocatedFees, value.fees)) return false;
-    if (value.financingCost === undefined || !closeEnough(allocatedFinancing, value.financingCost)) return false;
-    if (value.realizedPnl === undefined || !closeEnough(allocatedPnl, value.realizedPnl)) return false;
-  }
-  if (value.corporateActionMultiplier !== undefined || value.corporateActionLotAdjustments !== undefined) {
-    if (value.type !== 'corporate-action' ||
-        typeof value.corporateActionMultiplier !== 'number' ||
-        !Number.isFinite(value.corporateActionMultiplier) ||
-        value.corporateActionMultiplier <= 0 ||
-        value.corporateActionMultiplier === 1 ||
-        !Array.isArray(value.corporateActionLotAdjustments) ||
-        value.corporateActionLotAdjustments.length === 0 ||
-        value.corporateActionLotAdjustments.length > 500 ||
-        !value.ticker || !value.externalReferenceId) return false;
-    const seenLotIds = new Set<string>();
-    const ledgerDeltas = { position: 0, 'cash-holding': 0 };
-    const multiplier = value.corporateActionMultiplier;
-    let quantityBeforeTotal = 0;
-    if ([value.cashDelta, value.marginDebtDelta, value.realizedMarginChargeDelta,
-      value.netAmount, value.externalCashFlowAmount, value.realizedPnl]
-      .some(amount => amount !== undefined && amount !== 0)) return false;
-    for (const rawAdjustment of value.corporateActionLotAdjustments) {
-      if (!isPlainRecord(rawAdjustment) ||
-          (rawAdjustment.ledger !== 'position' && rawAdjustment.ledger !== 'cash-holding') ||
-          typeof rawAdjustment.lotId !== 'string' || !rawAdjustment.lotId.trim() ||
-          rawAdjustment.lotId.length > 200 || seenLotIds.has(rawAdjustment.lotId) ||
-          typeof rawAdjustment.quantityBefore !== 'number' || !Number.isFinite(rawAdjustment.quantityBefore) || rawAdjustment.quantityBefore <= 0 ||
-          typeof rawAdjustment.quantityAfter !== 'number' || !Number.isFinite(rawAdjustment.quantityAfter) || rawAdjustment.quantityAfter <= 0 ||
-          typeof rawAdjustment.priceBefore !== 'number' || !Number.isFinite(rawAdjustment.priceBefore) || rawAdjustment.priceBefore <= 0 ||
-          typeof rawAdjustment.priceAfter !== 'number' || !Number.isFinite(rawAdjustment.priceAfter) || rawAdjustment.priceAfter <= 0 ||
-          typeof rawAdjustment.acquisitionDate !== 'string' ||
-          !/^\d{4}-\d{2}-\d{2}$/.test(rawAdjustment.acquisitionDate) ||
-          !Number.isFinite(Date.parse(rawAdjustment.acquisitionDate + 'T00:00:00.000Z')) ||
-          new Date(Date.parse(rawAdjustment.acquisitionDate + 'T00:00:00.000Z')).toISOString().slice(0, 10) !== rawAdjustment.acquisitionDate ||
-          typeof rawAdjustment.acquiredAt !== 'number' || !Number.isSafeInteger(rawAdjustment.acquiredAt) || rawAdjustment.acquiredAt <= 0 ||
-          !Number.isFinite(new Date(rawAdjustment.acquiredAt).getTime()) ||
-          !(rawAdjustment.openBuyCommission === null ||
-            (typeof rawAdjustment.openBuyCommission === 'number' && Number.isFinite(rawAdjustment.openBuyCommission) && rawAdjustment.openBuyCommission >= 0))) return false;
-      const acquiredDate = new Date(rawAdjustment.acquiredAt).toISOString().slice(0, 10);
-      if (acquiredDate !== rawAdjustment.acquisitionDate) return false;
-      if (Math.abs(rawAdjustment.quantityAfter - rawAdjustment.quantityBefore * multiplier) >
-            Math.max(1e-8, rawAdjustment.quantityAfter * 1e-8) ||
-          Math.abs(rawAdjustment.priceAfter - rawAdjustment.priceBefore / multiplier) >
-            Math.max(1e-8, rawAdjustment.priceAfter * 1e-8) ||
-          Math.abs(rawAdjustment.quantityBefore * rawAdjustment.priceBefore -
-            rawAdjustment.quantityAfter * rawAdjustment.priceAfter) >
-            Math.max(1e-6, rawAdjustment.quantityBefore * rawAdjustment.priceBefore * 1e-8)) return false;
-      seenLotIds.add(rawAdjustment.lotId);
-      quantityBeforeTotal += rawAdjustment.quantityBefore;
-      ledgerDeltas[rawAdjustment.ledger] += rawAdjustment.quantityAfter - rawAdjustment.quantityBefore;
-    }
-    const closeEnough = (left: number, right: number) =>
-      Math.abs(left - right) <= Math.max(1e-8, Math.max(Math.abs(left), Math.abs(right)) * 1e-8);
-    if (typeof value.quantity !== 'number' || !closeEnough(value.quantity, quantityBeforeTotal)) return false;
-    if ((Math.abs(ledgerDeltas.position) > 1e-8
-          ? typeof value.positionQuantityDelta !== 'number' || !closeEnough(value.positionQuantityDelta, ledgerDeltas.position)
-          : value.positionQuantityDelta !== undefined &&
-            (typeof value.positionQuantityDelta !== 'number' || Math.abs(value.positionQuantityDelta) > 1e-8)) ||
-        (Math.abs(ledgerDeltas['cash-holding']) > 1e-8
-          ? typeof value.cashHoldingQuantityDelta !== 'number' || !closeEnough(value.cashHoldingQuantityDelta, ledgerDeltas['cash-holding'])
-          : value.cashHoldingQuantityDelta !== undefined &&
-            (typeof value.cashHoldingQuantityDelta !== 'number' || Math.abs(value.cashHoldingQuantityDelta) > 1e-8))) return false;
-  }
+  if (!hasValidAcquisitionLot(value) ||
+    !hasValidSaleLotAllocations(value) ||
+    !hasValidCorporateActionLots(value)) return false;
   if (value.relatedEventId !== undefined && typeof value.relatedEventId !== 'string') return false;
   if (value.note !== undefined && typeof value.note !== 'string') return false;
-  if (value.historyFeeCorrection !== undefined) {
-    const correction = value.historyFeeCorrection;
-    if (value.type !== 'history.correction' || hasTransactionJournalDeltaCandidate(value) ||
-        !isPlainRecord(correction) ||
-        correction.kind !== 'closed-trade-margin-fee' ||
-        typeof correction.closedTradeId !== 'string' || !correction.closedTradeId.trim() || correction.closedTradeId.length > 180 ||
-        typeof correction.saleEventId !== 'string' || !correction.saleEventId.trim() || correction.saleEventId.length > 180 ||
-        (correction.revisionOfEventId !== undefined &&
-          (typeof correction.revisionOfEventId !== 'string' || !correction.revisionOfEventId.trim() || correction.revisionOfEventId.length > 200)) ||
-        correction.saleEventId !== value.relatedEventId ||
-        !isHistoryFeeSnapshot(correction.before, true) ||
-        !isHistoryFeeSnapshot(correction.after, false)) return false;
-  }
-  return true;
+  return hasValidHistoryFeeCorrection(value);
 }
 
 export function isPortfolioTransactionEventList(value: unknown): value is PortfolioTransactionEvent[] {

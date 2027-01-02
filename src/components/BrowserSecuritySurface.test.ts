@@ -54,6 +54,17 @@ describe('browser security source boundaries', () => {
     expect(iframeEmbeds).toEqual([]);
   });
 
+  it('keeps active-origin resource loading limited to the reviewed production document', () => {
+    const resourceSink = /<(?:img|iframe|video|audio|source|object|embed|script)\b|(?:document\.)?createElement\s*\(\s*['"](?:img|iframe|video|audio|source|object|embed|script)['"]\s*\)|\b(?:src|srcSet|poster)\s*=|(?:\.|\[['"])(?:src|srcset|poster)(?:['"]\])?\s*=/i;
+    const resourceFiles = productionSourceFiles(SOURCE_ROOT).flatMap(path =>
+      resourceSink.test(readFileSync(path, 'utf8'))
+        ? [path.slice(SOURCE_ROOT.length + 1)]
+        : []
+    );
+
+    expect(resourceFiles).toEqual([]);
+  });
+
   it('keeps raw HTML insertion APIs out of production application source', () => {
     const forbidden = /\b(?:dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML|srcdoc)\b|document\.write\s*\(/;
     const findings = productionSourceFiles(SOURCE_ROOT).flatMap(path => {

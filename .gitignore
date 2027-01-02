@@ -11,3 +11,4 @@ dist/
 .wrangler-*
 artifacts/
 worker-configuration.d.ts
+coverage/
