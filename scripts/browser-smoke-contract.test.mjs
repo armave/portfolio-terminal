@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const browserSmoke = readFileSync(new URL('./browser-smoke.mjs', import.meta.url), 'utf8');
+const browserSmoke = readFileSync(new URL('./browser-smoke.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 describe('Margin browser smoke quote-context ownership', () => {
   it('keeps the selected-ticker summary free of Quote Context after it moves to the ticker header', () => {
@@ -109,7 +109,7 @@ describe('Margin browser smoke quote-context ownership', () => {
   });
 
   it('seeds the synthetic owner portfolio into both local and IndexedDB recovery records after sync settles', () => {
-    const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
+    const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     expect(operationsSmoke).toContain("async function seedSyntheticPortfolio(page, worker)");
     expect(operationsSmoke).toContain("await waitForWorkspaceSyncReady(page)");
     expect(operationsSmoke).toContain("async function waitForWorkerRequestsToSettle(worker, label, timeoutMs = 20_000, quietWindowMs = 400)");
@@ -133,7 +133,7 @@ describe('Margin browser smoke quote-context ownership', () => {
   });
 
   it('accepts and encrypts the seeded cloud baseline before injecting a revision conflict', () => {
-    const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
+    const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     expect(operationsSmoke).toContain('worker.setCloudStateSnapshot(seededCloudSnapshot)');
     expect(operationsSmoke).toContain('The accepted legacy cloud fixture was not upgraded to an encrypted snapshot.');
     expect(operationsSmoke).toContain("const statePostsBeforeConflict = worker.count('POST', '/api/state')");

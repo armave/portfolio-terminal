@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const historySource = readFileSync(new URL('./GuestTrancheHistory.tsx', import.meta.url), 'utf8');
+const historySource = readFileSync(new URL('./GuestTrancheHistory.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 describe('guest History presentation', () => {
   it('uses History terminology and keeps the history table semantically labelled', () => {

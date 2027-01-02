@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const readRepoFile = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+const readRepoFile = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 describe('change-aware CI execution', () => {
   it('keeps documentation-only changes away from application jobs but retains secret scanning', () => {
