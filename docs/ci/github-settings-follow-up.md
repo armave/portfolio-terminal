@@ -224,3 +224,9 @@ The zero-approval rule is the current solo-maintainer policy. It permits a PR au
 The `cloudflare-production` environment has a custom deployment-branch policy for `main`, an active branch-policy protection rule, and administrator bypass disabled. No required environment reviewer is configured. Environment secret values were not read. This confirms the branch restriction only; it does not prove AWS/KMS readiness or authorize tenant financial-data activation.
 
 The repository reference payloads now contain no bypass actors. `dev-protection` has deletion, non-fast-forward, pull-request, required-check and update rules. The read-only live recheck and payload validation are recorded here; no production deployment or tenant-data operation occurred.
+
+## Required-context continuity for classified changes
+
+PR [#1421](https://github.com/armave/portfolio-terminal/pull/1421) exposed that the required production-build and browser-smoke jobs were reported as skipped for a successfully classified docs/test-only change. The live `dev-protection` ruleset requires both exact contexts, so the PR remained blocked despite every applicable check passing.
+
+The workflow now separates the resource-intensive build/browser execution jobs from the required status contexts. The required contexts always run a small outcome gate: they pass when classification succeeds and either the applicable job succeeds or a non-applicable job is correctly skipped; classifier failures, invalid classifications, unexpected skips, and failed applicable jobs fail closed. This preserves strict PR protection without bypassing rules or pretending skipped app validation ran.

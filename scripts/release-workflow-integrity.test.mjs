@@ -9,8 +9,35 @@ describe('change-aware CI execution', () => {
     const security = readRepoFile('.github/workflows/security.yml');
     expect(ci).toContain("needs.detect-changes.outputs.run_quality == 'true'");
     expect(ci).toContain("needs.detect-changes.outputs.run_browser == 'true'");
+    expect(ci).toContain('name: Build production artifact for browser-impacting changes');
+    expect(ci).toContain('name: Production build and artifact');
+    expect(ci).toContain('name: Production browser smoke and performance execution');
+    expect(ci).toContain('name: Production browser smoke and performance');
     expect(security).toContain('name: New-commit secret scan');
     expect(security).toContain("if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}");
+  });
+
+  it('emits fail-closed required build and browser contexts for classified no-op changes', () => {
+    const ci = readRepoFile('.github/workflows/ci.yml');
+    const buildGateStart = ci.indexOf('  production-build-check:');
+    const browserGateStart = ci.indexOf('  browser-smoke-check:', buildGateStart);
+    const operationsStart = ci.indexOf('  operations-browser:', browserGateStart);
+    const buildGate = ci.slice(buildGateStart, browserGateStart);
+    const browserGate = ci.slice(browserGateStart, operationsStart);
+
+    expect(buildGate).toContain('name: Production build and artifact');
+    expect(buildGate).toContain('if: ${{ always() }}');
+    expect(buildGate).toContain('CLASSIFICATION_RESULT: ${{ needs.detect-changes.result }}');
+    expect(buildGate).toContain('BUILD_RESULT: ${{ needs.production-build.result }}');
+    expect(buildGate).toContain('Changed-file classification succeeded and confirmed the production build is not applicable.');
+    expect(buildGate).toContain('the required build context fails closed.');
+
+    expect(browserGate).toContain('name: Production browser smoke and performance');
+    expect(browserGate).toContain('if: ${{ always() }}');
+    expect(browserGate).toContain('BUILD_RESULT: ${{ needs.production-build.result }}');
+    expect(browserGate).toContain('BROWSER_RESULT: ${{ needs.browser-smoke.result }}');
+    expect(browserGate).toContain('Changed-file classification succeeded and confirmed production browser smoke is not applicable.');
+    expect(browserGate).toContain('the required browser context fails closed.');
   });
 
   it('keeps financial regression automatically covered by the single full Vitest run', () => {
@@ -330,8 +357,8 @@ describe('actionable CI failure diagnostics', () => {
     expect(summaryAction).toContain('CI failure diagnostics (fallback)');
     for (const jobName of [
       'Static validation and unit tests',
-      'Production build and artifact',
-      'Production browser smoke and performance',
+      'Build production artifact for browser-impacting changes',
+      'Production browser smoke and performance execution',
       'Coverage baseline and thresholds'
     ]) {
       expect(ci).toContain('job-name: ' + jobName);
