@@ -1,13 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import { createFreedomStreamTicketHandlers } from "./freedomStreamTickets.js";
 
-function createHarness({ stub = { fetch: vi.fn() }, sessionFailure = null } = {}) {
+function createHarness({ stub = { fetch: vi.fn() }, sessionFailure = null, marketDataFailure = null } = {}) {
   const dependencies = {
     getBrokerStreamStub: vi.fn(() => stub),
     ensureBrokerStreamCooldownMigrated: vi.fn(async () => null),
     logServerDiagnostic: vi.fn()
   };
-  const proxy = { ensureFreedomTradeNetSession: vi.fn(async () => sessionFailure) };
+  const proxy = {
+    ensureFreedomTradeNetSession: vi.fn(async () => sessionFailure),
+    ensureFreedomTradeNetMarketDataAvailable: vi.fn(async () =>
+      typeof marketDataFailure === "function" ? marketDataFailure() : marketDataFailure)
+  };
   return { handlers: createFreedomStreamTicketHandlers(dependencies, proxy), dependencies, proxy, stub };
 }
 
@@ -55,6 +59,36 @@ describe("Freedom stream ticket routes", () => {
     expect(h.stub.fetch).not.toHaveBeenCalled();
   });
 
+  it("blocks quote and Market Depth ticket minting after a confirmed HMAC edge denial", async () => {
+    const marketDataFailure = () => Response.json({
+      ok: false,
+      provider: "Freedom TradeNet",
+      code: "access_forbidden",
+      error: "TradeNet API-key WebSocket access is blocked by its Cloudflare edge.",
+      diagnostics: { phase: "api_key_websocket_edge_denied_cooldown" }
+    }, { status: 403 });
+    const h = createHarness({ marketDataFailure });
+    const routes = [
+      ["freedom-quote-stream-ticket", "symbols=AAPL,MSFT", "guest", "guest-1"],
+      ["freedom-market-depth-stream-ticket", "symbol=AAPL", "admin", "admin-1"]
+    ];
+    for (const [action, query, role, account] of routes) {
+      const request = new Request(`https://worker.test/?action=${action}&${query}`);
+      const response = await h.handlers.handleFreedomStreamTicketRoute(
+        request, {}, new URL(request.url), action, role, account, {}
+      );
+      expect(response?.status).toBe(403);
+      await expect(response?.json()).resolves.toMatchObject({
+        code: "access_forbidden",
+        diagnostics: { phase: "api_key_websocket_edge_denied_cooldown" }
+      });
+    }
+    expect(h.proxy.ensureFreedomTradeNetMarketDataAvailable).toHaveBeenCalledTimes(2);
+    expect(h.dependencies.ensureBrokerStreamCooldownMigrated).toHaveBeenCalledTimes(2);
+    expect(h.stub.fetch).not.toHaveBeenCalled();
+    expect(h.proxy.ensureFreedomTradeNetSession).not.toHaveBeenCalled();
+  });
+
   it("rejects non-upgrade and malformed-ticket socket requests before proxy access", async () => {
     const h = createHarness();
     const wrongMethod = new Request("https://worker.test/?action=freedom-quote-socket");
@@ -95,6 +129,7 @@ describe("Freedom stream ticket routes", () => {
     expect(response?.status).toBe(200);
     expect(h.proxy.ensureFreedomTradeNetSession).not.toHaveBeenCalled();
     expect(h.dependencies.ensureBrokerStreamCooldownMigrated).toHaveBeenCalledOnce();
+    expect(h.proxy.ensureFreedomTradeNetMarketDataAvailable).toHaveBeenCalledOnce();
     expect(await response?.json()).toMatchObject({ ok: true, symbol: "AAPL.US", ticket: "b".repeat(64) });
     expect(await stub.fetch.mock.calls[0][0].clone().json()).toEqual({
       accountId: "admin-8", role: "admin", symbol: "AAPL.US", batchProtocolVersion: 1
@@ -115,6 +150,7 @@ describe("Freedom stream ticket routes", () => {
     expect(response?.status).toBe(200);
     expect(h.proxy.ensureFreedomTradeNetSession).not.toHaveBeenCalled();
     expect(h.dependencies.ensureBrokerStreamCooldownMigrated).toHaveBeenCalledOnce();
+    expect(h.proxy.ensureFreedomTradeNetMarketDataAvailable).toHaveBeenCalledOnce();
     expect(await response?.json()).toMatchObject({ ok: true, symbols: ["AAPL.US", "MSFT.US"] });
     expect(await stub.fetch.mock.calls[0][0].clone().json()).toMatchObject({
       accountId: "guest-12", role: "guest", symbols: ["AAPL.US", "MSFT.US"]

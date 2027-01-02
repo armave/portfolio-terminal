@@ -1,6 +1,7 @@
 // @ts-check
 
 import { TRADE_NET_UPSTREAM_TIMEOUT_MS } from "../src/services/tradeNetTimeouts.js";
+import { requestTradeNetSessionInfo } from "../src/services/freedomTradeNet.js";
 import { PortfolioStateDO } from "../state-store.js";
 import { createFreedomMarketDepthBook } from "../src/services/freedomMarketDepth.js";
 import { fetchFreedomTradeNetWebSocket, hasFreedomMarketDepthSnapshot } from "./freedomMarketDepthTransport.js";
@@ -28,7 +29,8 @@ import {
   readFreedomTradeNetLoginCooldown as readFreedomTradeNetLoginCooldownImpl,
   writeFreedomTradeNetLoginCooldown as writeFreedomTradeNetLoginCooldownImpl,
   clearFreedomTradeNetLoginCooldown as clearFreedomTradeNetLoginCooldownImpl,
-  FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY
+  FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY,
+  FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY
 } from "./freedomSocketBroker.js";
 
 /** @typedef {import("../src/types/workerContracts").BrokerStreamCooldown} BrokerStreamCooldown */
@@ -58,6 +60,7 @@ const CORS_HEADERS = Object.freeze({
 // The SID is deliberately never persisted to Durable Object storage.
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FREEDOM_TRADENET_SESSION_CACHE_TTL_MS = 13 * DAY_MS;
+const FREEDOM_TRADENET_RECOVERED_SESSION_CACHE_TTL_MS = 15 * 60 * 1_000;
 const FREEDOM_UPSTREAM_RECONNECT_DELAYS_MS = [2_000, 5_000, 10_000, 30_000, 60_000];
 const FREEDOM_DEPTH_STREAM_TICKET_TTL_MS = 60_000;
 const FREEDOM_DEPTH_STREAM_MAX_LIFETIME_MS = 30 * 60 * 1000;
@@ -232,7 +235,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
   constructor(ctx, env) {
     super(ctx, env);
     /** @type {{sid:string, expiresAt:number}|null} */ this.freedomTradeNetSession = null;
-    /** @type {Promise<string>|null} */ this.freedomTradeNetLoginPromise = null;
+    /** @type {Promise<{sid:string,cacheTtlMs:number}>|null} */ this.freedomTradeNetSessionPromise = null;
     /** @type {BrokerStreamCooldown|null} */ this.freedomTradeNetLoginCooldown = null;
     this.freedomTradeNetLoginCooldownLoaded = false;
     /** @type {WebSocket|null} */ this.freedomQuoteUpstream = null;
@@ -288,6 +291,68 @@ export class BrokerStreamDO extends PortfolioStateDO {
     return writeFreedomTradeNetLoginCooldownImpl(this, kind, retryAfterMs);
   }
 
+  async readFreedomTradeNetApiKeyEdgeDenial() {
+    const stored = await this.ctx.storage.get(FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY);
+    if (isRecord(stored) && stored.kind === "api_key_edge_denied" && stored.until === null) {
+      return "api_key_edge_denied";
+    }
+    // The pre-separation edge_denied kind could have originated from either
+    // auth path. Keep it fail-closed for public HMAC as well as private SID,
+    // but retain the ambiguous classification until an operator clears it.
+    const legacy = await this.ctx.storage.get(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY);
+    if (isRecord(legacy) && legacy.kind === "edge_denied" && legacy.until === null) {
+      return "legacy_edge_denied";
+    }
+    return null;
+  }
+
+  async writeFreedomTradeNetApiKeyEdgeDenial() {
+    await this.ctx.storage.put(FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY, {
+      kind: "api_key_edge_denied",
+      until: null
+    });
+  }
+
+  createFreedomTradeNetApiKeyEdgeDeniedError(denialKind = "api_key_edge_denied") {
+    return createTradeNetSafeError("access_forbidden", 403, {
+      phase: denialKind === "legacy_edge_denied"
+        ? "legacy_edge_denied_cooldown"
+        : "api_key_websocket_edge_denied_cooldown",
+      ...(denialKind === "api_key_edge_denied" ? {
+        apiKeyHandshakeResponseReceived: true,
+        apiKeyHandshakeStatus: 403
+      } : {}),
+      upstreamHttpStatus: 403,
+      responseContentType: "html",
+      responseBodyFormat: "html",
+      upstreamServer: "cloudflare"
+    });
+  }
+
+  async handleFreedomTradeNetApiKeyEdgeDenialRequest(request) {
+    if (request.method === "GET") {
+      const denialKind = await this.readFreedomTradeNetApiKeyEdgeDenial();
+      if (!denialKind) return authJson({ ok: true, blocked: false });
+      const error = this.createFreedomTradeNetApiKeyEdgeDeniedError(denialKind);
+      const safeError = getTradeNetErrorResponse(error);
+      return authJson({
+        ok: false,
+        code: "access_forbidden",
+        error: safeError.message,
+        diagnostics: safeError.diagnostics
+      }, 403);
+    }
+    if (request.method === "POST") {
+      await this.writeFreedomTradeNetApiKeyEdgeDenial();
+      return authJson({ ok: true, blocked: true });
+    }
+    if (request.method === "DELETE") {
+      await this.ctx.storage.delete(FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY);
+      return authJson({ ok: true, blocked: false });
+    }
+    return authJson({ error: "Method not allowed." }, 405);
+  }
+
   async clearFreedomTradeNetLoginCooldown() {
     return clearFreedomTradeNetLoginCooldownImpl(this);
   }
@@ -336,9 +401,9 @@ export class BrokerStreamDO extends PortfolioStateDO {
       // This is an intermediary HTML denial, not a normal TradeNet JSON
       // credential rejection. With no provider retry window, pause all SID
       // password-login attempts until broker support confirms recovery.
-      await this.writeFreedomTradeNetLoginCooldown("edge_denied", null);
+      await this.writeFreedomTradeNetLoginCooldown("login_edge_denied", null);
       throw createTradeNetSafeError("access_forbidden", 403, {
-        phase: "login_response_validation",
+        phase: "login_edge_denied_response",
         loginResponseReceived: true,
         loginHttpStatus: response.status,
         upstreamHttpStatus: response.status,
@@ -381,17 +446,38 @@ export class BrokerStreamDO extends PortfolioStateDO {
     return sid;
   }
 
-  async getFreedomTradeNetSession() {
-    const now = Date.now();
-    if (this.freedomTradeNetSession && this.freedomTradeNetSession.expiresAt > now) {
-      return this.freedomTradeNetSession.sid;
-    }
-    if (this.freedomTradeNetSession) this.freedomTradeNetSession = null;
+  async requestFreedomTradeNetSidInfo() {
+    // Preserve legacy password-only deployments. When the API keypair is
+    // configured, getSidInfo is always attempted before a new broker login.
+    if (!this.env.FREEDOM_PUBLIC_KEY && !this.env.FREEDOM_PRIVATE_KEY) return null;
+    return requestTradeNetSessionInfo(this.env);
+  }
 
+  async requestFreedomTradeNetSessionWithRecovery() {
+    // getSidInfo is read-only and API-key HMAC authenticated. It recovers the
+    // latest active session after a Durable Object restart without opening a
+    // new broker login or consuming the broker's password-login allowance.
+    const sessionInfo = await this.requestFreedomTradeNetSidInfo();
+    if (sessionInfo?.sid) {
+      // getSidInfo does not return the session's creation/expiry time. Keep a
+      // recovered SID cache short; a new authByLogin SID has a known 14-day
+      // lifetime and can retain the existing 13-day renewal safety margin.
+      return {
+        sid: sessionInfo.sid,
+        cacheTtlMs: FREEDOM_TRADENET_RECOVERED_SESSION_CACHE_TTL_MS
+      };
+    }
+
+    // Only a definitive "no active session" response permits password login.
+    // HMAC errors (including edge denial or invalid API credentials) propagate
+    // and never trigger a second authentication path.
+    const now = Date.now();
     const cooldown = await this.readFreedomTradeNetLoginCooldown();
     if (cooldown) {
       const loginBlocked = cooldown.kind === "login_blocked";
-      const edgeDenied = cooldown.kind === "edge_denied";
+      const loginEdgeDenied = cooldown.kind === "login_edge_denied";
+      const legacyEdgeDenied = cooldown.kind === "edge_denied";
+      const edgeDenied = loginEdgeDenied || legacyEdgeDenied;
       const retryAfterSeconds = typeof cooldown.until === "number" && Number.isFinite(cooldown.until)
         ? Math.max(1, Math.ceil((cooldown.until - now) / 1000))
         : null;
@@ -400,16 +486,19 @@ export class BrokerStreamDO extends PortfolioStateDO {
         loginBlocked ? 423 : edgeDenied ? 403 : 429
       );
       error.diagnostics = {
-        phase: edgeDenied ? "login_edge_denied_cooldown"
-          : loginBlocked ? "login_blocked_cooldown" : "login_rate_limit_cooldown",
+        phase: loginEdgeDenied ? "login_edge_denied_cooldown"
+          : legacyEdgeDenied ? "legacy_edge_denied_cooldown"
+            : loginBlocked ? "login_blocked_cooldown" : "login_rate_limit_cooldown",
         ...(edgeDenied ? {
-          loginResponseReceived: true,
-          loginHttpStatus: 403,
           upstreamHttpStatus: 403,
-          payloadReceived: false,
           responseContentType: "html",
           responseBodyFormat: "html",
           upstreamServer: "cloudflare"
+        } : {}),
+        ...(loginEdgeDenied ? {
+          loginResponseReceived: true,
+          loginHttpStatus: 403,
+          payloadReceived: false
         } : {}),
         ...(loginBlocked ? {} : edgeDenied ? {} : {
           providerErrorCode: 429,
@@ -422,24 +511,36 @@ export class BrokerStreamDO extends PortfolioStateDO {
       };
       throw error;
     }
+    return {
+      sid: await this.requestFreedomTradeNetSession(),
+      cacheTtlMs: FREEDOM_TRADENET_SESSION_CACHE_TTL_MS
+    };
+  }
 
-    if (!this.freedomTradeNetLoginPromise) {
-      const loginPromise = this.requestFreedomTradeNetSession();
-      this.freedomTradeNetLoginPromise = loginPromise;
+  async getFreedomTradeNetSession() {
+    const now = Date.now();
+    if (this.freedomTradeNetSession && this.freedomTradeNetSession.expiresAt > now) {
+      return this.freedomTradeNetSession.sid;
     }
-    const pending = this.freedomTradeNetLoginPromise;
+    if (this.freedomTradeNetSession) this.freedomTradeNetSession = null;
+
+    if (!this.freedomTradeNetSessionPromise) {
+      const sessionPromise = this.requestFreedomTradeNetSessionWithRecovery();
+      this.freedomTradeNetSessionPromise = sessionPromise;
+    }
+    const pending = this.freedomTradeNetSessionPromise;
     try {
-      const sid = await pending;
-      if (this.freedomTradeNetLoginPromise === pending) {
+      const session = await pending;
+      if (this.freedomTradeNetSessionPromise === pending) {
         this.freedomTradeNetSession = {
-          sid,
-          expiresAt: Date.now() + FREEDOM_TRADENET_SESSION_CACHE_TTL_MS
+          sid: session.sid,
+          expiresAt: Date.now() + session.cacheTtlMs
         };
       }
-      return sid;
+      return session.sid;
     } finally {
-      if (this.freedomTradeNetLoginPromise === pending) {
-        this.freedomTradeNetLoginPromise = null;
+      if (this.freedomTradeNetSessionPromise === pending) {
+        this.freedomTradeNetSessionPromise = null;
       }
     }
   }
@@ -454,14 +555,18 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const publicKey = this.env.FREEDOM_PUBLIC_KEY;
     const privateKey = this.env.FREEDOM_PRIVATE_KEY;
     if (publicKey && privateKey && this.env.FREEDOM_LOGIN) {
+      const denialKind = await this.readFreedomTradeNetApiKeyEdgeDenial();
+      if (denialKind) {
+        throw this.createFreedomTradeNetApiKeyEdgeDeniedError(denialKind);
+      }
       const apiKeyUrl = await createTradeNetApiKeyWebSocketUrl(publicKey, privateKey);
       const apiKeyResponse = await fetchFreedomTradeNetWebSocket(apiKeyUrl);
       if (apiKeyResponse.status === 101 && apiKeyResponse.webSocket) {
         return { response: apiKeyResponse, sid: null };
       }
       if (isTradeNetCloudflareHtmlForbidden(apiKeyResponse)) {
-        await this.writeFreedomTradeNetLoginCooldown("edge_denied", null);
-        return { response: apiKeyResponse, sid: null };
+        await this.writeFreedomTradeNetApiKeyEdgeDenial();
+        throw this.createFreedomTradeNetApiKeyEdgeDeniedError();
       }
       if (![401, 403].includes(apiKeyResponse.status)) {
         return { response: apiKeyResponse, sid: null };
@@ -1189,7 +1294,17 @@ export class BrokerStreamDO extends PortfolioStateDO {
   recordFreedomUpstreamFailure(stream, error = null) {
     // Provider lockouts/throttles own their Retry-After policy; do not replace it
     // with an application-generated recovery window.
-    if (error instanceof Error && [423, 429].includes(Number(/** @type {TradeNetRouteError} */ (error).status))) return;
+    if (error instanceof Error) {
+      const routeError = /** @type {TradeNetRouteError} */ (error);
+      const diagnostics = routeError.diagnostics && typeof routeError.diagnostics === "object" &&
+        !Array.isArray(routeError.diagnostics)
+        ? /** @type {Record<string, unknown>} */ (routeError.diagnostics)
+        : {};
+      if ([423, 429].includes(Number(routeError.status)) ||
+          (Number(routeError.status) === 403 &&
+            ["api_key_websocket_edge_denied_cooldown", "legacy_edge_denied_cooldown"]
+              .includes(String(diagnostics.phase)))) return;
+    }
     const prefix = stream === "quotes" ? "freedomQuote" : "freedomAccount";
     const retryAtKey = `${prefix}UpstreamRetryAt`;
     const attemptKey = `${prefix}UpstreamRetryAttempt`;
@@ -1517,7 +1632,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const eventName = packet[0];
     if (eventName === "userData") {
       const userData = packet[1];
-      if (!isTradeNetProductionSession(userData)) {
+      if (!isTradeNetProductionSessionForLogin(userData, this.env?.FREEDOM_LOGIN || "")) {
         this.invalidateFreedomTradeNetSession(sid);
         const error = new Error("TradeNet authenticated a demo or non-production account stream.");
         this.freedomAccountUpstreamWaiter?.reject(error);
@@ -1783,7 +1898,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
         : isTradeNetProductionSessionForLogin(userData, this.env?.FREEDOM_LOGIN || "");
       if (!validProductionSession) {
         if (sid) this.invalidateFreedomTradeNetSession(sid);
-        const error = new Error("TradeNet authenticated a non-production or unexpected quote identity.");
+        const error = new Error("TradeNet authenticated a demo or non-production quote session.");
         this.freedomQuoteUpstreamWaiter?.reject(error);
         this.freedomQuoteUpstreamReady = false;
         try { socket.close(1008, "Production TradeNet session required"); } catch { /* ignore */ }
@@ -2077,6 +2192,9 @@ export class BrokerStreamDO extends PortfolioStateDO {
 
     if (url.pathname === "/internal/freedom-tradenet-cooldown/migration") {
       return this.handleLegacyCooldownMigrationRequest(request);
+    }
+    if (url.pathname === "/internal/freedom-tradenet-api-key-edge-denial") {
+      return this.handleFreedomTradeNetApiKeyEdgeDenialRequest(request);
     }
     if (url.pathname === "/internal/freedom-net-assets-observations") {
       return this.handleBrokerNetAssetsHistoryRequest(request);

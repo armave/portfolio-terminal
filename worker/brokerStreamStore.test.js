@@ -1,10 +1,81 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
 import { BrokerStreamDO } from "./brokerStreamStore.js";
-import { FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY } from "./freedomSocketBroker.js";
+import {
+  FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY,
+  FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY
+} from "./freedomSocketBroker.js";
 import { TRADE_NET_UPSTREAM_TIMEOUT_MS } from "../src/services/tradeNetTimeouts.js";
+import { TRADE_NET_USER_AGENT } from "./tradenetHttp.js";
+import {
+  isTradeNetProductionSessionForLogin,
+  openTradeNetApiKeyWebSocket,
+  openTradeNetWebSocket
+} from "./tradenetWs.js";
+import { fetchFreedomTradeNetWebSocket } from "./freedomMarketDepthTransport.js";
 
 const INTERNAL_AUTH_SECRET = "broker-stream-internal-test-secret-at-least-32-bytes";
+
+describe("TradeNet WebSocket request identity and userData validation", () => {
+  it("sends the descriptive User-Agent on all three WebSocket upgrade helpers", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const upstream = { status: 101, webSocket: {} };
+    const fetchMock = vi.fn(async () => upstream);
+    vi.stubGlobal("fetch", fetchMock);
+    const signal = new AbortController().signal;
+
+    await openTradeNetWebSocket("sid-fixture", signal);
+    await openTradeNetApiKeyWebSocket("fixture-public-key", "fixture-private-key", signal);
+    await fetchFreedomTradeNetWebSocket("https://wss.tradernet.com/", fetchMock);
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const calls = fetchMock.mock.calls;
+    for (const [requestUrl, requestInit] of calls) {
+      const headers = new Headers(requestInit?.headers);
+      expect(headers.get("Upgrade")).toBe("websocket");
+      expect(headers.get("User-Agent")).toBe(TRADE_NET_USER_AGENT);
+    }
+
+    const sidUrl = new URL(calls[0][0]);
+    expect(sidUrl.searchParams.get("SID")).toBe("sid-fixture");
+
+    const apiKeyUrl = new URL(calls[1][0]);
+    expect(apiKeyUrl.searchParams.get("X-NtApi-PublicKey")).toBe("fixture-public-key");
+    expect(apiKeyUrl.searchParams.get("X-NtApi-Sig")).toMatch(/^[a-f0-9]{64}$/);
+    expect(apiKeyUrl.searchParams.get("X-NtApi-Timestamp")).toMatch(/^\d+$/);
+    expect(apiKeyUrl.searchParams.has("SID")).toBe(false);
+    expect(apiKeyUrl.toString()).not.toContain("fixture-private-key");
+    const apiKeyHeaders = new Headers(calls[1][1]?.headers);
+    expect(apiKeyHeaders.has("X-NtApi-PublicKey")).toBe(false);
+    expect(apiKeyHeaders.has("X-NtApi-Sig")).toBe(false);
+    expect(apiKeyHeaders.has("X-NtApi-Timestamp")).toBe(false);
+
+    expect(calls[2][0]).toBe("https://wss.tradernet.com/");
+  });
+
+  it("accepts omitted isDemo only for matching production login frames", () => {
+    const base = { mode: "prod", real: true, authLogin: "Broker@Example.com" };
+    expect(isTradeNetProductionSessionForLogin(
+      { ...base, isDemo: false }, "broker@example.com"
+    )).toBe(true);
+    expect(isTradeNetProductionSessionForLogin(base, "broker@example.com")).toBe(true);
+    expect(isTradeNetProductionSessionForLogin(
+      { ...base, isDemo: true }, "broker@example.com"
+    )).toBe(false);
+    expect(isTradeNetProductionSessionForLogin(
+      { ...base, isDemo: "false" }, "broker@example.com"
+    )).toBe(false);
+    expect(isTradeNetProductionSessionForLogin(
+      { ...base, authLogin: "another@example.com" }, "broker@example.com"
+    )).toBe(false);
+    expect(isTradeNetProductionSessionForLogin(
+      { ...base, mode: "demo" }, "broker@example.com"
+    )).toBe(false);
+    expect(isTradeNetProductionSessionForLogin(
+      { ...base, real: false }, "broker@example.com"
+    )).toBe(false);
+  });
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -104,6 +175,7 @@ describe("BrokerStreamDO remembered TradeNet SID cache", () => {
         .mockResolvedValueOnce("first-remembered-sid")
         .mockResolvedValueOnce("renewed-remembered-sid");
       durableObject.requestFreedomTradeNetSession = login;
+      durableObject.requestFreedomTradeNetSidInfo = vi.fn(async () => ({ sid: null, userId: null }));
 
       await expect(durableObject.getFreedomTradeNetSession()).resolves.toBe("first-remembered-sid");
       await vi.advanceTimersByTimeAsync(13 * 24 * 60 * 60 * 1000 - 1);
@@ -132,6 +204,111 @@ describe("BrokerStreamDO remembered TradeNet SID cache", () => {
     expect(durableObject.invalidateFreedomTradeNetSession("current-remembered-sid")).toBe(true);
     expect(durableObject.freedomTradeNetSession).toBeNull();
   });
+
+  it("recovers an active SID through API-key HMAC before password login, even with an old login cooldown", async () => {
+    const { storage, durableObject } = createBrokerStreamDO();
+    storage.values.set(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY, {
+      kind: "login_edge_denied",
+      until: null
+    });
+    const sidInfo = vi.fn().mockResolvedValue({
+      sid: "recovered-active-session-sid",
+      userId: 123456
+    });
+    const passwordLogin = vi.fn();
+    durableObject.requestFreedomTradeNetSidInfo = sidInfo;
+    durableObject.requestFreedomTradeNetSession = passwordLogin;
+
+    await expect(durableObject.getFreedomTradeNetSession()).resolves.toBe("recovered-active-session-sid");
+    expect(sidInfo).toHaveBeenCalledOnce();
+    expect(passwordLogin).not.toHaveBeenCalled();
+    // Recovery must not clear password-login or ambiguous legacy cooldown state.
+    expect(storage.values.get(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY)).toEqual({
+      kind: "login_edge_denied",
+      until: null
+    });
+    expect(durableObject.freedomTradeNetSession?.sid).toBe("recovered-active-session-sid");
+  });
+
+  it("creates a password session only after getSidInfo explicitly reports no active SID", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const sidInfo = vi.fn().mockResolvedValue({ sid: null, userId: null });
+    const passwordLogin = vi.fn().mockResolvedValue("new-password-session-sid");
+    durableObject.requestFreedomTradeNetSidInfo = sidInfo;
+    durableObject.requestFreedomTradeNetSession = passwordLogin;
+
+    await expect(durableObject.getFreedomTradeNetSession()).resolves.toBe("new-password-session-sid");
+    expect(sidInfo).toHaveBeenCalledOnce();
+    expect(passwordLogin).toHaveBeenCalledOnce();
+  });
+
+  it("does not fall back to password login when the API-key SID lookup fails", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const sidInfo = vi.fn().mockRejectedValue(Object.assign(new Error("HMAC lookup rejected"), {
+      status: 403,
+      code: "access_forbidden",
+      diagnostics: { phase: "api_response", requestCommand: "getSidInfo" }
+    }));
+    const passwordLogin = vi.fn();
+    durableObject.requestFreedomTradeNetSidInfo = sidInfo;
+    durableObject.requestFreedomTradeNetSession = passwordLogin;
+
+    await expect(durableObject.getFreedomTradeNetSession()).rejects.toMatchObject({
+      status: 403,
+      code: "access_forbidden"
+    });
+    expect(sidInfo).toHaveBeenCalledOnce();
+    expect(passwordLogin).not.toHaveBeenCalled();
+  });
+
+  it("preserves the legacy password-only session path when no API-key pair is configured", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const passwordLogin = vi.fn().mockResolvedValue("legacy-password-session-sid");
+    durableObject.requestFreedomTradeNetSession = passwordLogin;
+
+    await expect(durableObject.getFreedomTradeNetSession()).resolves.toBe("legacy-password-session-sid");
+    expect(passwordLogin).toHaveBeenCalledOnce();
+  });
+
+  it("fails closed on a partially configured API-key pair instead of password-login fallback", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    durableObject.env.FREEDOM_PUBLIC_KEY = "configured-public-key";
+    const passwordLogin = vi.fn();
+    durableObject.requestFreedomTradeNetSession = passwordLogin;
+
+    await expect(durableObject.getFreedomTradeNetSession()).rejects.toMatchObject({
+      code: "api_secrets_missing",
+      status: 503,
+      diagnostics: { phase: "api_signing", reason: "credentials_missing", requestCommand: "getSidInfo" }
+    });
+    expect(passwordLogin).not.toHaveBeenCalled();
+  });
+
+  it("refreshes recovered SIDs after 15 minutes because getSidInfo exposes no expiry", async () => {
+    vi.useFakeTimers();
+    try {
+      const { durableObject } = createBrokerStreamDO();
+      const sidInfo = vi.fn()
+        .mockResolvedValueOnce({ sid: "first-recovered-session-sid", userId: 123456 })
+        .mockResolvedValueOnce({ sid: "second-recovered-session-sid", userId: 123456 });
+      const passwordLogin = vi.fn();
+      durableObject.requestFreedomTradeNetSidInfo = sidInfo;
+      durableObject.requestFreedomTradeNetSession = passwordLogin;
+
+      await expect(durableObject.getFreedomTradeNetSession()).resolves.toBe("first-recovered-session-sid");
+      await vi.advanceTimersByTimeAsync(15 * 60 * 1_000 - 1);
+      await expect(durableObject.getFreedomTradeNetSession()).resolves.toBe("first-recovered-session-sid");
+      expect(sidInfo).toHaveBeenCalledOnce();
+
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(durableObject.getFreedomTradeNetSession()).resolves.toBe("second-recovered-session-sid");
+      expect(sidInfo).toHaveBeenCalledTimes(2);
+      expect(passwordLogin).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
 });
 
 describe("BrokerStreamDO cooldown migration boundary", () => {
@@ -490,6 +667,27 @@ describe("BrokerStreamDO stream lifecycle ownership", () => {
     for (let index = 0; index < 6; index += 1) await Promise.resolve();
   }
 
+  it("rejects a recovered SID whose private account stream identity differs from the configured broker login", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    durableObject.env.FREEDOM_LOGIN = "broker-login";
+    durableObject.getFreedomTradeNetSession = vi.fn(async () => "recovered-sid");
+    const upstream = createSocket();
+    const originalFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async () => ({ status: 101, webSocket: upstream.socket })));
+    try {
+      const connecting = durableObject.connectFreedomAccountUpstream();
+      await settleMicrotasks();
+      upstream.emit("message", { data: JSON.stringify(["userData", {
+        isDemo: false, real: true, mode: "prod", authLogin: "another-account"
+      }]) });
+      await expect(connecting).rejects.toThrow("TradeNet authenticated");
+      expect(durableObject.freedomAccountUpstreamReady).toBe(false);
+      expect(upstream.socket.close).toHaveBeenCalledWith(1008, "Production TradeNet session required");
+    } finally {
+      vi.stubGlobal("fetch", originalFetch);
+    }
+  });
+
   it("normalizes quote symbols and rejects invalid symbol sets", () => {
     const { durableObject } = createBrokerStreamDO();
     expect(durableObject.normalizeFreedomQuoteSymbols([" aapl ", "AAPL.US", "msft"])).toEqual([
@@ -634,7 +832,9 @@ describe("BrokerStreamDO stream lifecycle ownership", () => {
       const connecting = accountHarness.durableObject.connectFreedomAccountUpstream();
       await settleMicrotasks();
       expect(accountHarness.durableObject.freedomAccountUpstreamWaiter).not.toBeNull();
-      accountHarness.durableObject.freedomAccountUpstreamWaiter.resolve();
+      account.emit("message", { data: JSON.stringify(["userData", {
+        isDemo: false, real: true, mode: "prod", authLogin: "broker-login"
+      }]) });
       await expect(connecting).resolves.toBeUndefined();
       expect(account.socket.accept).toHaveBeenCalledOnce();
       const accountRequestUrl = new URL(accountFetch.mock.calls[0][0]);
@@ -694,7 +894,10 @@ describe("BrokerStreamDO stream lifecycle ownership", () => {
       expect(parsedUrl.searchParams.get("X-NtApi-Timestamp")).toMatch(/^\d+$/);
       expect(parsedUrl.searchParams.has("SID")).toBe(false);
       expect(requestUrl).not.toContain("fixture-private-key");
-      expect(requestInit.headers).toEqual({ Upgrade: "websocket" });
+      expect(requestInit.headers).toEqual({
+        Upgrade: "websocket",
+        "User-Agent": TRADE_NET_USER_AGENT
+      });
       expect(durableObject.getFreedomTradeNetSession).not.toHaveBeenCalled();
 
       const resolve = vi.fn();
@@ -744,7 +947,7 @@ describe("BrokerStreamDO stream lifecycle ownership", () => {
     }
   });
 
-  it("does not fall back to password login after an API-key Cloudflare HTML 403", async () => {
+  it("stores API-key Cloudflare denial separately and blocks further HMAC attempts", async () => {
     const originalFetch = globalThis.fetch;
     const { storage, durableObject } = createBrokerStreamDO();
     durableObject.env.FREEDOM_LOGIN = "broker-login";
@@ -752,25 +955,111 @@ describe("BrokerStreamDO stream lifecycle ownership", () => {
     durableObject.env.FREEDOM_PRIVATE_KEY = "fixture-private-key";
     durableObject.getFreedomTradeNetSession = vi.fn();
     vi.stubGlobal("crypto", webcrypto);
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>blocked</html>", {
+    const fetchMock = vi.fn(async () => new Response("<html>blocked</html>", {
       status: 403,
       headers: {
         "Content-Type": "text/html",
         "Server": "cloudflare",
         "CF-Ray": "a720ffe5dce5c1c6-BUD"
       }
-    })));
+    }));
+    vi.stubGlobal("fetch", fetchMock);
     try {
-      await expect(durableObject.connectFreedomQuoteUpstream(["AAPL.US"]))
-        .rejects.toMatchObject({ status: 403 });
+      await expect(durableObject.ensureFreedomQuoteUpstream(["AAPL.US"]))
+        .rejects.toMatchObject({
+          status: 403,
+          diagnostics: { phase: "api_key_websocket_edge_denied_cooldown" }
+        });
+      expect(durableObject.freedomQuoteUpstreamRetryAt).toBe(0);
       expect(durableObject.getFreedomTradeNetSession).not.toHaveBeenCalled();
+      expect(storage.values.get(FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY)).toEqual({
+        kind: "api_key_edge_denied",
+        until: null
+      });
+      expect(storage.values.has(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY)).toBe(false);
+      expect(fetchMock).toHaveBeenCalledOnce();
+
+      await expect(durableObject.connectFreedomTradeNetMarketDataWebSocket())
+        .rejects.toMatchObject({
+          status: 403,
+          diagnostics: { phase: "api_key_websocket_edge_denied_cooldown" }
+        });
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(durableObject.getFreedomTradeNetSession).not.toHaveBeenCalled();
+    } finally {
+      vi.stubGlobal("fetch", originalFetch);
+    }
+  });
+
+  it("keeps a pre-upgrade ambiguous edge denial fail-closed for HMAC without reclassifying it", async () => {
+    const originalFetch = globalThis.fetch;
+    const { storage, durableObject } = createBrokerStreamDO();
+    durableObject.env.FREEDOM_LOGIN = "broker-login";
+    durableObject.env.FREEDOM_PUBLIC_KEY = "fixture-public-key";
+    durableObject.env.FREEDOM_PRIVATE_KEY = "fixture-private-key";
+    storage.values.set(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY, {
+      kind: "edge_denied",
+      until: null
+    });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await expect(durableObject.connectFreedomTradeNetMarketDataWebSocket()).rejects.toMatchObject({
+        status: 403,
+        code: "access_forbidden",
+        diagnostics: {
+          phase: "legacy_edge_denied_cooldown",
+          upstreamHttpStatus: 403,
+          responseBodyFormat: "html",
+          upstreamServer: "cloudflare"
+        }
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
       expect(storage.values.get(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY)).toEqual({
         kind: "edge_denied",
         until: null
       });
+      expect(storage.values.has(FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY)).toBe(false);
+
+      const preflight = await call(
+        durableObject,
+        "/internal/freedom-tradenet-api-key-edge-denial"
+      );
+      expect(preflight.status).toBe(403);
+      await expect(preflight.json()).resolves.toMatchObject({
+        code: "access_forbidden",
+        diagnostics: { phase: "legacy_edge_denied_cooldown" }
+      });
     } finally {
       vi.stubGlobal("fetch", originalFetch);
     }
+  });
+
+  it("exposes the API-key edge denial only through signed internal GET/POST/DELETE", async () => {
+    const { storage, durableObject } = createBrokerStreamDO();
+    const path = "/internal/freedom-tradenet-api-key-edge-denial";
+    await expect((await call(durableObject, path)).json()).resolves.toEqual({ ok: true, blocked: false });
+
+    const written = await call(durableObject, path, undefined, "POST");
+    expect(written.status).toBe(200);
+    await expect(written.json()).resolves.toEqual({ ok: true, blocked: true });
+    expect(storage.values.get(FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY)).toEqual({
+      kind: "api_key_edge_denied",
+      until: null
+    });
+
+    const blocked = await call(durableObject, path);
+    expect(blocked.status).toBe(403);
+    await expect(blocked.json()).resolves.toMatchObject({
+      ok: false,
+      code: "access_forbidden",
+      diagnostics: { phase: "api_key_websocket_edge_denied_cooldown", apiKeyHandshakeStatus: 403 }
+    });
+
+    const cleared = await call(durableObject, path, undefined, "DELETE");
+    expect(cleared.status).toBe(200);
+    await expect(cleared.json()).resolves.toEqual({ ok: true, blocked: false });
+    expect(storage.values.has(FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY)).toBe(false);
   });
 
   it("runs Market Depth upstream close and error callbacks without leaking sessions", async () => {
@@ -1177,7 +1466,7 @@ describe("BrokerStreamDO malformed and rejected request paths", () => {
         code: "access_forbidden",
         status: 403,
         diagnostics: {
-          phase: "login_response_validation",
+          phase: "login_edge_denied_response",
           loginHttpStatus: 403,
           upstreamHttpStatus: 403,
           responseContentType: "html",
@@ -1187,9 +1476,11 @@ describe("BrokerStreamDO malformed and rejected request paths", () => {
         }
       });
       expect(storage.values.get(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY)).toEqual({
-        kind: "edge_denied",
+        kind: "login_edge_denied",
         until: null
       });
+      expect(storage.values.has(FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY)).toBe(false);
+      durableObject.requestFreedomTradeNetSidInfo = vi.fn(async () => ({ sid: null, userId: null }));
 
       await expect(durableObject.getFreedomTradeNetSession()).rejects.toMatchObject({
         code: "access_forbidden",
@@ -1201,6 +1492,30 @@ describe("BrokerStreamDO malformed and rejected request paths", () => {
         }
       });
       expect(fetchMock).toHaveBeenCalledOnce();
+    } finally {
+      vi.stubGlobal("fetch", originalFetch);
+    }
+  });
+
+  it("labels a pre-upgrade ambiguous edge denial as legacy, not a confirmed login denial", async () => {
+    const { storage, durableObject } = createBrokerStreamDO();
+    storage.values.set(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY, { kind: "edge_denied", until: null });
+    durableObject.requestFreedomTradeNetSidInfo = vi.fn(async () => ({ sid: null, userId: null }));
+    const originalFetch = globalThis.fetch;
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await expect(durableObject.getFreedomTradeNetSession()).rejects.toMatchObject({
+        status: 403,
+        code: "access_forbidden",
+        diagnostics: {
+          phase: "legacy_edge_denied_cooldown",
+          upstreamHttpStatus: 403,
+          responseBodyFormat: "html",
+          upstreamServer: "cloudflare"
+        }
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       vi.stubGlobal("fetch", originalFetch);
     }

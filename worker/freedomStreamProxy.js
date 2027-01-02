@@ -27,6 +27,7 @@ import {
 /** @typedef {FreedomOrdersDiagnostics & {ordersSnapshot:ReturnType<typeof sanitizeFreedomActiveOrders>["orders"], tradesSnapshot:ReturnType<typeof sanitizeFreedomActiveOrders>["trades"], elapsedMs:number}} FreedomOrdersResult */
 /** @typedef {Record<string, unknown> & {endpoint:string, requestedEvent:string, subscriptionEvent:string, responseEvent:string, phase:string, handshakeResponseReceived:boolean, handshakeStatus:number|null, connectionOpened:boolean, subscriptionSent:boolean, userDataReceived:boolean, isDemo:boolean|null, sessionMode:string|null, eventReceived:boolean, messageCount:number, parseErrorCount:number, eventCounts:Record<string, number>, serverErrorCategory:"auth_or_session_rejected"|"upstream_error"|null, socketErrorObserved:boolean, closeCode:number|null}} FreedomEventDiagnostics */
 /** @typedef {FreedomEventDiagnostics & {eventSummary:Record<string, unknown>|null, eventPayload?:unknown, collectionDurationMs?:number, elapsedMs:number}} FreedomEventResult */
+/** @typedef {(env:Env,eventName:string,includePayload?:boolean,subscriptionData?:unknown,onPayload?:((payload:unknown)=>boolean|void),collectWindowMs?:number,corsHeaders?:Record<string,string>)=>Promise<FreedomEventResult>} FreedomEventDiagnosticRunner */
 
 /**
  * Create the authenticated TradeNet diagnostics, ticket, and WebSocket route handlers.
@@ -48,6 +49,53 @@ export function createFreedomStreamProxy(dependencies) {
     ensureBrokerStreamCooldownMigrated,
     fetchWithTimeout
   } = dependencies;
+
+  async function ensureFreedomTradeNetMarketDataAvailable(env, corsHeaders) {
+    if (!env?.FREEDOM_PUBLIC_KEY || !env?.FREEDOM_PRIVATE_KEY || !env?.FREEDOM_LOGIN) return null;
+    const stub = getBrokerStreamStub(env);
+    if (!stub) return jsonError("TradeNet market-data stream service is unavailable.", 503, corsHeaders);
+    try {
+      const response = await stub.fetch("https://broker-stream.internal/internal/freedom-tradenet-api-key-edge-denial", {
+        method: "GET",
+        headers: { "Cache-Control": "no-store" }
+      });
+      const payload = await response.json().catch(() => null);
+      if (response.ok && payload?.ok === true && payload.blocked === false) return null;
+      if (response.status === 403 && payload?.code === "access_forbidden" &&
+          payload?.diagnostics?.phase === "api_key_websocket_edge_denied_cooldown") {
+        return new Response(JSON.stringify({
+          ok: false,
+          provider: "Freedom TradeNet",
+          code: "access_forbidden",
+          error: "TradeNet API-key WebSocket access is blocked by its Cloudflare edge.",
+          diagnostics: payload.diagnostics
+        }), {
+          status: 403,
+          headers: { ...corsHeaders, "Cache-Control": "no-store" }
+        });
+      }
+      return jsonError("TradeNet market-data access status is unavailable.", 503, corsHeaders);
+    } catch {
+      return jsonError("TradeNet market-data access status is unavailable.", 503, corsHeaders);
+    }
+  }
+
+  async function recordFreedomTradeNetMarketDataEdgeDenial(env) {
+    const stub = getBrokerStreamStub(env);
+    if (!stub) throw createTradeNetSafeError("upstream_service_unavailable", 503);
+    try {
+      const response = await stub.fetch("https://broker-stream.internal/internal/freedom-tradenet-api-key-edge-denial", {
+        method: "POST",
+        headers: { "Cache-Control": "no-store" }
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.ok !== true || payload.blocked !== true) {
+        throw createTradeNetSafeError("upstream_service_unavailable", 503);
+      }
+    } catch {
+      throw createTradeNetSafeError("upstream_service_unavailable", 503);
+    }
+  }
 
 async function createFreedomDiagnosticSessionDirect(env) {
     if (!env.FREEDOM_LOGIN || !env.FREEDOM_PASSWORD) {
@@ -215,13 +263,20 @@ async function invalidateFreedomDiagnosticSession(env, sid) {
  * @param {string} eventName
  * @param {AbortSignal} signal
  * @param {Record<string,string>} corsHeaders
+ * @param {{ensure:(env:Env,corsHeaders:Record<string,string>)=>Promise<Response|null>,record:(env:Env)=>Promise<void>}=} [edgeGuard]
  * @returns {Promise<{response:Response & {webSocket?:WebSocket|null},sid:string|null}>}
  */
-async function openTradeNetDiagnosticSocket(env, eventName, signal, corsHeaders) {
+async function openTradeNetDiagnosticSocket(env, eventName, signal, corsHeaders, edgeGuard) {
     // TradeNet allows API-key WebSocket auth for quotes, orderBook and
     // market statuses. Portfolio and orders subscriptions require a SID.
     const supportsApiKey = ["quotes", "b", "markets"].includes(eventName);
     if (supportsApiKey && env.FREEDOM_PUBLIC_KEY && env.FREEDOM_PRIVATE_KEY && env.FREEDOM_LOGIN) {
+        if (!edgeGuard) throw createTradeNetSafeError("upstream_service_unavailable", 503);
+        const blocked = await edgeGuard.ensure(env, corsHeaders);
+        if (blocked) {
+            const payload = await blocked.clone().json().catch(() => null);
+            throw createTradeNetSafeError("access_forbidden", blocked.status || 403, payload?.diagnostics);
+        }
         const apiKeyResponse = await openTradeNetApiKeyWebSocket(
             env.FREEDOM_PUBLIC_KEY,
             env.FREEDOM_PRIVATE_KEY,
@@ -230,8 +285,19 @@ async function openTradeNetDiagnosticSocket(env, eventName, signal, corsHeaders)
         if (apiKeyResponse.status === 101 && apiKeyResponse.webSocket) {
             return { response: apiKeyResponse, sid: null };
         }
-        if (isTradeNetCloudflareHtmlForbidden(apiKeyResponse) ||
-            ![401, 403].includes(apiKeyResponse.status)) {
+        if (isTradeNetCloudflareHtmlForbidden(apiKeyResponse)) {
+            await edgeGuard.record(env);
+            throw createTradeNetSafeError("access_forbidden", 403, {
+                phase: "api_key_websocket_edge_denied_cooldown",
+                apiKeyHandshakeResponseReceived: true,
+                apiKeyHandshakeStatus: 403,
+                upstreamHttpStatus: 403,
+                responseContentType: "html",
+                responseBodyFormat: "html",
+                upstreamServer: "cloudflare"
+            });
+        }
+        if (![401, 403].includes(apiKeyResponse.status)) {
             return { response: apiKeyResponse, sid: null };
         }
     }
@@ -362,9 +428,15 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
                         diagnostics.isDemo = typeof payload?.isDemo === "boolean" ? payload.isDemo : null;
                         const mode = String(payload?.mode || "").trim().toLowerCase();
                         diagnostics.sessionMode = ["prod", "demo", "test", "paper", "beta"].includes(mode) ? mode : "unknown";
-                        if (!isTradeNetProductionSession(payload)) {
-                            diagnostics.phase = "demo_session";
-                            const error = createTradeNetRouteError("TradeNet authenticated a demo or non-production session.");
+                        const productionSession = isTradeNetProductionSession(payload);
+                        const matchesConfiguredLogin = isTradeNetProductionSessionForLogin(
+                            payload, env.FREEDOM_LOGIN || ""
+                        );
+                        if (!matchesConfiguredLogin) {
+                            diagnostics.phase = productionSession ? "identity_mismatch" : "demo_session";
+                            const error = createTradeNetRouteError(productionSession
+                                ? "TradeNet authenticated an unexpected broker account identity."
+                                : "TradeNet authenticated a demo or non-production session.");
                             error.status = 403;
                             finish(error);
                             return;
@@ -716,6 +788,7 @@ function summarizeFreedomStreamEvent(eventName, payload) {
  * @param {((payload: unknown) => boolean|void)|undefined} onPayload
  * @param {number} collectWindowMs
  * @param {Record<string,string>} corsHeaders
+ * @param {{ensure:(env:Env,corsHeaders:Record<string,string>)=>Promise<Response|null>,record:(env:Env)=>Promise<void>}} edgeGuard
  * @returns {Promise<FreedomEventResult>}
  */
 async function diagnoseFreedomEventStream(
@@ -725,7 +798,8 @@ async function diagnoseFreedomEventStream(
     subscriptionData = undefined,
     onPayload = undefined,
     collectWindowMs = 0,
-    corsHeaders
+    corsHeaders,
+    edgeGuard
 ) {
     /** @type {string|null} */ let sid = null;
     const startedAt = Date.now();
@@ -801,7 +875,7 @@ async function diagnoseFreedomEventStream(
             finish(null);
         }, 8000);
 
-        openTradeNetDiagnosticSocket(env, eventName, abortController.signal, corsHeaders)
+        openTradeNetDiagnosticSocket(env, eventName, abortController.signal, corsHeaders, edgeGuard)
             .then(connection => {
                 const { response: upstreamResponse, sid: sessionSid } = connection;
                 sid = sessionSid;
@@ -843,16 +917,16 @@ async function diagnoseFreedomEventStream(
                         diagnostics.isDemo = typeof userData?.isDemo === "boolean" ? userData.isDemo : null;
                         const mode = String(userData?.mode || "").trim().toLowerCase();
                         diagnostics.sessionMode = ["prod", "demo", "test", "paper", "beta"].includes(mode) ? mode : "unknown";
-                        const validProductionSession = sid
-                            ? isTradeNetProductionSession(userData)
-                            : isTradeNetProductionSessionForLogin(userData, env.FREEDOM_LOGIN || "");
-                        if (!validProductionSession) {
-                            diagnostics.phase = sid ? "demo_session" : "identity_mismatch";
-                            const error = createTradeNetRouteError(
-                                sid
-                                    ? "TradeNet authenticated a demo or non-production session."
-                                    : "TradeNet authenticated a non-production or unexpected account identity."
-                            );
+                        const productionSession = isTradeNetProductionSession(userData);
+                        const validSession = eventName === "portfolio"
+                            ? isTradeNetProductionSessionForLogin(userData, env.FREEDOM_LOGIN || "")
+                            : sid ? productionSession
+                                : isTradeNetProductionSessionForLogin(userData, env.FREEDOM_LOGIN || "");
+                        if (!validSession) {
+                            diagnostics.phase = productionSession ? "identity_mismatch" : "demo_session";
+                            const error = createTradeNetRouteError(productionSession
+                                ? "TradeNet authenticated an unexpected broker account identity."
+                                : "TradeNet authenticated a demo or non-production session.");
                             error.status = 403;
                             finish(error);
                             return;
@@ -990,12 +1064,27 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
     return sanitized;
 }
 
+  /** @type {FreedomEventDiagnosticRunner} */
+  const diagnoseFreedomEventStreamWithGuard = (
+    env,
+    eventName,
+    includePayload = false,
+    subscriptionData = undefined,
+    onPayload = undefined,
+    collectWindowMs = 0,
+    corsHeaders = {}
+  ) => diagnoseFreedomEventStream(env, eventName, includePayload, subscriptionData, onPayload, collectWindowMs, corsHeaders, {
+    ensure: ensureFreedomTradeNetMarketDataAvailable,
+    record: recordFreedomTradeNetMarketDataEdgeDenial
+  });
+
   return {
     createTradeNetRouteError,
     ensureFreedomTradeNetSession,
     invalidateFreedomDiagnosticSession,
     diagnoseFreedomOrdersStream,
-    diagnoseFreedomEventStream,
+    diagnoseFreedomEventStream: diagnoseFreedomEventStreamWithGuard,
+    ensureFreedomTradeNetMarketDataAvailable,
     sanitizeFreedomStreamQuote
   };
 }

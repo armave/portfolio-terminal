@@ -39,7 +39,15 @@ class FakeSocket {
 function createHarness({ onSend = null, sessionPayload = { ok: true, sid: "broker-session-sentinel-123456" } } = {}) {
   const socket = new FakeSocket();
   socket.onSend = onSend;
-  const stub = { fetch: vi.fn(async () => Response.json(sessionPayload)) };
+  const stub = {
+    fetch: vi.fn(async (input, init) => {
+      const url = new URL(typeof input === "string" ? input : input.url);
+      if (url.pathname === "/internal/freedom-tradenet-api-key-edge-denial") {
+        return Response.json({ ok: true, blocked: init?.method === "POST" });
+      }
+      return Response.json(sessionPayload);
+    })
+  };
   const dependencies = {
     getBrokerStreamStub: vi.fn(() => stub),
     ensureBrokerStreamCooldownMigrated: vi.fn(async () => null),
@@ -123,6 +131,104 @@ describe("Freedom stream upstream proxy", () => {
     });
     expect(JSON.stringify(capturedError?.diagnostics)).not.toContain(responseBody);
     expect(JSON.stringify(capturedError?.diagnostics)).not.toContain("synthetic-password");
+  });
+
+  it("preflights and reports the separate API-key WebSocket edge-denial state", async () => {
+    const blockedPayload = {
+      ok: false,
+      code: "access_forbidden",
+      error: "TradeNet access is forbidden.",
+      diagnostics: { phase: "api_key_websocket_edge_denied_cooldown" }
+    };
+    const stub = {
+      fetch: vi.fn(async () => new Response(JSON.stringify(blockedPayload), { status: 403 }))
+    };
+    const proxy = createFreedomStreamProxy({
+      getBrokerStreamStub: vi.fn(() => stub),
+      ensureBrokerStreamCooldownMigrated: vi.fn(async () => null),
+      fetchWithTimeout: vi.fn(),
+      logServerDiagnostic: vi.fn()
+    });
+    const response = await proxy.ensureFreedomTradeNetMarketDataAvailable({
+      ...productionEnv,
+      FREEDOM_PUBLIC_KEY: "public-key",
+      FREEDOM_PRIVATE_KEY: "private-key"
+    }, {});
+
+    expect(response?.status).toBe(403);
+    await expect(response?.json()).resolves.toMatchObject({
+      code: "access_forbidden",
+      diagnostics: { phase: "api_key_websocket_edge_denied_cooldown" }
+    });
+    expect(new URL(stub.fetch.mock.calls[0][0]).pathname)
+      .toBe("/internal/freedom-tradenet-api-key-edge-denial");
+    expect(stub.fetch.mock.calls[0][1].method).toBe("GET");
+  });
+
+  it("records an API-key Cloudflare handshake denial without attempting password fallback", async () => {
+    const stub = {
+      fetch: vi.fn(async (_input, init) => {
+        if (init?.method === "POST") return Response.json({ ok: true, blocked: true });
+        return Response.json({ ok: true, blocked: false });
+      })
+    };
+    const proxy = createFreedomStreamProxy({
+      getBrokerStreamStub: vi.fn(() => stub),
+      ensureBrokerStreamCooldownMigrated: vi.fn(async () => null),
+      fetchWithTimeout: vi.fn(),
+      logServerDiagnostic: vi.fn()
+    });
+    const env = {
+      ...productionEnv,
+      FREEDOM_PUBLIC_KEY: "public-key",
+      FREEDOM_PRIVATE_KEY: "private-key"
+    };
+    vi.mocked(openTradeNetApiKeyWebSocket).mockResolvedValueOnce(new Response("<html>blocked</html>", {
+      status: 403,
+      headers: { "Content-Type": "text/html", "Server": "cloudflare" }
+    }));
+    await expect(proxy.diagnoseFreedomEventStream(
+      env, "quotes", false, ["AAPL.US"], undefined, 0, {}
+    )).rejects.toMatchObject({
+      status: 403,
+      diagnostics: {
+        phase: "api_key_websocket_edge_denied_cooldown",
+        apiKeyHandshakeResponseReceived: true,
+        apiKeyHandshakeStatus: 403
+      }
+    });
+    expect(openTradeNetApiKeyWebSocket).toHaveBeenCalledOnce();
+    expect(openTradeNetWebSocket).not.toHaveBeenCalled();
+    expect(stub.fetch).toHaveBeenCalledTimes(2);
+    expect(stub.fetch.mock.calls.map(call => call[1].method)).toEqual(["GET", "POST"]);
+  });
+
+  it("does not retry API-key WebSocket after the preflight reports an existing edge denial", async () => {
+    const stub = {
+      fetch: vi.fn(async () => new Response(JSON.stringify({
+        ok: false,
+        code: "access_forbidden",
+        error: "TradeNet access is forbidden.",
+        diagnostics: { phase: "api_key_websocket_edge_denied_cooldown" }
+      }), { status: 403 }))
+    };
+    const proxy = createFreedomStreamProxy({
+      getBrokerStreamStub: vi.fn(() => stub),
+      ensureBrokerStreamCooldownMigrated: vi.fn(async () => null),
+      fetchWithTimeout: vi.fn(),
+      logServerDiagnostic: vi.fn()
+    });
+    await expect(proxy.diagnoseFreedomEventStream({
+      ...productionEnv,
+      FREEDOM_PUBLIC_KEY: "public-key",
+      FREEDOM_PRIVATE_KEY: "private-key"
+    }, "quotes", false, ["AAPL.US"], undefined, 0, {})).rejects.toMatchObject({
+      status: 403,
+      diagnostics: { phase: "api_key_websocket_edge_denied_cooldown" }
+    });
+    expect(openTradeNetApiKeyWebSocket).not.toHaveBeenCalled();
+    expect(openTradeNetWebSocket).not.toHaveBeenCalled();
+    expect(stub.fetch).toHaveBeenCalledOnce();
   });
 
   it("accepts only a valid server-side TradeNet session record", async () => {
@@ -246,6 +352,26 @@ describe("Freedom stream upstream proxy", () => {
       .rejects.toMatchObject({ status: 403, freedomDiagnosticSid: "broker-session-sentinel-123456" });
   });
 
+  it("rejects a one-shot private portfolio snapshot when its SID belongs to another broker login", async () => {
+    const h = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", {
+        data: JSON.stringify(["userData", {
+          isDemo: false, real: true, mode: "prod", authLogin: "another-login"
+        }])
+      }));
+    } });
+
+    await expect(h.proxy.diagnoseFreedomEventStream(
+      productionEnv, "portfolio", true, undefined, undefined, 0, {}
+    )).rejects.toMatchObject({
+      status: 403,
+      freedomDiagnosticSid: "broker-session-sentinel-123456",
+      diagnostics: { phase: "identity_mismatch" }
+    });
+    expect(h.stub.fetch).toHaveBeenCalledOnce();
+    expect(openTradeNetWebSocket).toHaveBeenCalledOnce();
+  });
+
   it("distinguishes upstream WebSocket errors from session rejection", async () => {
     const upstream = createHarness({ onSend: (_packet, socket) => {
       queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["error", "provider unavailable"]) }));
@@ -284,7 +410,10 @@ describe("Freedom stream upstream proxy", () => {
     expect(openTradeNetApiKeyWebSocket).toHaveBeenCalledOnce();
     expect(openTradeNetApiKeyWebSocket.mock.calls[0][0]).toBe("fixture-public");
     expect(openTradeNetApiKeyWebSocket.mock.calls[0][1]).toBe("fixture-private");
-    expect(h.stub.fetch).not.toHaveBeenCalled();
+    expect(h.stub.fetch).toHaveBeenCalledOnce();
+    expect(new URL(h.stub.fetch.mock.calls[0][0]).pathname)
+      .toBe("/internal/freedom-tradenet-api-key-edge-denial");
+    expect(h.stub.fetch.mock.calls[0][1].method).toBe("GET");
     expect(openTradeNetWebSocket).not.toHaveBeenCalled();
   });
 
@@ -304,6 +433,24 @@ describe("Freedom stream upstream proxy", () => {
     expect(openTradeNetApiKeyWebSocket).not.toHaveBeenCalled();
   });
 
+  it("rejects a one-shot private orders snapshot when its SID belongs to another broker login", async () => {
+    const h = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", {
+        data: JSON.stringify(["userData", {
+          isDemo: false, real: true, mode: "prod", authLogin: "another-login"
+        }])
+      }));
+    } });
+
+    await expect(h.proxy.diagnoseFreedomOrdersStream(productionEnv, {})).rejects.toMatchObject({
+      status: 403,
+      freedomDiagnosticSid: "broker-session-sentinel-123456",
+      diagnostics: { phase: "identity_mismatch" }
+    });
+    expect(h.stub.fetch).toHaveBeenCalledOnce();
+    expect(openTradeNetWebSocket).toHaveBeenCalledOnce();
+  });
+
   it("fails closed when HMAC WebSocket userData identifies another account", async () => {
     const h = createHarness({ onSend: (_packet, socket) => {
       queueMicrotask(() => socket.emit("message", {
@@ -319,7 +466,8 @@ describe("Freedom stream upstream proxy", () => {
       status: 403,
       diagnostics: { phase: "identity_mismatch" }
     });
-    expect(h.stub.fetch).not.toHaveBeenCalled();
+    expect(h.stub.fetch).toHaveBeenCalledOnce();
+    expect(h.stub.fetch.mock.calls[0][1].method).toBe("GET");
     expect(openTradeNetWebSocket).not.toHaveBeenCalled();
   });
 
@@ -334,8 +482,12 @@ describe("Freedom stream upstream proxy", () => {
       ...productionEnv,
       FREEDOM_PUBLIC_KEY: "fixture-public",
       FREEDOM_PRIVATE_KEY: "fixture-private"
-    }, "markets", false, undefined, undefined, 0, {})).rejects.toMatchObject({ status: 403 });
-    expect(h.stub.fetch).not.toHaveBeenCalled();
+    }, "markets", false, undefined, undefined, 0, {})).rejects.toMatchObject({
+      status: 403,
+      diagnostics: { phase: "api_key_websocket_edge_denied_cooldown" }
+    });
+    expect(h.stub.fetch).toHaveBeenCalledTimes(2);
+    expect(h.stub.fetch.mock.calls.map(call => call[1].method)).toEqual(["GET", "POST"]);
     expect(openTradeNetWebSocket).not.toHaveBeenCalled();
   });
 
@@ -355,7 +507,8 @@ describe("Freedom stream upstream proxy", () => {
       FREEDOM_PRIVATE_KEY: "fixture-private"
     }, "markets", false, undefined, undefined, 0, {});
     expect(result).toMatchObject({ connectionOpened: true, userDataReceived: true, eventReceived: true });
-    expect(h.stub.fetch).toHaveBeenCalledOnce();
+    expect(h.stub.fetch).toHaveBeenCalledTimes(2);
+    expect(h.stub.fetch.mock.calls.map(call => call[1].method)).toEqual(["GET", "GET"]);
     expect(openTradeNetWebSocket).toHaveBeenCalledOnce();
   });
 

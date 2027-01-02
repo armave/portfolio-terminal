@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { createTenantAuthorizationAssertion } from '../worker/auth.js';
+import { TRADE_NET_USER_AGENT } from '../worker/tradenetHttp.js';
 import {
   ALLOWED_GEMINI_MODELS,
   MAX_TICKERS,
@@ -395,6 +396,37 @@ describe('shared TradeNet login classification', () => {
   });
 });
 
+describe('TradeNet SID-recovery diagnostic sanitization', () => {
+  it('retains the getSidInfo command and safe upstream edge metadata only', () => {
+    const diagnostics = sanitizeTradeNetDiagnostics({
+      phase: 'api_response',
+      reason: 'upstream_http_error',
+      requestCommand: 'getSidInfo',
+      upstreamHttpStatus: 403,
+      responseContentType: 'html',
+      responseBodyFormat: 'html',
+      cloudflareMitigated: 'challenge',
+      cloudflareRay: 'a71fac816c702af4-EVN',
+      upstreamServer: 'cloudflare',
+      responseBody: 'private broker response must not escape'
+    });
+
+    expect(diagnostics).toMatchObject({
+      phase: 'api_response',
+      reason: 'upstream_http_error',
+      requestCommand: 'getSidInfo',
+      upstreamHttpStatus: 403,
+      responseContentType: 'html',
+      responseBodyFormat: 'html',
+      cloudflareMitigated: 'challenge',
+      cloudflareRay: 'a71fac816c702af4-EVN',
+      upstreamServer: 'cloudflare'
+    });
+    expect(diagnostics).not.toHaveProperty('responseBody');
+    expect(JSON.stringify(diagnostics)).not.toContain('private broker response');
+  });
+});
+
 describe('production Worker tenant assertion helper', () => {
   const secret = 'test-secret-with-at-least-thirty-two-characters';
   const validContext = {
@@ -524,7 +556,7 @@ describe('TradeNet WebSocket shared upgrade helper', () => {
     expect(parsed.origin).toBe('https://wss.tradernet.com');
     expect(parsed.pathname).toBe('/');
     expect(parsed.searchParams.get('SID')).toBe('session-id-for-test');
-    expect(init.headers).toEqual({ Upgrade: 'websocket' });
+    expect(init.headers).toEqual({ Upgrade: 'websocket', 'User-Agent': TRADE_NET_USER_AGENT });
     expect(init.signal).toBe(controller.signal);
   });
 
@@ -583,7 +615,7 @@ describe('TradeNet WebSocket shared upgrade helper', () => {
     expect(parsedUrl.searchParams.has('SID')).toBe(false);
     expect(requestUrl).not.toContain('fixture-private-key');
     expect(requestInit).toMatchObject({
-      headers: { Upgrade: 'websocket' },
+      headers: { Upgrade: 'websocket', 'User-Agent': TRADE_NET_USER_AGENT },
       signal: controller.signal
     });
   });
@@ -1211,7 +1243,7 @@ describe('Durable Object Market Depth transport boundary', () => {
     expect(fetchImpl).toHaveBeenCalledOnce();
     const [url, init] = fetchImpl.mock.calls[0];
     expect(url).toBe('https://wss.tradernet.com/');
-    expect(init.headers).toEqual({ Upgrade: 'websocket' });
+    expect(init.headers).toEqual({ Upgrade: 'websocket', 'User-Agent': TRADE_NET_USER_AGENT });
     expect(init.signal).toBeInstanceOf(AbortSignal);
     expect(init.signal.aborted).toBe(false);
   });

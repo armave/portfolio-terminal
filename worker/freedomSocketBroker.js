@@ -1,6 +1,7 @@
 // @ts-check
 
 export const FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY = "freedom:tradenet-login-cooldown:v1";
+export const FREEDOM_TRADENET_API_KEY_EDGE_DENIAL_KEY = "freedom:tradenet-api-key-edge-denial:v1";
 const FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS = 1_000;
 
 /** @typedef {Record<string, unknown>} SocketAttachment */
@@ -20,7 +21,7 @@ const FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS = 1_000;
  *   delete: (key: string) => Promise<unknown>
  * }} FreedomSocketStorage
  */
-/** @typedef {{kind: "login_blocked" | "rate_limited" | "edge_denied", until: number | null}} FreedomTradeNetLoginCooldown */
+/** @typedef {{kind: "login_blocked" | "rate_limited" | "login_edge_denied" | "edge_denied", until: number | null}} FreedomTradeNetLoginCooldown */
 /**
  * @typedef {{
  *   freedomSocketPendingData: Map<FreedomSocketClient, Map<string, SocketMessage>>,
@@ -197,7 +198,7 @@ export async function readFreedomTradeNetLoginCooldown(state) {
     const until = candidate?.until;
     state.freedomTradeNetLoginCooldown = candidate &&
       (until === null || (typeof until === "number" && Number.isFinite(until))) &&
-      (kind === "login_blocked" || kind === "rate_limited" || kind === "edge_denied")
+      (kind === "login_blocked" || kind === "rate_limited" || kind === "login_edge_denied" || kind === "edge_denied")
       ? { kind, until }
       : null;
     state.freedomTradeNetLoginCooldownLoaded = true;
@@ -216,7 +217,7 @@ export async function readFreedomTradeNetLoginCooldown(state) {
 
 /**
  * @param {FreedomSocketBrokerState} state
- * @param {"login_blocked" | "rate_limited" | "edge_denied"} kind
+ * @param {"login_blocked" | "rate_limited" | "login_edge_denied" | "edge_denied"} kind
  * @param {number | null} retryAfterMs
  * @returns {Promise<FreedomTradeNetLoginCooldown>}
  */

@@ -60,7 +60,10 @@ const SAFE_DIAGNOSTIC_PHASES = new Set([
   "login_http_response",
   "login_blocked_cooldown",
   "login_rate_limit_cooldown",
+  "login_edge_denied_response",
   "login_edge_denied_cooldown",
+  "legacy_edge_denied_cooldown",
+  "api_key_websocket_edge_denied_cooldown",
   "login_request",
   "login_response",
   "api_signing",
@@ -105,7 +108,7 @@ const SAFE_BROKER_REPORT_REASONS = new Set([
 const SAFE_REQUEST_COMMANDS = new Set([
   "getPositionJson", "getOPQ", "getTradingLimits", "getTradesHistory",
   "getStockQuotesJson", "getNews", "getHloc", "getUserCashFlows",
-  "getNotifyOrderJson", "getCrossRatesForDate", "getBrokerReport"
+  "getNotifyOrderJson", "getCrossRatesForDate", "getBrokerReport", "getSidInfo"
 ]);
 const MAX_RETRY_AFTER_SECONDS = 7 * 24 * 60 * 60;
 
@@ -115,6 +118,8 @@ const MAX_RETRY_AFTER_SECONDS = 7 * 24 * 60 * 60;
  * @property {number=} retryAfterSeconds
  * @property {boolean=} loginResponseReceived
  * @property {number=} loginHttpStatus
+ * @property {boolean=} apiKeyHandshakeResponseReceived
+ * @property {number=} apiKeyHandshakeStatus
  * @property {boolean=} payloadReceived
  * @property {boolean=} success
  * @property {boolean=} logged
@@ -206,6 +211,7 @@ export function sanitizeTradeNetDiagnostics(value) {
   const safeRecord = /** @type {Record<string, unknown>} */ (safe);
   for (const key of [
     "loginResponseReceived",
+    "apiKeyHandshakeResponseReceived",
     "payloadReceived",
     "success",
     "logged",
@@ -223,6 +229,10 @@ export function sanitizeTradeNetDiagnostics(value) {
   const loginHttpStatus = Number(source.loginHttpStatus);
   if (Number.isInteger(loginHttpStatus) && loginHttpStatus >= 100 && loginHttpStatus <= 599) {
     safe.loginHttpStatus = loginHttpStatus;
+  }
+  const apiKeyHandshakeStatus = Number(source.apiKeyHandshakeStatus);
+  if (Number.isInteger(apiKeyHandshakeStatus) && apiKeyHandshakeStatus >= 100 && apiKeyHandshakeStatus <= 599) {
+    safe.apiKeyHandshakeStatus = apiKeyHandshakeStatus;
   }
   if (typeof source.providerErrorCode === "number" && Number.isSafeInteger(source.providerErrorCode)) {
     safe.providerErrorCode = source.providerErrorCode;
